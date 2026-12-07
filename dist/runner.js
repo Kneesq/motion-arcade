@@ -230,7 +230,7 @@ function finish(s) {
   s.onSfx?.('finish');
   s.onFinish?.(scores, {
     mode:s.versus ? 'versus' : 'coop', completed:s.versus || track.cleared >= 2,
-    stageName:scenes[track.scene].name, cleared:track.cleared, stats,
+    stageName:scenes[track.scene].name, starLabel:track.scene===3?'香蕉':'星星', cleared:track.cleared, stats,
     winner:s.versus && !tie ? Number(scores[1]>scores[0]) : null, tie
   });
 }
@@ -271,6 +271,44 @@ function starShape(ctx,x,y,r,fill,outline,angle=0) {
   polygon(ctx,vertices,fill,outline);
 }
 
+function bananaShape(ctx, x, y, r, angle = 0) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.scale(r / 32, r / 32);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-22, 12);
+  ctx.quadraticCurveTo(-8, -22, 22, -26);
+  ctx.quadraticCurveTo(28, -27, 26, -18);
+  ctx.quadraticCurveTo(10, 4, 14, 18);
+  ctx.quadraticCurveTo(14, 28, -2, 24);
+  ctx.quadraticCurveTo(-24, 20, -22, 12);
+  ctx.closePath();
+  ctx.fillStyle = '#ffe047';
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#9e741e';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-10, 8);
+  ctx.quadraticCurveTo(-2, -10, 16, -18);
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = '#fff8bd';
+  ctx.stroke();
+  // Banana stem
+  ctx.beginPath();
+  ctx.moveTo(21, -25);
+  ctx.lineTo(27, -31);
+  ctx.lineTo(31, -25);
+  ctx.lineTo(25, -20);
+  ctx.closePath();
+  ctx.fillStyle = '#6b4d2a';
+  ctx.fill();
+  ctx.restore();
+}
+
 function projection(w,h,c,age,player) {
   const head=player?.head ?? 0;
   const jumpAmt=Math.max(0,-head);
@@ -278,9 +316,9 @@ function projection(w,h,c,age,player) {
   const runRatio=clamp((c.speed ?? 4.6) / 4.6, 0, 1.2);
   const stride=age*9.2+c.variant*1.4;
   const bobY=Math.sin(stride)*.038*(1-jumpAmt*.7)*runRatio;
-  const horizon=h*(.43+jumpAmt*.055-duckAmt*.055+bobY*.14);
+  const horizon=h*(.43+jumpAmt*.042-duckAmt*.042+bobY*.14);
   const halfRoad=w*.72;
-  const camY=1.0+bobY+jumpAmt*.65-duckAmt*.42;
+  const camY=1.0+bobY+jumpAmt*.42-duckAmt*.24;
   const lean=player?.lean ?? 0;
   const project=(z,offset=0,worldY=0)=>{
     const scale=1/(1+Math.max(-.42,z)*1.04);
@@ -397,29 +435,38 @@ function pickup(ctx,w,h,c,view,age) {
   if(c.pickResult) return;
   const seconds=c.pickAt-age;
   const worldY=c.pick.star ? 1.05 : .38;
-  const ground=view.project(seconds*1.82,c.pick.lane*.64,0);
-  const point=view.project(seconds*1.82,c.pick.lane*.64,worldY);
-  const radius=Math.min(w,h)*.13*point.scale;
-  const y=point.y;
-  const tilt=Math.sin(age*4.5)*.09;
-  ellipse(ctx,ground.x,ground.y,radius*.80,radius*.17,'rgba(114,80,63,.18)');
-  ctx.lineWidth=Math.max(1.1,radius*.085);
-  if(c.pick.star) {
-    starShape(ctx,point.x,y+radius*.10,radius*1.11,'#e6a54a','#ac703b',tilt);
-    starShape(ctx,point.x,y,radius*1.11,'#ffe17c','#bd823d',tilt);
-    smile(ctx,point.x,y,radius*.87);
-  } else {
-    const half=radius*(.70+.14*Math.cos(age*5));
-    ellipse(ctx,point.x+radius*.15,y,half,radius,'#e3a044','#bb793a');
-    ellipse(ctx,point.x,y,half,radius,'#ffdd65','#bb793a');
-    ctx.lineWidth=Math.max(.7,radius*.055);
-    ellipse(ctx,point.x,y,half*.73,radius*.76,'#ffd153','#ecae45');
-    starShape(ctx,point.x,y,radius*.45,'#fff4b3');
-  }
-  for (const sign of [-1,1]) {
-    const factor=.17+.04*Math.sin(age*8+sign);
-    starShape(ctx,point.x+sign*radius*1.35,y+sign*radius*.52,radius*factor,'#fff8c3');
-  }
+  const segs = laneSegments(c.ids.length);
+  const sizeScale = c.ids.length === 1 ? 1 : c.ids.length === 2 ? 0.82 : 0.66;
+  const isMinion = c.scene === 3;
+  segs.forEach((seg, idx) => {
+    const ground=view.project(seconds*1.82, seg.center, 0);
+    const point=view.project(seconds*1.82, seg.center, worldY);
+    const radius=Math.min(w,h)*.13*sizeScale*point.scale;
+    const y=point.y;
+    const tilt=Math.sin(age*4.5 + idx)*.11;
+    ellipse(ctx,ground.x,ground.y,radius*.80,radius*.17,'rgba(114,80,63,.18)');
+    ctx.lineWidth=Math.max(1.1,radius*.085);
+    if(c.pick.star) {
+      if (isMinion) {
+        bananaShape(ctx, point.x, y, radius * 1.25, tilt);
+      } else {
+        starShape(ctx,point.x,y+radius*.10,radius*1.11,'#e6a54a','#ac703b',tilt);
+        starShape(ctx,point.x,y,radius*1.11,'#ffe17c','#bd823d',tilt);
+        smile(ctx,point.x,y,radius*.87);
+      }
+    } else {
+      const half=radius*(.70+.14*Math.cos(age*5+idx));
+      ellipse(ctx,point.x+radius*.15,y,half,radius,'#e3a044','#bb793a');
+      ellipse(ctx,point.x,y,half,radius,'#ffdd65','#bb793a');
+      ctx.lineWidth=Math.max(.7,radius*.055);
+      ellipse(ctx,point.x,y,half*.73,radius*.76,'#ffd153','#ecae45');
+      starShape(ctx,point.x,y,radius*.45,'#fff4b3');
+    }
+    for (const sign of [-1,1]) {
+      const factor=.17+.04*Math.sin(age*8+sign+idx);
+      starShape(ctx,point.x+sign*radius*1.35,y+sign*radius*.52,radius*factor,'#fff8c3');
+    }
+  });
 }
 
 function eventWon(event, player) {
@@ -427,20 +474,28 @@ function eventWon(event, player) {
   return player ? event.winners.includes(player.id) : event.winners.length > 0;
 }
 
-function pickupBurst(ctx,w,h,c,age,player) {
+function pickupBurst(ctx,w,h,c,age,player,view) {
   if (!eventWon(c.pickResult, player)) return;
   const t=(age-c.pickResult.at)/.68;
   if(t<0 || t>1) return;
   const unit=Math.min(w,h);
-  const x=w*(.5+.18*c.pick.lane),y=h*.57;
+  const segs = laneSegments(c.ids.length);
+  const starName = c.scene === 3 ? '香蕉' : '星星';
+  const ids = player ? [player.id] : c.pickResult.winners;
   ctx.save();
   ctx.globalAlpha=1-t;
-  for(let i=0;i<9;i++) {
-    const angle=tau*i/9, radius=unit*(.03+t*.16);
-    starShape(ctx,x+Math.cos(angle)*radius,y+Math.sin(angle)*radius,
-      unit*(.019-.008*t),i%2 ? '#fff4aa' : '#ffd062',null,angle+t);
+  for (const id of ids) {
+    const idx = c.ids.indexOf(id);
+    const seg = segs[idx >= 0 ? idx : 0];
+    const pt = view ? view.project(0.42, seg.center, c.pick.star ? 0.95 : 0.45) : {x: w * 0.5, y: h * 0.57};
+    const x = pt.x, y = pt.y;
+    for(let i=0;i<9;i++) {
+      const angle=tau*i/9, radius=unit*(.025+t*.13);
+      starShape(ctx,x+Math.cos(angle)*radius,y+Math.sin(angle)*radius,
+        unit*(.016-.007*t),i%2 ? '#fff4aa' : '#ffd062',null,angle+t);
+    }
+    label(ctx,c.pick.star?starName+' +10':'金币 +5',x,y-unit*t*.06,clamp(unit*.048,14,24),ink,'center',850);
   }
-  label(ctx,c.pick.star?'星星 +10':'金币 +5',x,y-unit*t*.06,clamp(unit*.054,15,27),ink,'center',850);
   ctx.restore();
 }
 
@@ -475,9 +530,10 @@ function displayCue(c,age,versus,player) {
     const message=check ? (clear?'顺利过关':'本关未通过') : success?'成功避开':'碰到障碍';
     return {message,instruction:check?'本关结果':'障碍判定',progress:1,color:clear?'#ddf5a5':'#ffd1bf'};
   }
+  const starName = c.scene === 3 ? '香蕉' : '星星';
   if(c.pickResult && age-c.pickResult.at<.57) {
     const found=eventWon(c.pickResult, player);
-    const name=c.pick.star?'星星':'金币';
+    const name=c.pick.star?starName:'金币';
     return {message:found?name+(c.pick.star?' +10':' +5'):'错过'+name,
       instruction:'道具判定', progress:1, color:found?'#ffed9d':paper};
   }
@@ -486,12 +542,12 @@ function displayCue(c,age,versus,player) {
   const start=isPickup?c.start:c.pickAt+.69;
   const now=arrival-age<.64;
   let instruction;
-  if (isPickup) instruction=c.pick.star?'前方星星 · 跳起来':'前方金币 · 跑过收集';
+  if (isPickup) instruction=c.pick.star?'前方'+starName+' · 跳起来':'前方金币 · 跑过收集';
   else instruction='前方障碍';
   const move=isPickup?c.pick.move:c.kind;
   const timing=now?'现在':'准备';
   const actionText=move ? actionLabels[move] : '保持奔跑';
-  const target=isPickup ? c.pick.star?'星星':'金币' : '障碍';
+  const target=isPickup ? c.pick.star?starName:'金币' : '障碍';
   return {
     message:move ? timing+' · '+actionText : actionText,
     shortText:target+' · '+(move ? timing+actionText : actionText),
@@ -500,7 +556,7 @@ function displayCue(c,age,versus,player) {
   };
 }
 
-function drawScores(ctx,w,h,s,ids,cameraVisible) {
+function drawScores(ctx,w,h,s,ids,cameraVisible,isMinion=false) {
   const unit=Math.min(w,h);
   const fontSize=clamp(unit*.044,12,22);
   const gap=clamp(unit*.015,4,8);
@@ -527,7 +583,8 @@ function drawScores(ctx,w,h,s,ids,cameraVisible) {
     const scale=single?fontSize:fontSize*.93;
     ellipse(ctx,left+scale*.35,row,scale*.32,scale*.40,'#ffd560','#a97638');
     label(ctx,p.coins,left+scale*.92,row,scale*.94,ink,'left');
-    starShape(ctx,left+scale*2.76,row,scale*.47,'#ffe38c','#a97638');
+    if (isMinion) bananaShape(ctx, left + scale * 2.76, row, scale * .54, -.15);
+    else starShape(ctx,left+scale*2.76,row,scale*.47,'#ffe38c','#a97638');
     label(ctx,p.stars,left+scale*3.35,row,scale*.94,ink,'left');
   }
 }
@@ -566,7 +623,7 @@ function hud(ctx,w,h,c,s,player,cameraVisible) {
   const bx=x+cueSize*.72,by=y+cueH-cueSize*(compact ? .36 : .49),bw=cueW-cueSize*1.44,bh=cueSize*.17;
   panel(ctx,bx,by,bw,bh,bh*.5,'#cfd4c0');
   panel(ctx,bx,by,Math.max(bh,bw*cue.progress),bh,bh*.5,ink);
-  drawScores(ctx,w,h,s,player?[player.id]:c.ids,cameraVisible);
+  drawScores(ctx,w,h,s,player?[player.id]:c.ids,cameraVisible,c.scene===3);
 }
 
 function speedLines(ctx, w, h, age, view) {
@@ -598,45 +655,117 @@ function drawRunner(ctx, w, h, c, age, view, player, slotOffset = 0, showTag = f
   const duckAmt = Math.max(0, head);
   const stride = age * 9.2 + c.variant * 1.4 + (player?.id ?? 0) * 0.9;
   const runScale = view.runRatio ?? 1;
-  const bounce = Math.abs(Math.sin(stride * 0.5)) * 0.03 * (1 - jumpAmt * 0.8) * (1 - duckAmt * 0.6) * runScale;
-  const worldY = jumpAmt * 0.55 + bounce;
+  const bounce = Math.abs(Math.sin(stride * 0.5)) * 0.035 * (1 - jumpAmt * 0.8) * (1 - duckAmt * 0.6) * runScale;
+  const worldY = jumpAmt * 1.02 - duckAmt * 0.14 + bounce;
+  const ground = view.project(runnerZ, slotOffset + lean * 0.35, 0);
   const foot = view.project(runnerZ, slotOffset + lean * 0.35, worldY);
   const unit = Math.min(w, h) * foot.scale;
   const s = unit * 0.17;
   const swing = Math.sin(stride) * (1 - jumpAmt * 0.65) * (1 - duckAmt * 0.5) * runScale;
-  const crouch = 1 - duckAmt * 0.46;
-  const silhouette = '#2b2d38';
+  const crouch = 1 - duckAmt * 0.54;
+  const wide = 1 + duckAmt * 0.16;
+
+  // Ground shadow visibly shrinks as the player leaps into the air
+  const shadowScale = clamp(1 - jumpAmt * 0.48 + duckAmt * 0.14, 0.38, 1.2);
+  ellipse(ctx, ground.x, ground.y, s * 0.68 * shadowScale, Math.max(1.5, s * 0.14 * shadowScale), 'rgba(34, 28, 48, 0.22)');
 
   ctx.save();
-  ctx.globalAlpha = 0.40;
   ctx.translate(foot.x, foot.y);
-  ctx.rotate(lean * 0.12);
+  ctx.rotate(lean * 0.14);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // Half-body silhouette (waist up)
-  const waistY = -s * 0.15;
+  if (c.scene === 3) {
+    // Minion theme: cute half-body rear-view Minion runner
+    const bw = s * 0.56 * wide;
+    const bh = s * 1.24 * crouch;
+    const topY = -bh - s * 0.06;
+    const edge = '#2c2f3a';
+    // Waving yellow arms with black gloves
+    for (const side of [-1, 1]) {
+      const armPhase = -side * swing;
+      const sx = side * bw * 0.92;
+      const sy = topY + bh * 0.52;
+      const hx = sx + side * s * (0.28 + jumpAmt * 0.08);
+      const hy = sy + (jumpAmt > 0.15
+        ? -s * 0.62 * jumpAmt
+        : duckAmt > 0.15
+          ? s * 0.28 * duckAmt
+          : s * 0.18 + armPhase * s * 0.22);
+      stroke(ctx, [[sx, sy], [hx, hy]], Math.max(2.5, s * 0.22), edge);
+      stroke(ctx, [[sx, sy], [hx, hy]], Math.max(1.5, s * 0.14), '#ffd83b');
+      ellipse(ctx, hx, hy, s * 0.11, s * 0.10, '#262933', edge);
+    }
+    // Hair tufts sprouting on top
+    ctx.strokeStyle = '#24252e';
+    ctx.lineWidth = Math.max(1.4, s * 0.065);
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.05, topY + s * 0.04); ctx.quadraticCurveTo(-s * 0.14, topY - s * 0.18, -s * 0.22, topY - s * 0.14);
+    ctx.moveTo(0, topY + s * 0.02); ctx.lineTo(s * 0.03, topY - s * 0.22);
+    ctx.moveTo(s * 0.05, topY + s * 0.04); ctx.quadraticCurveTo(s * 0.14, topY - s * 0.18, s * 0.23, topY - s * 0.13);
+    ctx.stroke();
+
+    // Yellow capsule body (back view)
+    ctx.lineWidth = Math.max(1.5, s * 0.055);
+    panel(ctx, -bw, topY, bw * 2, bh, bw, '#ffd83b', edge);
+
+    // Clipped goggle strap & denim overalls back
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(-bw, topY, bw * 2, bh, bw);
+    ctx.clip();
+    // Black goggle strap across back of head
+    ctx.fillStyle = '#262933';
+    ctx.fillRect(-bw * 1.05, topY + bh * 0.24, bw * 2.1, bh * 0.14);
+    // Blue denim overalls back
+    ctx.fillStyle = '#3b74bc';
+    ctx.fillRect(-bw * 1.05, topY + bh * 0.62, bw * 2.1, bh * 0.45);
+    ctx.strokeStyle = '#3b74bc';
+    ctx.lineWidth = Math.max(2.5, s * 0.18);
+    ctx.beginPath();
+    ctx.moveTo(-bw * 0.95, topY + bh * 0.48); ctx.lineTo(-bw * 0.35, topY + bh * 0.66);
+    ctx.moveTo(bw * 0.95, topY + bh * 0.48); ctx.lineTo(bw * 0.35, topY + bh * 0.66);
+    ctx.stroke();
+    ctx.restore();
+    ctx.lineWidth = Math.max(1.5, s * 0.055);
+    panel(ctx, -bw, topY, bw * 2, bh, bw, 'transparent', edge);
+
+    if (showTag && player) {
+      label(ctx, 'P' + (player.id + 1), 0, topY + bh * 0.80, Math.max(9, s * 0.34), '#fffdf3', 'center', 850);
+    }
+    ctx.restore();
+    return;
+  }
+
+  // Default themes: sleek dark-gray half-body semi-transparent silhouette
+  const silhouette = '#2b2d38';
+  ctx.globalAlpha = 0.42;
+  const waistY = -s * 0.10;
   const shoulderY = waistY - s * 0.88 * crouch;
-  const torsoW = s * 0.78;
+  const torsoW = s * 0.78 * wide;
   const torsoH = s * 0.92 * crouch;
   panel(ctx, -torsoW * 0.5, shoulderY, torsoW, torsoH, s * 0.28, silhouette);
 
-  // Swinging arms
+  // Swinging / jumping / ducking arms
   for (const side of [-1, 1]) {
     const armPhase = -side * swing;
     const shoulderX = side * (torsoW * 0.50);
     const armY = shoulderY + s * 0.14 * crouch;
-    const handX = shoulderX + side * s * 0.18 + armPhase * s * 0.05;
-    const handY = armY + (jumpAmt > 0.2 ? -s * 0.42 * jumpAmt : s * 0.46 * crouch + armPhase * s * 0.18);
+    const handX = shoulderX + side * s * (0.18 + jumpAmt * 0.14 + duckAmt * 0.12) + armPhase * s * 0.06;
+    const handY = armY + (jumpAmt > 0.15
+      ? -s * 0.68 * jumpAmt
+      : duckAmt > 0.15
+        ? s * 0.34 * duckAmt
+        : s * 0.46 * crouch + armPhase * s * 0.20);
     stroke(ctx, [[shoulderX, armY], [handX, handY]], Math.max(2, s * 0.20), silhouette);
   }
 
-  // Head
+  // Head lowers & tucks when ducking
   const headR = s * 0.34;
-  const headY = shoulderY - headR * 0.92;
+  const headY = shoulderY - headR * (0.92 - duckAmt * 0.32);
   ellipse(ctx, 0, headY, headR, headR * 0.98, silhouette);
   if (showTag && player) {
-    ctx.globalAlpha = 0.78;
+    ctx.globalAlpha = 0.82;
     label(ctx, 'P' + (player.id + 1), 0, shoulderY + torsoH * 0.48, Math.max(9, s * 0.34), '#fffdf3', 'center', 800);
   }
   ctx.restore();
@@ -742,7 +871,7 @@ function drawView(ctx,x,y,w,h,c,s,player) {
   }
   drawDebris(ctx, w, h, c, view);
   if (view.runRatio > 0.15) speedLines(ctx,w,h,s.age,view);
-  pickupBurst(ctx,w,h,c,s.age,player);
+  pickupBurst(ctx,w,h,c,s.age,player,view);
   hud(ctx,w,h,c,s,player,false);
   ctx.restore();
 }

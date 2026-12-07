@@ -245,7 +245,7 @@ function finish(scores,details) {
     const stats = details?.stats?.[id];
     if (stats) {
       const items = document.createElement('small');
-      items.textContent = '金币 ' + stats.coins + ' · 星星 ' + stats.stars;
+      items.textContent = '金币 ' + stats.coins + ' · ' + (details.starLabel || '星星') + ' ' + stats.stars;
       row.append(items);
     }
     $('scores').append(row);
