@@ -1,6 +1,6 @@
 // Short procedural effects keep the game self-contained on mobile.
 const preferenceKey = 'motion-arcade-sound-v1';
-const effects = new Set(['balloon', 'bubble', 'minion', 'wrong', 'coin', 'star']);
+const effects = new Set(['balloon', 'bubble', 'minion', 'wrong', 'coin', 'star', 'clear', 'miss']);
 let enabled = true;
 try { enabled = localStorage.getItem(preferenceKey) !== '0'; } catch {}
 
@@ -146,6 +146,21 @@ function play(name, playerId) {
           tone(start + i * .071, .12, hz * 2, hz * 2, .065, 'triangle');
         }
         break;
+      case 'clear':
+        tone(start, .10, 587.33, 587.33, .18, 'triangle');
+        tone(start + .07, .18, 880, 880, .20, 'triangle');
+        break;
+      case 'miss': {
+        const snap = context.createBufferSource();
+        snap.buffer = popNoise;
+        const filter = context.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(1200, start);
+        filter.frequency.exponentialRampToValueAtTime(280, start + .12);
+        playSource(snap, start, .14, .48, filter);
+        tone(start, .18, 195, 78, .28, 'sawtooth');
+        break;
+      }
     }
   } catch { /* Sound is optional on a device with interrupted audio output. */ }
 }
