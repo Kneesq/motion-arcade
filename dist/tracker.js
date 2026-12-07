@@ -433,9 +433,7 @@ export class MotionTracker {
       if (ultraWide) {
         await applyUltraWideZoom(cameraTrack, lensKind);
       }
-      const mirror = targetFacing === 'environment' || facing === 'environment'
-        ? false
-        : (typeof mirrorOption === 'boolean' ? mirrorOption : targetFacing === 'user');
+      const mirror = typeof mirrorOption === 'boolean' ? mirrorOption : true;
       video.muted = true;
       video.autoplay = true;
       video.playsInline = true;

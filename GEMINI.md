@@ -12,7 +12,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory dist
 
 ## Architecture (`dist/`)
 
-- `index.html`, `style.css`, `app.js` — Lobby UI, setup dialog, camera lifecycle (`user` mirrored / `environment` 1× & `environment-wide` 0.5× ultra-wide unmirrored normal view across all games), touch/keyboard demo fallback, continuous gameplay without mid-round player-loss auto-pause, and round management.
+- `index.html`, `style.css`, `app.js` — Lobby UI, setup dialog, camera lifecycle (`user`, `environment` 1×, and `environment-wide` 0.5× ultra-wide all mirrored left-right across all games), touch/keyboard demo fallback, continuous gameplay without mid-round player-loss auto-pause, and round management.
 - `tracker.js` — MediaPipe `PoseLandmarker` initialization, multi-player tracking, extrapolated fingertip hand tracking (`19`/`20` from wrist `15`/`16`), and head (A) + left/right shoulders (B, C) triad jump/duck detection (works even without visible hips) plus lean gestures.
 - `game-options.js`, `game-options.css` — Per-game options persisted to `localStorage` (`skin`, `colorChallenge`, `runnerEnv`, `runnerMode`, `bgm`).
 - `arcade.js` — Balloon Pop game (`气球`, `透明泡泡`, `小黄人 Minion` skins), scaled multiplayer spawn density, and assigned-color challenge mode.
