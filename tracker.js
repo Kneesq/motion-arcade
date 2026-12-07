@@ -37,18 +37,29 @@ function measure(landmarks, mirror, points, region = {x: 0, y: 0, w: 1, h: 1}) {
     const x = region.x + p.x * region.w;
     return {x: mirror ? 1 - x : x, y: region.y + p.y * region.h, score: Math.min(p.visibility ?? 1, p.presence ?? 1)};
   }
+  const nose = point(0);
   const leftShoulder = point(11), rightShoulder = point(12);
   const leftHip = point(23), rightHip = point(24);
   const shoulders = [leftShoulder, rightShoulder].filter(p => p.score >= visible);
   const hips = [leftHip, rightHip].filter(p => p.score >= visible);
-  if (!shoulders.length || !hips.length) return null;
+  const hasTriad = nose.score >= visible && shoulders.length === 2;
+  if ((!shoulders.length || !hips.length) && !hasTriad) return null;
   const mean = (pts, key) => pts.reduce((s, p) => s + p[key], 0) / pts.length;
-  const center = {
-    x: (mean(shoulders, 'x') + mean(hips, 'x')) / 2,
-    y: (mean(shoulders, 'y') + mean(hips, 'y')) / 2
-  };
-  const height = Math.max(0.045, mean(hips, 'y') - mean(shoulders, 'y'));
-  const width = shoulders.length === 2 ? Math.abs(leftShoulder.x - rightShoulder.x) : 0;
+  const width = shoulders.length === 2 ? Math.hypot(leftShoulder.x - rightShoulder.x, leftShoulder.y - rightShoulder.y) : 0;
+  let center, height;
+  if (hips.length) {
+    center = {
+      x: (mean(shoulders, 'x') + mean(hips, 'x')) / 2,
+      y: (mean(shoulders, 'y') + mean(hips, 'y')) / 2
+    };
+    height = Math.max(0.045, mean(hips, 'y') - mean(shoulders, 'y'));
+  } else {
+    height = Math.max(0.045, width * 1.15);
+    center = {
+      x: mean(shoulders, 'x'),
+      y: Math.min(0.98, mean(shoulders, 'y') + height * 0.5)
+    };
+  }
   const handTip = (wristIdx, indexIdx, pinkyIdx) => {
     const wrist = point(wristIdx);
     const index = point(indexIdx);
@@ -74,7 +85,7 @@ function measure(landmarks, mirror, points, region = {x: 0, y: 0, w: 1, h: 1}) {
   return {
     leftHand: handTip(15, 19, 17), rightHand: handTip(16, 20, 18),
     leftFoot: points === 4 ? point(27) : blank(), rightFoot: points === 4 ? point(28) : blank(),
-    leftShoulder, rightShoulder, leftHip, rightHip, center, height, width
+    nose, leftShoulder, rightShoulder, leftHip, rightHip, center, height, width
   };
 }
 
@@ -163,8 +174,72 @@ function newTrack(id, p, now) {
   return {
     id, x: p.center.x, y: p.center.y, vx: 0, vy: 0, last: now, since: now,
     baseX: p.center.x, baseY: p.center.y, baseHeight: p.height, baseWidth: p.width,
-    baseFoot: footLevel(p), jumpUntil: 0, duckUntil: 0
+    baseFoot: footLevel(p), jumpUntil: 0, duckUntil: 0, abc: null
   };
+}
+
+// Head (A = nose) and both shoulders (B = leftShoulder, C = rightShoulder). Image y grows downward.
+function headShoulders(p) {
+  const a = p.nose, b = p.leftShoulder, c = p.rightShoulder;
+  if (!a || a.score < visible || b.score < visible || c.score < visible) return null;
+  const width = Math.hypot(b.x - c.x, b.y - c.y);
+  const mid = (b.y + c.y) / 2;
+  if (width < 0.015 || a.y >= mid + 0.01) return null;
+  return {a: a.y, b: b.y, c: c.y, neck: Math.max(0.01, mid - a.y), width};
+}
+
+// A jump lifts A, B and C together; a squat lowers all three together, or tucks
+// the head A down toward shoulders B and C. Dramatic depth changes (walking
+// toward/away from the camera) alter shoulder span BC and are filtered out.
+function triadGestures(t, hs, now, dt, calibrating) {
+  if (!hs) return null;
+  if (!t.abc) {
+    t.abc = {
+      a: hs.a, b: hs.b, c: hs.c, neck: hs.neck, width: hs.width,
+      sa: hs.a, sb: hs.b, sc: hs.c, sneck: hs.neck, swidth: hs.width,
+      frames: 0
+    };
+  }
+  const base = t.abc;
+  const smooth = calibrating ? 0.65 : 0.58;
+  base.sa += (hs.a - base.sa) * smooth;
+  base.sb += (hs.b - base.sb) * smooth;
+  base.sc += (hs.c - base.sc) * smooth;
+  base.sneck += (hs.neck - base.sneck) * smooth;
+  base.swidth += (hs.width - base.swidth) * smooth;
+
+  const scale = Math.max(0.05, base.width > 0.03 ? base.width * 1.15 : t.baseHeight);
+  const jumpThreshold = Math.max(0.018, scale * 0.16);
+  const duckThreshold = Math.max(0.025, scale * 0.24);
+  const dA = base.sa - base.a, dB = base.sb - base.b, dC = base.sc - base.c;
+  const riseMin = Math.min(-dA, -dB, -dC);
+  const riseAvg = -(dA + dB + dC) / 3;
+  const dropMin = Math.min(dA, dB, dC);
+  const dropAvg = (dA + dB + dC) / 3;
+  const widthRatio = base.swidth / Math.max(0.015, base.width);
+  const sameDepthJump = widthRatio > 0.72 && widthRatio < 1.32;
+  const sameDepthDuck = widthRatio > 0.65 && widthRatio < 1.48;
+  const idle = Math.max(Math.abs(dA), Math.abs(dB), Math.abs(dC)) < jumpThreshold * 0.55;
+  if (calibrating || idle) {
+    const rate = calibrating ? 0.25 : Math.min(dt / 5500, 0.06);
+    base.a += dA * rate; base.b += dB * rate; base.c += dC * rate;
+    base.neck += (base.sneck - base.neck) * rate;
+    base.width += (base.swidth - base.width) * rate;
+    base.frames++;
+  }
+  if (calibrating || base.frames < 4) {
+    return {jump: false, duck: false, jumpLevel: 0, duckLevel: 0};
+  }
+  const tucked = base.sneck < base.neck * 0.65 && dA > duckThreshold * 0.75 && Math.min(dB, dC) > duckThreshold * 0.28;
+  const jump = sameDepthJump && riseMin > jumpThreshold * 0.72 && riseAvg > jumpThreshold;
+  const duck = sameDepthDuck && ((dropMin > duckThreshold * 0.65 && dropAvg > duckThreshold) || tucked);
+  const jumpLevel = sameDepthJump && riseMin > jumpThreshold * 0.28
+    ? clamp(riseAvg / jumpThreshold, 0, 1.25)
+    : 0;
+  const duckLevel = sameDepthDuck && (dropMin > duckThreshold * 0.25 || tucked)
+    ? clamp(Math.max(dropAvg / duckThreshold, tucked ? 1 : 0), 0, 1.25)
+    : 0;
+  return {jump, duck, jumpLevel, duckLevel};
 }
 
 function updateTrack(t, p, now) {
@@ -189,21 +264,36 @@ function updateTrack(t, p, now) {
     if (p.width > 0) t.baseWidth += (p.width - t.baseWidth) * rate;
     if (floor !== null) t.baseFoot = t.baseFoot === null ? floor : t.baseFoot + (floor - t.baseFoot) * rate;
   }
+  const triad = triadGestures(t, headShoulders(p), now, dt, calibrating);
   if (!calibrating) {
-    const feetRose = floor === null || t.baseFoot === null || t.baseFoot - floor > upThreshold * 0.50;
-    if (down < -upThreshold && feetRose) t.jumpUntil = now + 260;
-    if (down > downThreshold) t.duckUntil = now + 220;
+    if (triad) {
+      if (triad.jump) t.jumpUntil = now + 260;
+      if (triad.duck) t.duckUntil = now + 220;
+    } else {
+      const feetRose = floor === null || t.baseFoot === null || t.baseFoot - floor > upThreshold * 0.50;
+      if (down < -upThreshold && feetRose) t.jumpUntil = now + 260;
+      if (down > downThreshold) t.duckUntil = now + 220;
+    }
   }
   const {height, width, ...player} = p;
+  const jumpActive = now < t.jumpUntil;
+  const duckActive = now < t.duckUntil;
   return {
     ...player, id: t.id, calibrated: !calibrating,
+    triad: triad ? {
+      a: p.nose, b: p.leftShoulder, c: p.rightShoulder,
+      jumpLevel: triad.jumpLevel, duckLevel: triad.duckLevel,
+      state: jumpActive ? 'jump' : duckActive ? 'duck' : 'idle'
+    } : null,
     gestures: {
       left: !calibrating && sideways < -sideThreshold,
       right: !calibrating && sideways > sideThreshold,
-      jump: now < t.jumpUntil, duck: now < t.duckUntil
+      jump: jumpActive, duck: duckActive
     }
   };
 }
+
+export {measure, newTrack, updateTrack};
 
 const cameraErrors = {
   NotAllowedError: '相机权限未开启。请在浏览器的网站设置中允许相机，然后重试。',

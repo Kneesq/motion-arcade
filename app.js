@@ -1,6 +1,6 @@
-import {MotionTracker} from './tracker.js';
+import {MotionTracker} from './tracker.js?v=5';
 import {balloonGame, balloonPalette} from './arcade.js';
-import {runnerGame} from './runner.js';
+import {runnerGame} from './runner.js?v=5';
 import {mountGameOptions} from './game-options.js?v=4';
 import {gameAudio} from './sound.js?v=4';
 import {danceGame, mountDanceEditor} from './dance.js?v=4';
@@ -204,10 +204,24 @@ async function begin(requestMode) {
     if (revision !== token) return;
     fitCamera();
     phase = 'calibrate';
-    overlay('请玩家站好','所有玩家并肩站直，保持手脚入镜。识别齐全后自动开始。',[button('返回设置',setupAgain)]);
+    overlay('请玩家站好', game === runnerGame
+      ? '请让头 (A) 和左右肩 (B、C) 入镜并站直，识别齐全后自动开始。'
+      : '所有玩家并肩站直，保持手脚入镜。识别齐全后自动开始。',
+      [button('返回设置',setupAgain)]);
     raf = requestAnimationFrame(function calibrate(t) {
       if (token !== revision || phase !== 'calibrate') return;
       const players = tracker.getPlayers(); cameraCount(players);
+      if (game === runnerGame) {
+        const w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (w && h) {
+          if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+            canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+          }
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, w, h);
+          drawTriadOverlay(players, w, h);
+        }
+      }
       if (ready(players) && !document.hidden && !panel.open) {
         readySince ||= t;
         if (t - readySince >= 700) { startRound(token); return; }
@@ -278,6 +292,35 @@ function markers(players,w,h) {
     ctx.fillStyle = markerPalette[p.id]; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(x,y,radius,0,Math.PI*2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#19282a'; ctx.font = 'bold ' + radius + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(p.id + 1,x,y);
+  }
+  ctx.restore();
+}
+function drawTriadOverlay(players, w, h) {
+  ctx.save();
+  const radius = Math.max(10, Math.min(16, Math.min(w, h) * 0.028));
+  for (const p of players) {
+    const tri = p.triad;
+    if (!tri) continue;
+    const pts = [
+      {pt: tri.a, tag: 'A', fill: '#ffac91'},
+      {pt: tri.b, tag: 'B', fill: '#91d8ff'},
+      {pt: tri.c, tag: 'C', fill: '#d5f75a'}
+    ];
+    ctx.strokeStyle = 'rgba(255,253,243,0.9)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(tri.a.x * w, tri.a.y * h);
+    ctx.lineTo(tri.b.x * w, tri.b.y * h);
+    ctx.lineTo(tri.c.x * w, tri.c.y * h);
+    ctx.closePath();
+    ctx.stroke();
+    for (const {pt, tag, fill} of pts) {
+      const x = pt.x * w, y = pt.y * h;
+      ctx.fillStyle = fill; ctx.strokeStyle = '#19282a'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#19282a'; ctx.font = '800 ' + Math.round(radius * 1.1) + 'px system-ui';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(tag, x, y + 0.5);
+    }
   }
   ctx.restore();
 }
