@@ -209,6 +209,12 @@ h1,h2,h3,p {
   border-color: #a7d2c7;
 }
 
+.hero.freestyle {
+  --base: #ffd8ec;
+  --accent: #9c2b6b;
+  border-color: #e6b4cf;
+}
+
 .hero-art {
   position: absolute;
   z-index: -3;
@@ -418,7 +424,8 @@ h1,h2,h3,p {
   font-weight: 650;
 }
 
-body.sound-muted #dance-editor .de-preview {
+body.sound-muted #dance-editor .de-preview,
+body.sound-muted #freestyle-editor .de-preview {
   display: none;
 }
 
@@ -428,7 +435,7 @@ body.sound-muted #dance-editor .de-preview {
 
 .game-cards {
   display: grid;
-  grid-template-columns: repeat(3,minmax(0,1fr));
+  grid-template-columns: repeat(auto-fit,minmax(230px,1fr));
   gap: 20px;
 }
 
@@ -582,6 +589,11 @@ body.sound-muted #dance-editor .de-preview {
 .runner {
   --tint: #d5f4eb;
   --chip-ink: #236f60;
+}
+
+.freestyle {
+  --tint: #ffe2f2;
+  --chip-ink: #9c2b6b;
 }
 
 footer {

@@ -18,6 +18,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory dist
 - `arcade.js` — Balloon Pop game (`气球`, `透明泡泡`, `小黄人 Minion` skins), scaled multiplayer spawn density, and assigned-color challenge mode.
 - `runner.js`, `runner-world.js` — First-person Adventure Parkour (`云端天空`, `萤光森林`, `珊瑚海底`, `小黄人乐园`), fixed straight centered track, rear-view Minion avatar (in Minion mode) / half-body gray silhouette (other modes), per-player segmented obstacles & pickups (bananas in Minion mode, stars otherwise) with shatter debris on failure, ambient roadside animals, and mid-run stop-and-dodge rock/animal hazard waves.
 - `dance.js`, `dance.css`, `dancers.js`, `dance-motion.js`, `dance-moves.js` — Beat Studio rhythm game, large stage/camera dancer guides, choreography editor, and 8 camera-scored dynamic moves (`swipe-left`, `swipe-right`, `hands-pump`, `jump`, `squat`, `wave-both`, `clap-beat`, `alternate-pump`).
+- `freestyle.js`, `assets/freestyle.svg` — Free Dance (`自由热舞`): upload any local song (persisted in IndexedDB) or play built-in disco beat; no fixed poses — scores 1–4 players in real time on limb energy, pose variety, beat-reactive bonuses, combos, neon trails, and live audio spectrum visualizer.
 - `sound.js` — Web Audio API sound effects (`balloon`, `bubble`, `minion`, `wrong`, `coin`, `star`, `clear`, `miss`) and upbeat arcade children's song BGM (`Baby Shark`, `小星星`, `两只老虎`, `小羊羔`, `幸福拍手`) with instant setup preview.
 
 ## Deployment (`gh-pages`)
