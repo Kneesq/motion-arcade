@@ -3,8 +3,8 @@ import {balloonGame, balloonPalette} from './arcade.js';
 import {runnerGame} from './runner.js';
 import {mountGameOptions} from './game-options.js';
 import {gameAudio} from './sound.js';
-import {danceGame, mountDanceEditor} from './dance.js';
-import {freestyleGame, mountFreestyleEditor} from './freestyle.js';
+import {danceGame, mountDanceEditor} from './dance.js?v=2';
+import {freestyleGame, mountFreestyleEditor} from './freestyle.js?v=2';
 
 const $ = id => document.getElementById(id);
 const icon = name => '<svg aria-hidden="true"><use href="#i-' + name + '"/></svg>';

@@ -1,13 +1,16 @@
 import {panel} from './canvas-shapes.js';
+import {
+  listSongs, addSongFile, removeSong, getSongBlob, getSongBuffer,
+  getSelectedSongId, setSelectedSongId, onLibraryChange, formatSongTime
+} from './song-library.js';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const colors = ['#d5f75a', '#74e4ff', '#ff92c8', '#ffd26a'];
 const prefsKey = 'motion-party.freestyle.v1';
-const dbName = 'motion-party-freestyle';
 
 let settings = loadSettings();
+let savedSongs = [];
 let song = null;
-let library;
 let ready;
 let songChange = 0;
 let mediaLoading = false;
@@ -32,68 +35,30 @@ function saveSettings() {
   try { localStorage.setItem(prefsKey, JSON.stringify(settings)); } catch {}
 }
 
-function formatTime(sec) {
-  const s = Math.max(0, Math.round(sec || 0));
-  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-}
+const formatTime = formatSongTime;
 
-function openLibrary() {
-  if (!library) library = new Promise((resolve, reject) => {
-    const req = indexedDB.open(dbName, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore('songs');
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-  return library;
-}
-
-async function storeSong(record) {
-  const db = await openLibrary();
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction('songs', 'readwrite');
-    if (record) tx.objectStore('songs').put(record, 'current');
-    else tx.objectStore('songs').delete('current');
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
-async function restoreSong() {
-  if (ready) return ready;
-  ready = (async () => {
-    try {
-      const db = await openLibrary();
-      const rec = await new Promise((resolve, reject) => {
-        const req = db.transaction('songs').objectStore('songs').get('current');
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-      });
-      if (rec?.file && Number.isFinite(rec.duration) && rec.duration > 0.2) song = rec;
-    } catch {}
-  })();
-  return ready;
-}
-
-function probeFile(file) {
-  return new Promise((resolve, reject) => {
-    const audio = document.createElement('audio');
-    const url = URL.createObjectURL(file);
-    const timer = setTimeout(() => finish(false), 16000);
-    function finish(ok) {
-      clearTimeout(timer);
-      const duration = audio.duration;
-      audio.onloadedmetadata = audio.onerror = null;
-      audio.removeAttribute('src');
-      audio.load();
-      URL.revokeObjectURL(url);
-      if (ok && Number.isFinite(duration) && duration > 0.2) resolve(duration);
-      else reject(Error('读不到音频，请试试 MP3、M4A 或 WAV。'));
+async function syncSongs() {
+  savedSongs = await listSongs();
+  const wantedId = getSelectedSongId('freestyle');
+  if (wantedId) {
+    const match = savedSongs.find(s => s.id === wantedId);
+    if (match) {
+      if (song?.id !== match.id) decoded = null;
+      song = match;
+    } else if (song?.id === wantedId) {
+      song = null;
+      decoded = null;
     }
-    audio.preload = 'metadata';
-    audio.onloadedmetadata = () => finish(true);
-    audio.onerror = () => finish(false);
-    audio.src = url;
-  });
+  } else if (song && !savedSongs.some(s => s.id === song.id)) {
+    // Keep unsaved in-memory song only if persistence failed; otherwise clear.
+    if (song.persisted) { song = null; decoded = null; }
+  }
+  editor?.refreshSong();
+}
+
+function restoreSong() {
+  if (!ready) ready = syncSongs();
+  return ready;
 }
 
 export function mountFreestyleEditor(container) {
@@ -103,9 +68,10 @@ export function mountFreestyleEditor(container) {
     '<section class="de-audio">' +
       '<div class="de-heading"><h3>自选热舞歌曲</h3><span class="de-song"></span></div>' +
       '<div class="de-source">' +
-        '<label class="de-upload">上传自己的歌曲<input type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac"></label>' +
+        '<label class="de-upload">上传并保存歌曲<input type="file" multiple accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac"></label>' +
         '<button class="de-default" type="button">用内置动感节拍</button>' +
       '</div>' +
+      '<div class="de-saved-wrap" hidden><div class="de-saved-title">已保存歌单（下次打开直接可用）</div><div class="de-saved"></div></div>' +
       '<audio class="de-preview" controls preload="none" hidden></audio>' +
       '<p class="de-notice" role="status"></p>' +
     '</section>' +
@@ -114,13 +80,14 @@ export function mountFreestyleEditor(container) {
         '<option value="45">45 秒</option><option value="60">60 秒</option><option value="90">90 秒</option>' +
       '</select></label>' +
     '</div>' +
-    '<p class="de-hint">没有固定舞姿！上传喜欢的歌，跟着音乐自由舞动四肢和身体，镜头会实时捕捉动作活力、舞姿变化与连击打分。</p>';
+    '<p class="de-hint">没有固定舞姿！上传的歌曲会自动永久保存在本机浏览器中，下次打开随时选用，跟着音乐自由舞动即可实时打分。</p>';
 
   const $ = sel => container.querySelector(sel);
   const songLabel = $('.de-song'), defaultBtn = $('.de-default'), preview = $('.de-preview');
+  const savedWrap = $('.de-saved-wrap'), savedList = $('.de-saved');
   const input = $('input[type=file]'), notice = $('.de-notice'), durSelect = $('.fs-duration');
   const listeners = [];
-  let previewUrl = '';
+  let previewUrl = '', previewSongId = '';
   function listen(el, type, fn) {
     el.addEventListener(type, fn);
     listeners.push(() => el.removeEventListener(type, fn));
@@ -130,11 +97,35 @@ export function mountFreestyleEditor(container) {
     songLabel.textContent = song ? song.name + ' · ' + formatTime(song.duration) : '内置动感节拍 · ' + settings.duration + ' 秒';
     defaultBtn.hidden = !song;
     durSelect.closest('.de-timing').hidden = Boolean(song);
-    preview.pause();
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    previewUrl = song ? URL.createObjectURL(song.file) : '';
-    if (song) preview.src = previewUrl;
-    else preview.removeAttribute('src');
+    savedWrap.hidden = savedSongs.length === 0;
+    savedList.replaceChildren(...savedSongs.map(item => {
+      const wrap = document.createElement('span');
+      wrap.className = 'de-saved-item';
+      const pick = document.createElement('button');
+      pick.type = 'button';
+      pick.className = 'de-saved-pick';
+      pick.dataset.pick = item.id;
+      pick.setAttribute('aria-pressed', String(song?.id === item.id));
+      pick.textContent = '♪ ' + item.name + ' (' + formatTime(item.duration) + ')';
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'de-saved-del';
+      del.dataset.del = item.id;
+      del.setAttribute('aria-label', '删除 ' + item.name);
+      del.textContent = '×';
+      wrap.append(pick, del);
+      return wrap;
+    }));
+    const nextId = song?.id || '';
+    if (nextId !== previewSongId) {
+      preview.pause();
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      const blob = getSongBlob(song);
+      previewUrl = blob ? URL.createObjectURL(blob) : '';
+      previewSongId = nextId;
+      if (previewUrl) preview.src = previewUrl;
+      else preview.removeAttribute('src');
+    }
     preview.hidden = !song;
   }
 
@@ -145,21 +136,57 @@ export function mountFreestyleEditor(container) {
     refreshSong();
   });
 
+  listen(savedList, 'click', async e => {
+    const pickBtn = e.target.closest('[data-pick]');
+    if (pickBtn) {
+      const found = savedSongs.find(s => s.id === pickBtn.dataset.pick);
+      if (found) {
+        song = found;
+        decoded = null;
+        setSelectedSongId('freestyle', found.id);
+        refreshSong();
+        notify('已选择「' + found.name + '」，可直接开始热舞！');
+      }
+      return;
+    }
+    const delBtn = e.target.closest('[data-del]');
+    if (delBtn) {
+      const id = delBtn.dataset.del;
+      if (song?.id === id) {
+        song = null;
+        decoded = null;
+        setSelectedSongId('freestyle', '');
+      }
+      await removeSong(id).catch(() => {});
+      await syncSongs();
+      notify('已从歌单中移除该歌曲。');
+    }
+  });
+
   listen(input, 'change', async () => {
-    const file = input.files[0];
-    if (!file) return;
+    const files = Array.from(input.files || []);
+    if (!files.length) return;
     const rev = ++songChange;
     mediaLoading = true;
-    notify('正在读取歌曲…');
+    notify('正在读取并保存歌曲…');
     try {
-      const duration = await probeFile(file);
-      if (rev !== songChange) return;
-      const record = {name: file.name.replace(/\.[^.]+$/, '') || file.name, duration, file};
-      song = record;
-      decoded = null;
-      refreshSong();
-      notify('已选好歌曲，点击下方开始即可自由热舞！');
-      storeSong(record).catch(() => notify('已载入歌曲（当前浏览器未持久化保存）。'));
+      let lastRecord = null, allPersisted = true;
+      for (const file of files) {
+        const {record, persisted} = await addSongFile(file);
+        if (rev !== songChange) return;
+        record.persisted = persisted;
+        lastRecord = record;
+        if (!persisted) allPersisted = false;
+      }
+      if (lastRecord) {
+        song = lastRecord;
+        decoded = null;
+        if (lastRecord.persisted) setSelectedSongId('freestyle', lastRecord.id);
+        await syncSongs();
+        notify(allPersisted
+          ? `已保存「${lastRecord.name}」到本机歌单，下次打开网页直接可用！`
+          : '歌曲已载入本次游玩（当前隐私模式限制了本地持久化保存）。');
+      }
     } catch (err) {
       if (rev === songChange) notify(err.message || '无法读取这首歌曲。');
     } finally {
@@ -173,15 +200,17 @@ export function mountFreestyleEditor(container) {
     mediaLoading = false;
     song = null;
     decoded = null;
+    setSelectedSongId('freestyle', '');
     refreshSong();
-    notify('已切换回内置动感节拍。');
-    storeSong(null).catch(() => {});
+    notify('已切换到内置动感节拍（已保存的歌单仍会保留）。');
   });
 
-  refreshSong();
-  restoreSong().then(() => { if (editor?.container === container) refreshSong(); });
+  const unsub = onLibraryChange(() => { syncSongs(); });
+  listeners.push(unsub);
+
   editor = {
     container,
+    refreshSong,
     stopPreview() { preview.pause(); },
     unmount() {
       preview.pause();
@@ -190,6 +219,8 @@ export function mountFreestyleEditor(container) {
       editor = null;
     }
   };
+  refreshSong();
+  syncSongs();
 }
 
 function getContext() {
@@ -351,16 +382,16 @@ async function start(options = {}) {
   const selected = song;
   let buffer = null;
   if (selected && audible) {
-    if (decoded?.song === selected) buffer = decoded.buffer;
+    if (decoded?.songId === selected.id) buffer = decoded.buffer;
     else {
       try {
-        const bytes = await selected.file.arrayBuffer();
+        const bytes = await getSongBuffer(selected);
         buffer = await new Promise((resolve, reject) => context.decodeAudioData(bytes, resolve, reject));
       } catch {
         throw Error('此浏览器无法解码这首歌。请选择 MP3 或 M4A，或切换到内置节拍。');
       }
       if (generation !== rev) return;
-      if (song === selected) decoded = {song: selected, buffer};
+      if (song?.id === selected.id) decoded = {songId: selected.id, buffer};
     }
   }
   const count = clamp(Number(options.players) || 1, 1, 4);

@@ -2,6 +2,10 @@ import {drawDancer} from './dancers.js';
 import {panel} from './canvas-shapes.js';
 import {dynamicMoves, sampleDanceMove, drawDanceMotionCue} from './dance-moves.js';
 import {createDanceMotionTracker} from './dance-motion.js';
+import {
+  listSongs, addSongFile, removeSong, getSongBlob, getSongBuffer,
+  getSelectedSongId, setSelectedSongId, onLibraryChange, formatSongTime
+} from './song-library.js';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const colors = ['#c6fa69', '#74d8ff', '#ff9dc6', '#ffcc72'];
@@ -22,8 +26,8 @@ const poses = [
 const prefsKey = 'motion-party.dance.v1';
 const defaults = { bpm: 112, beats: 4, offset: 0, steps: [0, 10, 14, 11, 15, 3, 12, 16, 17, 13, 7, 8, 4, 9] };
 let settings = loadSettings();
+let savedSongs = [];
 let song = null;
-let library;
 let ready;
 let songChange = 0;
 let mediaLoading = false;
@@ -54,42 +58,31 @@ function saveSettings() {
   catch { editor?.notify('此浏览器只会在本次打开时保留舞步。'); }
 }
 
-function database() {
-  if (!library) library = new Promise((resolve, reject) => {
-    const req = indexedDB.open('motion-party-dance', 1);
-    req.onupgradeneeded = () => req.result.createObjectStore('music');
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-  return library;
-}
-
-async function useSongStore(mode, action) {
-  const db = await database();
-  return new Promise((resolve, reject) => {
-    const txn = db.transaction('music', mode);
-    const req = action(txn.objectStore('music'));
-    txn.oncomplete = () => resolve(req.result);
-    txn.onabort = txn.onerror = () => reject(txn.error || Error('歌曲存储不可用'));
-  });
+async function syncSongs() {
+  savedSongs = await listSongs();
+  const wantedId = getSelectedSongId('dance');
+  if (wantedId) {
+    const match = savedSongs.find(s => s.id === wantedId);
+    if (match) {
+      if (song?.id !== match.id) decoded = null;
+      song = match;
+    } else if (song?.id === wantedId) {
+      song = null;
+      decoded = null;
+    }
+  } else if (song?.persisted && !savedSongs.some(s => s.id === song.id)) {
+    song = null;
+    decoded = null;
+  }
+  editor?.refreshSong();
 }
 
 function restoreSong() {
-  if (!ready) {
-    const revision = songChange;
-    ready = useSongStore('readonly', store => store.get('selected')).then(item => {
-      if (revision === songChange && item?.file instanceof Blob) {
-        song = item;
-        editor?.refreshSong();
-      }
-    }).catch(() => {});
-  }
+  if (!ready) ready = syncSongs();
   return ready;
 }
 
-function formatTime(sec) {
-  return Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0');
-}
+const formatTime = formatSongTime;
 
 function shuffled(size) {
   const list = [];
@@ -105,34 +98,14 @@ function shuffled(size) {
   return list.slice(0, size);
 }
 
-function probeFile(file) {
-  return new Promise((resolve, reject) => {
-    const audio = document.createElement('audio');
-    const url = URL.createObjectURL(file);
-    const timer = setTimeout(() => finish(false), 16000);
-    function finish(ok) {
-      clearTimeout(timer);
-      const duration = audio.duration;
-      audio.onloadedmetadata = audio.onerror = null;
-      audio.removeAttribute('src');
-      audio.load();
-      URL.revokeObjectURL(url);
-      if (ok && Number.isFinite(duration) && duration > .15) resolve(duration);
-      else reject(Error('读不到音频，请试试 MP3、M4A 或 WAV。'));
-    }
-    audio.preload = 'metadata';
-    audio.onloadedmetadata = () => finish(true);
-    audio.onerror = () => finish(false);
-    audio.src = url;
-  });
-}
-
 export function mountDanceEditor(container) {
   editor?.unmount();
   container.classList.add('dance-editor');
   container.innerHTML = '<section class="de-audio"><div class="de-heading"><h3>舞曲</h3><span class="de-song"></span></div>' +
-    '<div class="de-source"><label class="de-upload">选择本机歌曲<input type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac"></label>' +
-    '<button class="de-default" type="button">用内置节拍</button></div><audio class="de-preview" controls preload="none" hidden></audio>' +
+    '<div class="de-source"><label class="de-upload">上传并保存歌曲<input type="file" multiple accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac"></label>' +
+    '<button class="de-default" type="button">用内置节拍</button></div>' +
+    '<div class="de-saved-wrap" hidden><div class="de-saved-title">已保存歌单（下次打开直接可用）</div><div class="de-saved"></div></div>' +
+    '<audio class="de-preview" controls preload="none" hidden></audio>' +
     '<p class="de-notice" role="status"></p></section>' +
     '<div class="de-timing"><label>速度（BPM）<input class="de-bpm" type="number" min="40" max="240" inputmode="numeric"></label>' +
     '<label>每步拍数<select class="de-beats"><option value="2">2 拍</option><option value="4">4 拍</option><option value="8">8 拍</option></select></label>' +
@@ -145,10 +118,11 @@ export function mountDanceEditor(container) {
     '<div class="de-bank" role="group" aria-label="替换选中动作"></div>';
   const $ = sel => container.querySelector(sel);
   const songLabel = $('.de-song'), defaultBtn = $('.de-default'), preview = $('.de-preview');
+  const savedWrap = $('.de-saved-wrap'), savedList = $('.de-saved');
   const input = $('input[type=file]'), notice = $('.de-notice'), steps = $('.de-steps'), bank = $('.de-bank');
   const bpm = $('.de-bpm'), beats = $('.de-beats'), offset = $('.de-offset');
   const listeners = [];
-  let selected = 0, previewUrl = '';
+  let selected = 0, previewUrl = '', previewSongId = '';
   function listen(el, type, fn) {
     el.addEventListener(type, fn);
     listeners.push(() => el.removeEventListener(type, fn));
@@ -157,11 +131,35 @@ export function mountDanceEditor(container) {
   function refreshSong() {
     songLabel.textContent = song ? song.name + ' · ' + formatTime(song.duration) : '内置电子节拍';
     defaultBtn.hidden = !song;
-    preview.pause();
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    previewUrl = song ? URL.createObjectURL(song.file) : '';
-    if (song) preview.src = previewUrl;
-    else preview.removeAttribute('src');
+    savedWrap.hidden = savedSongs.length === 0;
+    savedList.replaceChildren(...savedSongs.map(item => {
+      const wrap = document.createElement('span');
+      wrap.className = 'de-saved-item';
+      const pick = document.createElement('button');
+      pick.type = 'button';
+      pick.className = 'de-saved-pick';
+      pick.dataset.pick = item.id;
+      pick.setAttribute('aria-pressed', String(song?.id === item.id));
+      pick.textContent = '♪ ' + item.name + ' (' + formatTime(item.duration) + ')';
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'de-saved-del';
+      del.dataset.del = item.id;
+      del.setAttribute('aria-label', '删除 ' + item.name);
+      del.textContent = '×';
+      wrap.append(pick, del);
+      return wrap;
+    }));
+    const nextId = song?.id || '';
+    if (nextId !== previewSongId) {
+      preview.pause();
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      const blob = getSongBlob(song);
+      previewUrl = blob ? URL.createObjectURL(blob) : '';
+      previewSongId = nextId;
+      if (previewUrl) preview.src = previewUrl;
+      else preview.removeAttribute('src');
+    }
     preview.hidden = !song;
   }
   function refreshSteps() {
@@ -244,34 +242,69 @@ export function mountDanceEditor(container) {
     refreshSteps();
     saveSettings();
   });
+  listen(savedList, 'click', async e => {
+    const pickBtn = e.target.closest('[data-pick]');
+    if (pickBtn) {
+      const found = savedSongs.find(s => s.id === pickBtn.dataset.pick);
+      if (found) {
+        song = found;
+        decoded = null;
+        setSelectedSongId('dance', found.id);
+        refreshSong();
+        notify('已选择「' + found.name + '」。');
+      }
+      return;
+    }
+    const delBtn = e.target.closest('[data-del]');
+    if (delBtn) {
+      const id = delBtn.dataset.del;
+      if (song?.id === id) {
+        song = null;
+        decoded = null;
+        setSelectedSongId('dance', '');
+      }
+      await removeSong(id).catch(() => {});
+      await syncSongs();
+      notify('已从歌单中移除该歌曲。');
+    }
+  });
   listen(input, 'change', async () => {
-    const file = input.files[0];
-    if (!file) return;
+    const files = Array.from(input.files || []);
+    if (!files.length) return;
     const rev = ++songChange;
     mediaLoading = true;
-    notify('正在读取音频…');
+    notify('正在读取并保存音频…');
     input.value = '';
     try {
-      const duration = await probeFile(file);
-      if (rev !== songChange) return;
-      song = {file, name: file.name, duration};
-      decoded = null;
-      refreshSong();
-      notify('歌曲已就绪。');
-      try { await useSongStore('readwrite', store => store.put(song, 'selected')); }
-      catch { if (rev === songChange) notify('歌曲已载入本次游戏。浏览器空间不足或限制了本机保存。'); }
+      let lastRecord = null, allPersisted = true;
+      for (const file of files) {
+        const {record, persisted} = await addSongFile(file);
+        if (rev !== songChange) return;
+        record.persisted = persisted;
+        lastRecord = record;
+        if (!persisted) allPersisted = false;
+      }
+      if (lastRecord) {
+        song = lastRecord;
+        decoded = null;
+        if (lastRecord.persisted) setSelectedSongId('dance', lastRecord.id);
+        await syncSongs();
+        notify(allPersisted
+          ? `已保存「${lastRecord.name}」到本机歌单，下次打开网页直接可用！`
+          : '歌曲已载入本次游戏（浏览器空间不足或限制了本机保存）。');
+      }
     } catch (err) { if (rev === songChange) notify(err.message); }
     finally { if (rev === songChange) mediaLoading = false; }
   });
-  listen(defaultBtn, 'click', async () => {
-    const revision = ++songChange;
+  listen(defaultBtn, 'click', () => {
+    songChange++;
     mediaLoading = false;
     song = decoded = null;
+    setSelectedSongId('dance', '');
     refreshSong();
-    notify('');
-    try { await useSongStore('readwrite', store => store.delete('selected')); }
-    catch { if (revision === songChange) notify('本次游戏已切换到内置节拍。'); }
+    notify('已切换到内置节拍（已保存的歌单仍会保留）。');
   });
+  listeners.push(onLibraryChange(() => { syncSongs(); }));
   function unmount() {
     listeners.forEach(remove => remove());
     preview.pause();
@@ -282,7 +315,7 @@ export function mountDanceEditor(container) {
   editor = {refreshSong, unmount, notify, stopPreview: () => preview.pause()};
   refreshSong();
   refreshSteps();
-  restoreSong();
+  syncSongs();
   return unmount;
 }
 
@@ -370,15 +403,15 @@ async function start(options = {}) {
   const selected = song;
   let buffer = null;
   if (selected && audible) {
-    if (decoded?.song === selected) buffer = decoded.buffer;
+    if (decoded?.songId === selected.id) buffer = decoded.buffer;
     else {
       try {
-        const bytes = await selected.file.arrayBuffer();
+        const bytes = await getSongBuffer(selected);
         // The callback API also works in older mobile WebKit.
         buffer = await new Promise((resolve, reject) => context.decodeAudioData(bytes, resolve, reject));
       } catch { throw Error('此浏览器无法解码这首歌。请选择 MP3 或 M4A，或切换到内置节拍。'); }
       if (generation !== rev) return;
-      if (song === selected) decoded = {song: selected, buffer};
+      if (song?.id === selected.id) decoded = {songId: selected.id, buffer};
     }
   }
   const count = clamp(Number(options.players) || 1, 1, 4);
