@@ -165,6 +165,7 @@ function cameraCount(players) {
 }
 async function begin(requestMode) {
   closeRound(); mode = requestMode; game = games[chosen].game;
+  phase = 'starting';
   roundOptions = gameOptions.values();
   markerPalette = roundOptions.colorChallenge
     ? roundOptions.playerColors.map((key, id) => balloonPalette.find(c => c.key === key)?.color || palette[id])
@@ -221,8 +222,8 @@ async function startRound(token) {
     if (document.hidden || panel.open) pause('游戏已暂停');
     else {
       if (game !== danceGame && gameAudio.enabled) {
-        await gameAudio.unlock();
-        if (revision === token && phase === 'playing') gameAudio.startBgm(roundOptions.bgm);
+        gameAudio.unlock();
+        gameAudio.startBgm(roundOptions.bgm);
       }
       raf = requestAnimationFrame(tick);
     }
@@ -301,8 +302,8 @@ async function resume() {
     if (document.hidden || panel.open) pause('游戏已暂停');
     else {
       if (game !== danceGame && gameAudio.enabled) {
-        await gameAudio.unlock();
-        if (revision === token && phase === 'playing') gameAudio.startBgm(roundOptions.bgm);
+        gameAudio.unlock();
+        gameAudio.startBgm(roundOptions.bgm);
       }
       raf = requestAnimationFrame(tick);
     }

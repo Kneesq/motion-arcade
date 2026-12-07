@@ -133,11 +133,11 @@ function assignColors(count, keys) {
   });
 }
 
-function spawnBalloon(s) {
+function spawnBalloon(s, extraY = 0) {
   const lane = s.serial % s.count;
   const wave = Math.floor(s.serial / s.count);
   const anchor = s.anchors[lane];
-  const reach = s.count === 1 ? .28 : Math.min(.19, .50 / s.count);
+  const reach = s.count === 1 ? .28 : Math.min(.22, .56 / s.count);
   const r = .046 + Math.random() * .015;
   const base = clamp(anchor + (Math.random() * 2 - 1) * reach, .085, .915);
   // Give every lane two waves of its own color, then one rotated challenge wave.
@@ -147,9 +147,10 @@ function spawnBalloon(s) {
     owner = (lane + 1 + Math.floor(wave / 3) % (s.count - 1)) % s.count;
   }
   const color = s.challenge ? s.assignments[owner].color : balloonColors[s.serial % balloonColors.length];
+  const variant = s.serial;
   s.serial++;
   s.targets.push({
-    base, x: base, y: -r * 1.2, r, phase: Math.random() * tau,
+    base, x: base, y: -r * 1.2 - extraY, r, phase: Math.random() * tau, variant,
     speed: .124 + Math.random() * .033 + .009 * s.age / duration,
     owner, color, touching: 0, lastNear: Array(s.count).fill(-Infinity), flashUntil: -1
   });
@@ -208,6 +209,122 @@ function showBubble(ctx, x, y, r, color) {
   ctx.restore();
 }
 
+function showMinion(ctx, x, y, r, angle, color, isChallenge, variant, age) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle * 1.45);
+  const bw = r * .78, bh = r * 1.12;
+  const overall = isChallenge ? color : '#3b74bc';
+  const wiggle = Math.sin(age * 9 + variant * 2.1);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Little waving arms with black gloves
+  for (const side of [-1, 1]) {
+    const armY = bh * .06 + side * wiggle * r * .12;
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = Math.max(2, r * .17);
+    ctx.beginPath();
+    ctx.moveTo(side * bw * .82, bh * .16);
+    ctx.lineTo(side * (bw + r * .34), armY);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffd83b';
+    ctx.lineWidth = Math.max(1.2, r * .10);
+    ctx.stroke();
+    ellipse(ctx, side * (bw + r * .36), armY, r * .13, r * .11, '#262933', ink);
+  }
+
+  // Little dangling boots
+  for (const side of [-1, 1]) {
+    const legY = bh * .98 + side * wiggle * r * .06;
+    ctx.lineWidth = Math.max(1.2, r * .05);
+    ellipse(ctx, side * bw * .34, legY, r * .16, r * .11, '#262933', ink);
+  }
+
+  // Hair tufts on top
+  ctx.strokeStyle = '#22242c';
+  ctx.lineWidth = Math.max(1.4, r * .065);
+  ctx.beginPath();
+  if (variant % 2 === 0) {
+    ctx.moveTo(0, -bh * .96); ctx.quadraticCurveTo(-r * .16, -bh * 1.24, -r * .28, -bh * 1.15);
+    ctx.moveTo(0, -bh * .96); ctx.quadraticCurveTo(0, -bh * 1.28, r * .05, -bh * 1.22);
+    ctx.moveTo(0, -bh * .96); ctx.quadraticCurveTo(r * .16, -bh * 1.24, r * .30, -bh * 1.14);
+  } else {
+    ctx.moveTo(-r * .12, -bh * .95); ctx.lineTo(-r * .20, -bh * 1.18);
+    ctx.moveTo(r * .12, -bh * .95); ctx.lineTo(r * .20, -bh * 1.18);
+  }
+  ctx.stroke();
+
+  // Yellow capsule body
+  ctx.lineWidth = Math.max(1.4, r * .055);
+  panel(ctx, -bw, -bh, bw * 2, bh * 2, bw, '#ffd83b', ink);
+  // Subtle left highlight on yellow body
+  ellipse(ctx, -bw * .52, -bh * .48, r * .10, r * .22, 'rgba(255,255,240,.52)', null, .25);
+
+  // Denim overalls (bottom half + straps + front bib)
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0, -bh);
+  ctx.arcTo(bw, -bh, bw, bh, bw);
+  ctx.arcTo(bw, bh, -bw, bh, bw);
+  ctx.arcTo(-bw, bh, -bw, -bh, bw);
+  ctx.arcTo(-bw, -bh, bw, -bh, bw);
+  ctx.closePath();
+  ctx.clip();
+  ctx.fillStyle = overall;
+  ctx.fillRect(-bw, bh * .28, bw * 2, bh * .85);
+  ctx.fillRect(-bw * .56, bh * .05, bw * 1.12, bh * .42);
+  ctx.strokeStyle = overall;
+  ctx.lineWidth = Math.max(2, r * .15);
+  ctx.beginPath();
+  ctx.moveTo(-bw * .95, bh * .04); ctx.lineTo(-bw * .42, bh * .22);
+  ctx.moveTo(bw * .95, bh * .04); ctx.lineTo(bw * .42, bh * .22);
+  ctx.stroke();
+  // Goggle black strap across head
+  ctx.fillStyle = '#252730';
+  ctx.fillRect(-bw * 1.05, -bh * .44, bw * 2.1, r * .24);
+  ctx.restore();
+
+  // Re-stroke body outline cleanly over clipped overalls
+  ctx.lineWidth = Math.max(1.4, r * .055);
+  panel(ctx, -bw, -bh, bw * 2, bh * 2, bw, 'transparent', ink);
+
+  // Overall buttons & pocket
+  ellipse(ctx, -bw * .42, bh * .22, r * .065, r * .065, '#252730');
+  ellipse(ctx, bw * .42, bh * .22, r * .065, r * .065, '#252730');
+  ctx.lineWidth = Math.max(1, r * .04);
+  panel(ctx, -bw * .32, bh * .34, bw * .64, bh * .30, r * .08, overall, ink);
+  ellipse(ctx, 0, bh * .49, r * .10, r * .10, '#252730');
+
+  // Silver goggles & expressive eye(s): 1-eye or 2-eye
+  const twoEyes = variant % 2 === 1;
+  const eyeOffsets = twoEyes ? [-r * .27, r * .27] : [0];
+  const eyeR = twoEyes ? r * .27 : r * .36;
+  for (const ex of eyeOffsets) {
+    const ey = -bh * .32;
+    ctx.lineWidth = Math.max(1.4, r * .055);
+    ellipse(ctx, ex, ey, eyeR * 1.16, eyeR * 1.16, '#cfd6df', '#4d5563');
+    ellipse(ctx, ex, ey, eyeR * .86, eyeR * .86, '#ffffff', ink);
+    ellipse(ctx, ex + wiggle * r * .03, ey + r * .02, eyeR * .44, eyeR * .44, '#6e4724');
+    ellipse(ctx, ex + wiggle * r * .03, ey + r * .02, eyeR * .24, eyeR * .24, '#1b1d24');
+    ellipse(ctx, ex - eyeR * .18, ey - eyeR * .20, eyeR * .15, eyeR * .15, '#ffffff');
+  }
+
+  // Happy cheeky grin
+  ctx.lineWidth = Math.max(1.2, r * .05);
+  ctx.strokeStyle = ink;
+  ctx.fillStyle = '#7c2b3b';
+  ctx.beginPath();
+  ctx.arc(0, -bh * .02, r * .24, 0.12 * Math.PI, 0.88 * Math.PI);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(-r * .14, -bh * .02 + r * .05, r * .28, r * .07);
+
+  ctx.restore();
+}
+
 function wrongHit(s, target, id) {
   s.scores[id] -= 5;
   s.notes[id] = {at:s.age, text:'−5', color:'#ffd0ca'};
@@ -223,9 +340,12 @@ function burst(s, index, id) {
   for (let i = 0; i < 10; i++) {
     const a = tau*(i + Math.random()*.5)/10;
     const v = b.r * (2.4 + Math.random()*2.5);
-    s.sparks.push({x:b.x,y:b.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,angle:a,color:i%3===0 ? paper:b.color,life:.52});
+    const sparkColor = s.skin === 'minion'
+      ? (i % 3 === 0 ? '#ffd83b' : i % 3 === 1 ? (s.challenge ? b.color : '#3b74bc') : paper)
+      : (i % 3 === 0 ? paper : b.color);
+    s.sparks.push({x:b.x,y:b.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,angle:a,color:sparkColor,life:.52});
   }
-  s.onSfx?.(s.skin === 'bubble' ? 'bubble' : 'balloon', id);
+  s.onSfx?.(s.skin === 'bubble' ? 'bubble' : s.skin === 'minion' ? 'minion' : 'balloon', id);
 }
 
 function nearBalloon(b, a, end, w, h) {
@@ -303,15 +423,19 @@ function colorScoreStrip(ctx, w, h, s) {
 
 export const balloonGame = {
   start(options = {}) {
+    const skin = ['balloon', 'bubble', 'minion'].includes(options.skin) ? options.skin : 'balloon';
     balloons = Object.assign(newRound(options), {
-      targets:[], sparks:[], previous:new Map(), anchors:[], next:.75, serial:0, w:1, h:1,
-      skin: options.skin === 'bubble' ? 'bubble' : 'balloon'
+      targets:[], sparks:[], previous:new Map(), anchors:[], next:.45, serial:0, w:1, h:1,
+      skin
     });
     balloons.challenge = balloons.count > 1 && options.colorChallenge === true;
     balloons.assignments = assignColors(balloons.count, options.playerColors);
     for (let i=0;i<balloons.count;i++) {
       balloons.anchors.push((i+.5)/balloons.count);
-      spawnBalloon(balloons);
+    }
+    const initial = balloons.count === 1 ? 2 : balloons.count * 2;
+    for (let i=0;i<initial;i++) {
+      spawnBalloon(balloons, (i % 2) * .12);
     }
   },
   update(frame) {
@@ -329,11 +453,14 @@ export const balloonGame = {
     updateBalloonHands(s,frame);
     s.next-=dt;
     if (s.next<=0) {
-      const max = 3 + s.count * 2;
+      const max = s.count === 1 ? 6 : 4 + s.count * 4;
       if (s.targets.length < max) {
         spawnBalloon(s);
+        if (s.count >= 2 && s.targets.length < Math.min(max, s.count * 2)) {
+          spawnBalloon(s, .07);
+        }
       }
-      s.next=.98/Math.sqrt(s.count);
+      s.next = s.count === 1 ? .85 : .68 / s.count;
     }
     for (const p of s.sparks) {
       p.x+=p.vx*dt*Math.min(1,frame.h/frame.w);
@@ -351,12 +478,15 @@ export const balloonGame = {
     const unit=Math.min(w,h);
     for (const b of s.targets) {
       const x = b.x * w, y = b.y * h, r = b.r * unit;
+      const sway = .1 * Math.sin(s.age * 1.7 + b.phase);
       if (s.skin === 'bubble') showBubble(ctx, x, y, r, b.color);
-      else showBalloon(ctx, x, y, r, .1 * Math.sin(s.age * 1.7 + b.phase), b.color);
+      else if (s.skin === 'minion') showMinion(ctx, x, y, r, sway, b.color, s.challenge, b.variant, s.age);
+      else showBalloon(ctx, x, y, r, sway, b.color);
       if (s.challenge) {
+        const badgeY = s.skin === 'minion' ? y + r * .52 : y;
         ctx.lineWidth = Math.max(1, r * .04);
-        ellipse(ctx, x, y, r * .37, r * .37, '#fffdf2d9', ink);
-        label(ctx, b.owner + 1, x, y + r * .02, r * .52, ink, 'center', 850);
+        ellipse(ctx, x, badgeY, r * .37, r * .37, '#fffdf2d9', ink);
+        label(ctx, b.owner + 1, x, badgeY + r * .02, r * .52, ink, 'center', 850);
         if (s.age < b.flashUntil) {
           ctx.lineWidth = Math.max(2, r * .08);
           ellipse(ctx, x, y, r * 1.17, r * 1.17, 'transparent', '#ad3449');
@@ -374,7 +504,8 @@ export const balloonGame = {
       ctx.restore();
     }
     const size=clamp(unit*.046,16,26);
-    const rules = s.challenge ? '碰对颜色 +10，碰错 −5' : '碰破' + (s.skin === 'bubble' ? '泡泡' : '气球') + '，得 10 分';
+    const targetName = s.skin === 'bubble' ? '泡泡' : s.skin === 'minion' ? '小黄人' : '气球';
+    const rules = s.challenge ? '碰对颜色 +10，碰错 −5' : '碰破' + targetName + '，得 10 分';
     const text=s.age<3 ? rules : `剩余 ${Math.max(0,Math.ceil(duration-s.age))} 秒`;
     ctx.font=font(size);
     const width=ctx.measureText(text).width+size*1.8;

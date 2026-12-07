@@ -18,8 +18,9 @@ function loadPreferences() {
   }
   const runnerEnv = ['sky', 'forest', 'ocean'].includes(saved?.runnerEnv) ? saved.runnerEnv : 'sky';
   const bgm = ['auto', 'babyshark', 'twinkle', 'tigers', 'lamb', 'happy', 'off'].includes(saved?.bgm) ? saved.bgm : 'auto';
+  const skin = ['balloon', 'bubble', 'minion'].includes(saved?.skin) ? saved.skin : 'balloon';
   return {
-    skin: saved?.skin === 'bubble' ? 'bubble' : 'balloon',
+    skin,
     colorChallenge: saved?.colorChallenge === true,
     playerColors,
     runnerMode: saved?.runnerMode === 'versus' ? 'versus' : 'cooperative',
@@ -39,6 +40,7 @@ export function mountGameOptions(container) {
       <div class="segments">
         <button type="button" data-choice="balloon">气球</button>
         <button type="button" data-choice="bubble">透明泡泡</button>
+        <button type="button" data-choice="minion">小黄人 Minion</button>
       </div>
     </fieldset>
     <fieldset data-setting="colorChallenge">
