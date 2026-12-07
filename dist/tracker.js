@@ -293,7 +293,39 @@ function updateTrack(t, p, now) {
   };
 }
 
-export {measure, newTrack, updateTrack};
+function findUltraWideDevice(devices = []) {
+  const inputs = devices.filter(d => d && d.kind === 'videoinput' && d.deviceId && d.label);
+  const rear = inputs.filter(d => !/front|user|前置|自拍|face\s*time/i.test(d.label));
+  const ultra = rear.find(d => /ultra[\s-]*wide|超广角|0\.5\s*x?|wide[\s-]*angle/i.test(d.label));
+  if (ultra) return {device: ultra, kind: 'ultra'};
+  const multi = rear.find(d => /triple\s*camera|dual\s*wide|三摄|双广角/i.test(d.label));
+  if (multi) return {device: multi, kind: 'multi'};
+  return null;
+}
+
+async function applyUltraWideZoom(track, lensKind) {
+  const caps = track?.getCapabilities?.();
+  if (!caps?.zoom || !Number.isFinite(caps.zoom.min)) return false;
+  // On dedicated ultra-wide lenses, native zoom 1.0 is already 0.5x; only adjust if min < 1 or multi-cam.
+  if (lensKind === 'ultra' && caps.zoom.min >= 1) return true;
+  const target = caps.zoom.min < 1
+    ? Math.max(caps.zoom.min, Math.min(0.5, caps.zoom.max ?? 1))
+    : (lensKind === 'multi' ? caps.zoom.min : null);
+  if (target === null) return false;
+  try {
+    await track.applyConstraints({advanced: [{zoom: target}]});
+    return true;
+  } catch {
+    try {
+      await track.applyConstraints({zoom: target});
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+export {measure, newTrack, updateTrack, findUltraWideDevice};
 
 const cameraErrors = {
   NotAllowedError: '相机权限未开启。请在浏览器的网站设置中允许相机，然后重试。',
@@ -320,30 +352,73 @@ export class MotionTracker {
     const active = () => this.session === session;
     const count = clamp(Math.trunc(+players) || 1, 1, 4);
     const pointCount = +points === 4 ? 4 : 2;
+    const ultraWide = camera === 'environment-wide';
+    const targetFacing = camera === 'user' ? 'user' : 'environment';
     const video = this.video;
     let stage = 'camera';
     if (!globalThis.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       throw new Error('相机需要安全连接。请用 Safari 或 Chrome 打开游戏的 HTTPS 网址。');
     }
     try {
-      onStatus('等待相机权限…');
+      onStatus(ultraWide ? '等待 0.5× 广角相机权限…' : '等待相机权限…');
       const baseVideo = {
-        width: {ideal: count > 1 ? 960 : 640},
-        height: {ideal: count > 1 ? 540 : 480},
+        width: {ideal: (count > 1 || ultraWide) ? 1280 : 640},
+        height: {ideal: (count > 1 || ultraWide) ? 720 : 480},
         frameRate: {ideal: 24, max: 30}
       };
-      let stream;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: {...baseVideo, facingMode: {exact: camera}}
-        });
-      } catch (exactError) {
-        if (exactError.name === 'NotAllowedError' || exactError.name === 'NotReadableError') throw exactError;
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: {...baseVideo, facingMode: {ideal: camera}}
-        });
+      const openFacing = async () => {
+        try {
+          return await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: {...baseVideo, facingMode: {exact: targetFacing}}
+          });
+        } catch (exactError) {
+          if (exactError.name === 'NotAllowedError' || exactError.name === 'NotReadableError') throw exactError;
+          return await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: {...baseVideo, facingMode: {ideal: targetFacing}}
+          });
+        }
+      };
+      let stream = null;
+      let lensKind = null;
+      if (ultraWide && navigator.mediaDevices.enumerateDevices) {
+        try {
+          const pre = findUltraWideDevice(await navigator.mediaDevices.enumerateDevices());
+          if (pre) {
+            stream = await navigator.mediaDevices.getUserMedia({
+              audio: false,
+              video: {...baseVideo, deviceId: {exact: pre.device.deviceId}}
+            });
+            lensKind = pre.kind;
+          }
+        } catch {}
+      }
+      if (!stream) stream = await openFacing();
+      if (!active()) {
+        stream.getTracks().forEach(t => t.stop());
+        throw cancelled();
+      }
+      if (ultraWide && !lensKind && navigator.mediaDevices.enumerateDevices) {
+        try {
+          const currentId = stream.getVideoTracks()[0]?.getSettings?.().deviceId;
+          const found = findUltraWideDevice(await navigator.mediaDevices.enumerateDevices());
+          if (found && found.device.deviceId !== currentId) {
+            onStatus('正在切换 0.5× 超广角镜头…');
+            stream.getTracks().forEach(t => t.stop());
+            try {
+              stream = await navigator.mediaDevices.getUserMedia({
+                audio: false,
+                video: {...baseVideo, deviceId: {exact: found.device.deviceId}}
+              });
+              lensKind = found.kind;
+            } catch {
+              stream = await openFacing();
+            }
+          } else if (found) {
+            lensKind = found.kind;
+          }
+        } catch {}
       }
       if (!active()) {
         stream.getTracks().forEach(t => t.stop());
@@ -352,12 +427,15 @@ export class MotionTracker {
       this.stream = stream;
       const cameraTrack = stream.getVideoTracks()[0];
       const facing = cameraTrack.getSettings?.().facingMode;
-      if (facing && facing !== camera && ['user', 'environment'].includes(facing)) {
+      if (facing && facing !== targetFacing && ['user', 'environment'].includes(facing)) {
         throw new Error('设备未提供所选镜头。请改选另一个镜头后重试。');
       }
-      const mirror = camera === 'environment' || facing === 'environment'
+      if (ultraWide) {
+        await applyUltraWideZoom(cameraTrack, lensKind);
+      }
+      const mirror = targetFacing === 'environment' || facing === 'environment'
         ? false
-        : (typeof mirrorOption === 'boolean' ? mirrorOption : camera === 'user');
+        : (typeof mirrorOption === 'boolean' ? mirrorOption : targetFacing === 'user');
       video.muted = true;
       video.autoplay = true;
       video.playsInline = true;

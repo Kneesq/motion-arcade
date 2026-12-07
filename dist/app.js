@@ -1,4 +1,4 @@
-import {MotionTracker} from './tracker.js?v=6';
+import {MotionTracker} from './tracker.js?v=7';
 import {balloonGame, balloonPalette} from './arcade.js';
 import {runnerGame} from './runner.js?v=5';
 import {mountGameOptions} from './game-options.js?v=4';
@@ -21,7 +21,7 @@ try {
   const saved = JSON.parse(localStorage.getItem('motion-arcade-settings'));
   if ([1,2,3,4].includes(saved?.players)) prefs.players = saved.players;
   if (saved?.points === 4) prefs.points = 4;
-  if (saved?.camera === 'environment') prefs.camera = saved.camera;
+  if (saved?.camera === 'environment' || saved?.camera === 'environment-wide') prefs.camera = saved.camera;
 } catch {}
 const panel = $('panel'), stage = $('stage'), canvas = $('screen'), ctx = canvas.getContext('2d');
 const camera = $('camera'), playfield = $('playfield'), surface = playfield.parentElement;
