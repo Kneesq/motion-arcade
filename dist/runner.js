@@ -24,10 +24,12 @@ const gateOrders = [
   ['duck','jump','duck','jump','jump','duck','duck','jump','jump','duck','jump','duck']
 ];
 const rounds = 12;
+const RUNNER_Z = 0.42;
 let game;
 
 function newPlayer(id) {
   return {id, score:0, gates:0, coins:0, stars:0, note:null, lean:0, head:0,
+    liveJump:0, liveDuck:0, triad:null,
     moves:{left:-Infinity, right:-Infinity, jump:-Infinity, duck:-Infinity}};
 }
 
@@ -50,19 +52,43 @@ function spawnDebris(c, seg, worldY, kind, visual) {
     ? ['#7a7284', '#a39bb0', '#585064']
     : visual === 'animal'
       ? ['#ffe05c', '#fff4cc', theme.accent]
-      : [theme.wood, theme.accent, '#fff0b9'];
+      : [theme.wood, theme.accent, '#f6dfad'];
+  const span = seg.right - seg.left;
+  if (visual === 'fence') {
+    // Two larger broken middle fence-rail chunks flying left & right as the runner crashes through.
+    for (const side of [-1, 1]) {
+      for (let row = 0; row < 2; row++) {
+        c.debris.push({
+          z: RUNNER_Z - 0.02 + (Math.random() - 0.5) * 0.08,
+          offset: seg.center + side * span * 0.09,
+          y: (row === 0 ? 0.46 : 0.22) + (Math.random() - 0.5) * 0.05,
+          vx: side * (1.15 + Math.random() * 0.65),
+          vy: 1.05 + Math.random() * 0.65,
+          vz: -1.15 - Math.random() * 0.55,
+          size: 0.038 + Math.random() * 0.012,
+          rot: side * (0.2 + Math.random() * 0.3),
+          vrot: side * (6.5 + Math.random() * 5),
+          color: row === 0 ? theme.accent : theme.wood,
+          life: 0.9,
+          maxLife: 0.9,
+          chunk: true,
+          side
+        });
+      }
+    }
+  }
   for (let i = 0; i < 14; i++) {
-    const spread = (Math.random() - 0.5) * (seg.right - seg.left) * 0.95;
+    const spread = (Math.random() - 0.5) * span * (visual === 'fence' ? 0.58 : 0.95);
     c.debris.push({
-      z: 0.36 + (Math.random() - 0.5) * 0.18,
+      z: RUNNER_Z + (Math.random() - 0.5) * 0.14,
       offset: seg.center + spread,
-      y: worldY + (Math.random() - 0.5) * 0.28,
-      vx: (Math.random() - 0.5) * 1.4,
-      vy: 0.9 + Math.random() * 1.4,
-      vz: -0.6 + Math.random() * 1.4,
-      size: 0.022 + Math.random() * 0.026,
+      y: worldY + (Math.random() - 0.5) * 0.26,
+      vx: (Math.random() - 0.5) * 1.8 + Math.sign(spread || 1) * (visual === 'fence' ? 0.6 : 0),
+      vy: 0.9 + Math.random() * 1.45,
+      vz: -0.9 + Math.random() * 1.1,
+      size: 0.020 + Math.random() * 0.024,
       rot: Math.random() * tau,
-      vrot: (Math.random() - 0.5) * 14,
+      vrot: (Math.random() - 0.5) * 15,
       color: palette[i % palette.length],
       life: 0.85,
       maxLife: 0.85,
@@ -128,10 +154,10 @@ function scoreEvent(s, c, pickup) {
       winners.push(id);
       if (pickup) s.onSfx?.(c.pick.star ? 'star' : 'coin', id);
     } else {
-      player.note = {at:s.age, label: pickup ? '错过' : '撞碎', yes:false};
+      player.note = {at:s.age, label: pickup ? '错过' : (c.kind === 'jump' ? '冲破栅栏' : '撞碎'), yes:false};
       if (!pickup) {
         broken.push(id);
-        spawnDebris(c, segs[idx], c.kind === 'duck' ? 1.05 : 0.34, c.kind, 'gate');
+        spawnDebris(c, segs[idx], c.kind === 'duck' ? 1.05 : 0.34, c.kind, c.kind === 'jump' ? 'fence' : 'gate');
       }
     }
   });
@@ -192,7 +218,7 @@ function progressCourse(s,c) {
   if (c.done) return;
   if (c.stopEvent) {
     const ev = c.stopEvent;
-    if (!ev.result && s.age >= ev.at + .12) scoreStopEvent(s, c);
+    if (!ev.result && s.age >= ev.at + .04) scoreStopEvent(s, c);
     if (ev.result && s.age >= ev.at + .92) {
       if (ev.wave + 1 < ev.total) startStopWave(c, s.age, ev.wave + 1);
       else {
@@ -204,8 +230,8 @@ function progressCourse(s,c) {
     }
     return;
   }
-  if (!c.pickResult && s.age >= c.pickAt+.12) scoreEvent(s,c,true);
-  if (!c.gateResult && s.age >= c.gateAt+.12) scoreEvent(s,c,false);
+  if (!c.pickResult && s.age >= c.pickAt + .04) scoreEvent(s,c,true);
+  if (!c.gateResult && s.age >= c.gateAt + .03) scoreEvent(s,c,false);
   const lastInScene = c.index % 4 === 3;
   if (!c.gateResult || s.age < c.gateAt + (lastInScene ? 1.3 : .85)) return;
   if (c.index === rounds-1 || (!s.versus && lastInScene && c.cleared < 2)) {
@@ -314,16 +340,15 @@ function projection(w,h,c,age,player) {
   const jumpAmt=Math.max(0,-head);
   const duckAmt=Math.max(0,head);
   const runRatio=clamp((c.speed ?? 4.6) / 4.6, 0, 1.2);
-  const stride=age*9.2+c.variant*1.4;
-  const bobY=Math.sin(stride)*.038*(1-jumpAmt*.7)*runRatio;
-  const horizon=h*(.43+jumpAmt*.042-duckAmt*.042+bobY*.14);
+  // Locked camera: the track never bobs, sways or pans while running.
+  // Jumps, ducks and leans are shown by the runner on the track instead.
+  const horizon=h*.43;
   const halfRoad=w*.72;
-  const camY=1.0+bobY+jumpAmt*.42-duckAmt*.24;
-  const lean=player?.lean ?? 0;
+  const camY=1.0;
   const project=(z,offset=0,worldY=0)=>{
     const scale=1/(1+Math.max(-.42,z)*1.04);
     return {
-      x:w*.5+scale*halfRoad*(offset-lean*.64),
+      x:w*.5+scale*halfRoad*offset,
       y:horizon+scale*(h-horizon)*1.09*(camY-worldY),
       scale
     };
@@ -375,9 +400,43 @@ function toyRail(ctx,x,y,w,h,theme) {
   panel(ctx,x+w*.045,y+h*.12,w*.19,h*.12,h*.06,'#fff1d5');
 }
 
-function drawGateSegment(ctx, w, h, c, view, z, seg, broken, playerId, showTag) {
+function jaggedBrokenRail(ctx, x, y, w, h, side, theme) {
+  // side === -1: left half (jagged fracture on right end); side === 1: right half (jagged on left end)
+  const jag = Math.min(w * 0.28, h * 0.85);
+  const pts = side < 0
+    ? [
+        [x, y], [x + w, y],
+        [x + w - jag * 0.65, y + h * 0.30], [x + w + jag * 0.25, y + h * 0.56],
+        [x + w - jag * 0.5, y + h * 0.82], [x + w - jag * 0.12, y + h],
+        [x, y + h]
+      ]
+    : [
+        [x, y], [x + w, y], [x + w, y + h],
+        [x + jag * 0.12, y + h], [x + jag * 0.5, y + h * 0.82],
+        [x - jag * 0.25, y + h * 0.56], [x + jag * 0.65, y + h * 0.30]
+      ];
+  ctx.lineWidth = Math.max(1, h * 0.08);
+  polygon(ctx, pts, theme.accent, theme.wood);
+  // Exposed pale wood splinters along the jagged break edge
+  const edgePts = side < 0 ? pts.slice(1, 6) : [pts[0], pts[6], pts[5], pts[4], pts[3]];
+  stroke(ctx, edgePts, Math.max(1.5, h * 0.18), '#f6dfad');
+}
+
+function drawFencePicket(ctx, x, topY, picketW, h, theme) {
+  const tip = Math.min(picketW * 0.55, h * 0.18);
+  polygon(ctx, [
+    [x, topY + tip],
+    [x + picketW * 0.5, topY],
+    [x + picketW, topY + tip],
+    [x + picketW, topY + h],
+    [x, topY + h]
+  ], theme.wood, ink);
+  panel(ctx, x + picketW * 0.22, topY + tip + h * 0.04, picketW * 0.22, Math.max(2, h * 0.76), picketW * 0.1, '#f3c9a1');
+}
+
+function drawGateSegment(ctx, w, h, c, view, z, seg, broken, breakAge, playerId, showTag) {
   const unit = Math.min(w, h), theme = scenes[c.scene];
-  const topY = c.kind === 'jump' ? .52 : 1.38;
+  const topY = c.kind === 'jump' ? .54 : 1.38;
   const l = view.project(z, seg.left, 0), r = view.project(z, seg.right, 0);
   const lt = view.project(z, seg.left, topY);
   const scale = l.scale, width = r.x - l.x;
@@ -385,15 +444,85 @@ function drawGateSegment(ctx, w, h, c, view, z, seg, broken, playerId, showTag) 
   const thickness = Math.max(3, unit * scale * (c.kind === 'duck' ? .13 : .085));
 
   if (broken) {
-    // Broken stumps remain on the sides while the barrier itself has shattered!
-    const stumpH = height * 0.28;
-    for (const x of [l.x + thickness * .12, r.x - thickness * .52]) {
-      panel(ctx, x, l.y - stumpH, thickness * .40, stumpH, thickness * .12, theme.wood);
+    const t = clamp(breakAge / 0.30, 0, 1);
+    const kick = 1 - (1 - t) * (1 - t);
+    if (c.kind === 'jump') {
+      // Fence crashed through: splits cleanly in half (碎裂一半) with jagged edges kicking outward!
+      const halfW = width * 0.35;
+      const midPt = view.project(z, seg.center, .26);
+      const midRelY = midPt.y - l.y;
+      const topRelY = lt.y - l.y;
+      const picketW = Math.max(3, thickness * 0.44);
+      for (const side of [-1, 1]) {
+        const pivotX = side < 0 ? l.x + thickness * 0.28 : r.x - thickness * 0.28;
+        ctx.save();
+        ctx.translate(pivotX + side * width * 0.08 * kick, l.y);
+        ctx.rotate(side * (0.12 + kick * 0.44));
+        const rx = side < 0 ? -thickness * 0.28 : -halfW + thickness * 0.28;
+        // Remaining outer post + 1 intact picket on this broken half
+        drawFencePicket(ctx, side < 0 ? rx + thickness * 0.06 : rx + halfW - picketW - thickness * 0.06, topRelY - thickness * 0.12, picketW, height + thickness * 0.12, theme);
+        const innerPicketX = side < 0 ? rx + halfW * 0.56 : rx + halfW * 0.44 - picketW;
+        drawFencePicket(ctx, innerPicketX, topRelY + height * 0.06, picketW * 0.88, height * 0.94, theme);
+        // Jagged broken top and bottom rails (half shattered away in the middle!)
+        jaggedBrokenRail(ctx, rx, topRelY, halfW, thickness, side, theme);
+        jaggedBrokenRail(ctx, rx, midRelY, halfW, thickness * 0.74, side, theme);
+        ctx.restore();
+      }
+      // Crisp comic impact starburst right at the broken center
+      if (breakAge < 0.20) {
+        const burst = 1 - breakAge / 0.20;
+        const cx = (l.x + r.x) * 0.5, cy = (lt.y + l.y) * 0.5;
+        ctx.save();
+        ctx.globalAlpha = burst;
+        for (let i = 0; i < 8; i++) {
+          const ang = (tau * i) / 8 + 0.2;
+          const r0 = height * (0.14 + (1 - burst) * 0.25);
+          const r1 = height * (0.48 + (1 - burst) * 0.42);
+          stroke(ctx, [
+            [cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0],
+            [cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1]
+          ], Math.max(2, thickness * 0.22 * burst), i % 2 ? '#fff4b8' : '#ffd06b');
+        }
+        ctx.restore();
+      }
+      return;
+    }
+    // Overhead duck barrier shattered: jagged outer stumps + broken side stubs
+    const stubW = width * 0.26;
+    const stumpH = height * 0.34;
+    for (const side of [-1, 1]) {
+      const pivotX = side < 0 ? l.x + thickness * 0.2 : r.x - thickness * 0.2;
+      ctx.save();
+      ctx.translate(pivotX + side * width * 0.05 * kick, l.y);
+      ctx.rotate(side * (0.08 + kick * 0.24));
+      panel(ctx, -thickness * 0.2, -stumpH, thickness * 0.40, stumpH, thickness * 0.12, theme.wood);
+      const rx = side < 0 ? -thickness * 0.2 : -stubW + thickness * 0.2;
+      jaggedBrokenRail(ctx, rx, lt.y - l.y, stubW, thickness * 0.9, side, theme);
+      ctx.restore();
     }
     return;
   }
 
   ellipse(ctx, (l.x + r.x) / 2, l.y, width * .52, Math.max(.6, unit * .022 * scale), 'rgba(83,65,77,.2)');
+  if (c.kind === 'jump') {
+    // Intact wooden picket fence (栅栏): vertical pickets + outer posts + two horizontal rails
+    const picketCount = width > 90 ? 7 : 5;
+    const picketW = Math.max(3, Math.min(thickness * 0.46, (width / picketCount) * 0.38));
+    for (let i = 0; i < picketCount; i++) {
+      const px = l.x + ((r.x - l.x - picketW) * i) / (picketCount - 1);
+      drawFencePicket(ctx, px, lt.y - thickness * 0.14, picketW, height + thickness * 0.14, theme);
+    }
+    toyRail(ctx, l.x, lt.y, width, thickness, theme);
+    const mid = view.project(z, seg.center, .26);
+    toyRail(ctx, l.x, mid.y, width, thickness * .74, theme);
+    const badgeW = Math.min(width * .72, Math.max(36, height * .95));
+    const badgeH = Math.max(9, thickness * .84);
+    panel(ctx, (l.x + r.x - badgeW) * .5, lt.y - badgeH * .48, badgeW, badgeH, badgeH * .35, '#e9f9b8', theme.wood);
+    const tag = showTag ? `P${playerId + 1} ↑跳` : '↑ 跳起';
+    label(ctx, tag, (l.x + r.x) * .5, lt.y - badgeH * .48 + badgeH * .5, Math.max(8, badgeH * .58), ink, 'center', 850);
+    return;
+  }
+
   for (const x of [l.x + thickness * .14, r.x - thickness * .54]) {
     panel(ctx, x, lt.y, thickness * .40, height, thickness * .16, theme.wood);
     panel(ctx, x + thickness * .09, lt.y + height * .06, thickness * .08, height * .84, thickness * .04, '#f3c9a1');
@@ -408,39 +537,32 @@ function drawGateSegment(ctx, w, h, c, view, z, seg, broken, playerId, showTag) 
     panel(ctx, (l.x + r.x - badgeW) * .5, lt.y + barH * .2, badgeW, badgeH, badgeH * .35, '#fff4cf', theme.wood);
     const tag = showTag ? `P${playerId + 1} ↓蹲` : '↓ 蹲下';
     label(ctx, tag, (l.x + r.x) * .5, lt.y + barH * .2 + badgeH * .5, Math.max(8, badgeH * .58), ink, 'center', 850);
-  } else if (c.kind === 'jump') {
-    const mid = view.project(z, seg.center, .26);
-    toyRail(ctx, l.x, mid.y, width, thickness * .72, theme);
-    const badgeW = Math.min(width * .72, Math.max(36, height * .95));
-    const badgeH = Math.max(9, thickness * .84);
-    panel(ctx, (l.x + r.x - badgeW) * .5, lt.y - badgeH * .35, badgeW, badgeH, badgeH * .35, '#e9f9b8', theme.wood);
-    const tag = showTag ? `P${playerId + 1} ↑跳` : '↑ 跳起';
-    label(ctx, tag, (l.x + r.x) * .5, lt.y - badgeH * .35 + badgeH * .5, Math.max(8, badgeH * .58), ink, 'center', 850);
   }
 }
 
 function gate(ctx,w,h,c,view,age) {
-  const remain=c.gateAt-age;
-  if (remain<-.38) return;
-  const z=remain*2.25;
+  const z = RUNNER_Z + (c.gateAt - age) * 2.25;
+  if (z < -.36) return;
   const segs = laneSegments(c.ids.length);
   const brokenIds = c.gateResult?.broken || [];
+  const breakAge = c.gateResult ? Math.max(0, age - c.gateResult.at) : 0;
   segs.forEach((seg, idx) => {
     const playerId = c.ids[idx];
-    drawGateSegment(ctx, w, h, c, view, z, seg, brokenIds.includes(playerId), playerId, c.ids.length > 1);
+    drawGateSegment(ctx, w, h, c, view, z, seg, brokenIds.includes(playerId), breakAge, playerId, c.ids.length > 1);
   });
 }
 
 function pickup(ctx,w,h,c,view,age) {
   if(c.pickResult) return;
-  const seconds=c.pickAt-age;
+  const z = RUNNER_Z + (c.pickAt - age) * 1.82;
+  if (z < -.32) return;
   const worldY=c.pick.star ? 1.05 : .38;
   const segs = laneSegments(c.ids.length);
   const sizeScale = c.ids.length === 1 ? 1 : c.ids.length === 2 ? 0.82 : 0.66;
   const isMinion = c.scene === 3;
   segs.forEach((seg, idx) => {
-    const ground=view.project(seconds*1.82, seg.center, 0);
-    const point=view.project(seconds*1.82, seg.center, worldY);
+    const ground=view.project(z, seg.center, 0);
+    const point=view.project(z, seg.center, worldY);
     const radius=Math.min(w,h)*.13*sizeScale*point.scale;
     const y=point.y;
     const tilt=Math.sin(age*4.5 + idx)*.11;
@@ -648,17 +770,16 @@ function speedLines(ctx, w, h, age, view) {
 }
 
 function drawRunner(ctx, w, h, c, age, view, player, slotOffset = 0, showTag = false) {
-  const runnerZ = 0.42;
   const lean = player?.lean ?? 0;
   const head = player?.head ?? 0;
   const jumpAmt = Math.max(0, -head);
   const duckAmt = Math.max(0, head);
   const stride = age * 9.2 + c.variant * 1.4 + (player?.id ?? 0) * 0.9;
   const runScale = view.runRatio ?? 1;
-  const bounce = Math.abs(Math.sin(stride * 0.5)) * 0.035 * (1 - jumpAmt * 0.8) * (1 - duckAmt * 0.6) * runScale;
-  const worldY = jumpAmt * 1.02 - duckAmt * 0.14 + bounce;
-  const ground = view.project(runnerZ, slotOffset + lean * 0.35, 0);
-  const foot = view.project(runnerZ, slotOffset + lean * 0.35, worldY);
+  const bounce = Math.abs(Math.sin(stride * 0.5)) * 0.022 * (1 - jumpAmt * 0.85) * (1 - duckAmt * 0.6) * runScale;
+  const worldY = jumpAmt * 0.80 - duckAmt * 0.14 + bounce;
+  const ground = view.project(RUNNER_Z, slotOffset + lean * 0.35, 0);
+  const foot = view.project(RUNNER_Z, slotOffset + lean * 0.35, worldY);
   const unit = Math.min(w, h) * foot.scale;
   const s = unit * 0.17;
   const swing = Math.sin(stride) * (1 - jumpAmt * 0.65) * (1 - duckAmt * 0.5) * runScale;
@@ -666,8 +787,15 @@ function drawRunner(ctx, w, h, c, age, view, player, slotOffset = 0, showTag = f
   const wide = 1 + duckAmt * 0.16;
 
   // Ground shadow visibly shrinks as the player leaps into the air
-  const shadowScale = clamp(1 - jumpAmt * 0.48 + duckAmt * 0.14, 0.38, 1.2);
+  const shadowScale = clamp(1 - jumpAmt * 0.52 + duckAmt * 0.14, 0.34, 1.2);
   ellipse(ctx, ground.x, ground.y, s * 0.68 * shadowScale, Math.max(1.5, s * 0.14 * shadowScale), 'rgba(34, 28, 48, 0.22)');
+  if (jumpAmt > 0.2) {
+    ctx.save();
+    ctx.globalAlpha = clamp((jumpAmt - 0.2) * 0.55, 0, 0.45);
+    ctx.lineWidth = Math.max(1.5, s * 0.06);
+    ellipse(ctx, ground.x, ground.y, s * (0.45 + jumpAmt * 0.32), Math.max(1.5, s * 0.10), 'transparent', '#fffdf3');
+    ctx.restore();
+  }
 
   ctx.save();
   ctx.translate(foot.x, foot.y);
@@ -783,6 +911,17 @@ function drawDebris(ctx, w, h, c, view) {
     ctx.rotate(d.rot);
     if (d.rock) {
       polygon(ctx, [[-sz, -sz * .5], [sz * .4, -sz], [sz, sz * .3], [-sz * .3, sz * .8]], d.color, '#3f3848');
+    } else if (d.chunk) {
+      // Shattered half-plank of the fence with a jagged splintered end
+      const pw = sz * 1.9, ph = sz * 0.56;
+      const pts = [
+        [-pw, -ph], [pw * 0.72, -ph], [pw, -ph * 0.32],
+        [pw * 0.62, ph * 0.12], [pw * 0.95, ph * 0.68], [pw * 0.58, ph],
+        [-pw, ph]
+      ];
+      ctx.lineWidth = Math.max(1.2, sz * 0.08);
+      polygon(ctx, pts, d.color, ink);
+      stroke(ctx, pts.slice(1, 6), Math.max(1.5, sz * 0.14), '#f6dfad');
     } else {
       panel(ctx, -sz * 1.1, -sz * .42, sz * 2.2, sz * .84, sz * .18, d.color, ink);
     }
@@ -793,9 +932,8 @@ function drawDebris(ctx, w, h, c, view) {
 function drawStopHazard(ctx, w, h, c, view, age) {
   const ev = c.stopEvent;
   if (!ev) return;
-  const remain = ev.at - age;
-  if (remain < -0.35) return;
-  const z = remain * 3.1;
+  const z = RUNNER_Z + (ev.at - age) * 3.1;
+  if (z < -0.35) return;
   const unit = Math.min(w, h);
   const high = ev.kind === 'duck';
   const worldY = high ? 1.04 : 0.28;
@@ -842,37 +980,78 @@ function drawStopHazard(ctx, w, h, c, view, age) {
   });
 }
 
-function drawView(ctx,x,y,w,h,c,s,player) {
+function drawTriadBadge(ctx, w, h, runners) {
+  const activePlayer = runners.find(p => p.triad);
+  if (!activePlayer || w < 240 || h < 220) return;
+  const unit = Math.min(w, h);
+  const margin = clamp(unit * .026, 5, 16);
+  const bw = clamp(unit * 0.17, 74, 112);
+  const bh = bw * 0.86;
+  const x = w - bw - margin;
+  const y = margin;
+  const t = activePlayer.triad;
+  const stateColor = t.state === 'jump' ? '#e2f8a3' : t.state === 'duck' ? '#fff0ba' : 'rgba(255,253,243,0.92)';
+  ctx.save();
+  ctx.lineWidth = 1.4;
+  panel(ctx, x, y, bw, bh, 12, stateColor, ink);
+  // Draw normalized head (A) and left/right shoulders (B, C) triangle
+  const cx = x + bw * 0.5;
+  const baseY = y + bh * 0.50;
+  const shift = clamp((t.duckLevel - t.jumpLevel) * bh * 0.12, -bh * 0.14, bh * 0.14);
+  const ax = cx, ay = baseY - bh * 0.22 + shift;
+  const bx = cx - bw * 0.26, by = baseY + bh * 0.07 + shift;
+  const cx2 = cx + bw * 0.26, cy2 = baseY + bh * 0.07 + shift;
+  stroke(ctx, [[ax, ay], [bx, by], [cx2, cy2], [ax, ay]], 2, ink);
+  const pts = [
+    {x: ax, y: ay, tag: 'A', fill: '#ffac91'},
+    {x: bx, y: by, tag: 'B', fill: '#91d8ff'},
+    {x: cx2, y: cy2, tag: 'C', fill: '#d5f75a'}
+  ];
+  const pr = clamp(bw * 0.095, 6.5, 10);
+  for (const pt of pts) {
+    ctx.lineWidth = 1.4;
+    ellipse(ctx, pt.x, pt.y, pr, pr, pt.fill, ink);
+    label(ctx, pt.tag, pt.x, pt.y + 0.5, pr * 1.15, ink, 'center', 850);
+  }
+  const statusText = t.state === 'jump' ? '↑ 跳起' : t.state === 'duck' ? '↓ 蹲下' : 'A-B-C 追踪';
+  label(ctx, statusText, cx, y + bh - Math.max(9, bh * 0.14), clamp(bw * 0.13, 9, 12.5), ink, 'center', 800);
+  ctx.restore();
+}
+
+function drawView(ctx,x,y,w,h,c,s,player,cameraVisible) {
   const view=projection(w,h,c,s.age,player);
-  const runnerZ = 0.42;
-  const gateZ = (c.gateAt - s.age) * 2.25;
-  const pickZ = (c.pickAt - s.age) * 1.82;
-  const hazardZ = c.stopEvent ? (c.stopEvent.at - s.age) * 3.1 : Infinity;
+  const gateZ = RUNNER_Z + (c.gateAt - s.age) * 2.25;
+  const pickZ = RUNNER_Z + (c.pickAt - s.age) * 1.82;
+  const hazardZ = c.stopEvent ? RUNNER_Z + (c.stopEvent.at - s.age) * 3.1 : Infinity;
   const runners = player ? [player] : c.ids.map(id => s.players[id]);
   const segs = laneSegments(runners.length);
+  const brokenFence = c.kind === 'jump' && (c.gateResult?.broken?.length ?? 0) > 0;
+  const jumpingOverFence = c.kind === 'jump' && !brokenFence && runners.some(p => p.head < -0.35);
+  const gateBehindRunner = gateZ >= RUNNER_Z || jumpingOverFence;
   ctx.save();ctx.translate(x,y);
   ctx.beginPath();ctx.rect(0,0,w,h);ctx.clip();
   horizonScene(ctx,w,h,c,s.age,view.horizon);
   road(ctx,w,h,c,s.age,view);
   if (c.stopEvent) {
-    if (hazardZ >= runnerZ) drawStopHazard(ctx,w,h,c,view,s.age);
+    if (hazardZ >= RUNNER_Z) drawStopHazard(ctx,w,h,c,view,s.age);
   } else {
-    if (gateZ >= runnerZ) gate(ctx,w,h,c,view,s.age);
-    if (pickZ >= runnerZ) pickup(ctx,w,h,c,view,s.age);
+    if (gateBehindRunner) gate(ctx,w,h,c,view,s.age);
+    if (pickZ >= RUNNER_Z) pickup(ctx,w,h,c,view,s.age);
   }
   runners.forEach((p, idx) => {
     drawRunner(ctx, w, h, c, s.age, view, p, segs[idx].center, runners.length > 1);
   });
   if (c.stopEvent) {
-    if (hazardZ < runnerZ) drawStopHazard(ctx,w,h,c,view,s.age);
+    if (hazardZ < RUNNER_Z) drawStopHazard(ctx,w,h,c,view,s.age);
   } else {
-    if (gateZ < runnerZ) gate(ctx,w,h,c,view,s.age);
-    if (pickZ < runnerZ) pickup(ctx,w,h,c,view,s.age);
+    if (!gateBehindRunner) gate(ctx,w,h,c,view,s.age);
+    if (pickZ < RUNNER_Z) pickup(ctx,w,h,c,view,s.age);
   }
   drawDebris(ctx, w, h, c, view);
   if (view.runRatio > 0.15) speedLines(ctx,w,h,s.age,view);
   pickupBurst(ctx,w,h,c,s.age,player,view);
   hud(ctx,w,h,c,s,player,false);
+  if (cameraVisible) drawTriadBadge(ctx, w, h, runners);
   ctx.restore();
 }
 
@@ -892,18 +1071,33 @@ export const runnerGame = {
     if(!s || s.finished) return;
     const elapsed=Number.isFinite(dt)?Math.max(0,dt):0;
     s.age+=elapsed;
+    for (const player of s.players) {
+      player.liveJump = 0;
+      player.liveDuck = 0;
+      player.triad = null;
+    }
     for(const tracked of players) {
       const player=s.players[tracked.id];
       if(!player || !Number.isInteger(tracked.id) || !tracked.gestures) continue;
       for(const move of Object.keys(actionLabels)) {
         if(tracked.gestures[move]) player.moves[move]=s.age;
       }
+      if (tracked.triad) {
+        player.triad = tracked.triad;
+        player.liveJump = clamp(tracked.triad.jumpLevel || 0, 0, 1.15);
+        player.liveDuck = clamp(tracked.triad.duckLevel || 0, 0, 1.15);
+      }
     }
-    const blend = 1 - Math.exp(-elapsed * 10);
+    const leanBlend = 1 - Math.exp(-elapsed * 10);
+    const liftBlend = 1 - Math.exp(-elapsed * 20);
+    const landBlend = 1 - Math.exp(-elapsed * 12);
     for (const player of s.players) {
-      const head = Number(active(player,'duck',s.age))-Number(active(player,'jump',s.age));
-      player.lean += (lane(player,s.age)-player.lean)*blend;
-      player.head += (head-player.head)*blend;
+      const jumpTarget = Math.max(active(player,'jump',s.age) ? 1 : 0, player.liveJump);
+      const duckTarget = Math.max(active(player,'duck',s.age) ? 1 : 0, player.liveDuck);
+      const head = clamp(duckTarget - jumpTarget, -1.12, 1.05);
+      player.lean += (lane(player,s.age)-player.lean)*leanBlend;
+      const headBlend = Math.abs(head) > Math.abs(player.head) ? liftBlend : landBlend;
+      player.head += (head-player.head)*headBlend;
     }
     for(const course of s.courses) {
       const targetSpeed = course.stopEvent ? 0 : (4.6 + course.stage * .2);
@@ -924,12 +1118,12 @@ export const runnerGame = {
     }
     if(s.courses.every(c=>c.done)) finish(s);
   },
-  draw(ctx,{w,h}) {
+  draw(ctx,{w,h,cameraVisible}) {
     const s=game;
     if(!s || w<=0 || h<=0) return;
     if(!s.versus) {
       const player=s.players.length===1?s.players[0]:null;
-      drawView(ctx,0,0,w,h,s.courses[0],s,player);
+      drawView(ctx,0,0,w,h,s.courses[0],s,player,cameraVisible);
       return;
     }
     const horizontal=w/h>=1.18;
@@ -939,8 +1133,8 @@ export const runnerGame = {
     ctx.fillStyle=ink;
     if(horizontal) ctx.fillRect(width,0,gap,h);
     else ctx.fillRect(0,height,w,gap);
-    drawView(ctx,0,0,width,height,s.courses[0],s,s.players[0]);
-    drawView(ctx,horizontal?width+gap:0,horizontal?0:height+gap,width,height,s.versus?s.courses[1]:s.courses[0],s,s.players[1]);
+    drawView(ctx,0,0,width,height,s.courses[0],s,s.players[0],cameraVisible);
+    drawView(ctx,horizontal?width+gap:0,horizontal?0:height+gap,width,height,s.versus?s.courses[1]:s.courses[0],s,s.players[1],cameraVisible);
   },
   action(id,move) {
     const s=game;
