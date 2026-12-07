@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="800" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#351b54"/>
+      <stop offset="52%" stop-color="#8b2d7a"/>
+      <stop offset="100%" stop-color="#ff6b9d"/>
+    </linearGradient>
+    <radialGradient id="spot1" cx="560" cy="180" r="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffe878" stop-opacity=".68"/>
+      <stop offset="100%" stop-color="#ffe878" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="spot2" cx="310" cy="110" r="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#74f0ff" stop-opacity=".55"/>
+      <stop offset="100%" stop-color="#74f0ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ribbon1" x1="160" y1="260" x2="720" y2="90" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#74f0ff"/>
+      <stop offset="50%" stop-color="#ffe878"/>
+      <stop offset="100%" stop-color="#ff8ed4"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="420" fill="url(#bg)"/>
+  <circle cx="560" cy="180" r="240" fill="url(#spot1)"/>
+  <circle cx="310" cy="110" r="210" fill="url(#spot2)"/>
+  <!-- Disco floor perspective lines -->
+  <path d="M0 335 H800 M0 365 H800 M0 400 H800" stroke="#ffffff" stroke-opacity=".18" stroke-width="2"/>
+  <path d="M480 315 L120 420 M515 315 L310 420 M550 315 L520 420 M585 315 L730 420" stroke="#ffffff" stroke-opacity=".16" stroke-width="2"/>
+  <!-- Glowing soundwave bars -->
+  <g fill="#ffffff" fill-opacity=".28">
+    <rect x="250" y="255" width="14" height="60" rx="7"/>
+    <rect x="276" y="220" width="14" height="95" rx="7"/>
+    <rect x="302" y="188" width="14" height="127" rx="7"/>
+    <rect x="328" y="230" width="14" height="85" rx="7"/>
+    <rect x="354" y="170" width="14" height="145" rx="7"/>
+    <rect x="380" y="210" width="14" height="105" rx="7"/>
+    <rect x="646" y="205" width="14" height="110" rx="7"/>
+    <rect x="672" y="168" width="14" height="147" rx="7"/>
+    <rect x="698" y="228" width="14" height="87" rx="7"/>
+    <rect x="724" y="195" width="14" height="120" rx="7"/>
+    <rect x="750" y="245" width="14" height="70" rx="7"/>
+  </g>
+  <!-- Flowing dance motion ribbons -->
+  <path d="M210 280 C320 150, 420 320, 540 165 C610 80, 690 120, 760 80" stroke="url(#ribbon1)" stroke-width="11" stroke-linecap="round" opacity=".88"/>
+  <path d="M260 320 C390 250, 460 110, 585 215 C665 280, 725 190, 780 155" stroke="#74f0ff" stroke-width="6" stroke-linecap="round" opacity=".68"/>
+  <!-- Freestyle Dancer Silhouette -->
+  <g transform="translate(525, 200)">
+    <ellipse cx="0" cy="145" rx="68" ry="12" fill="#230f3d" fill-opacity=".45"/>
+    <!-- Head -->
+    <circle cx="-4" cy="-92" r="24" fill="#fff8eb" stroke="#2c1842" stroke-width="5"/>
+    <!-- Headphones -->
+    <path d="M-28 -92 A24 24 0 0 1 20 -92" stroke="#74f0ff" stroke-width="7" stroke-linecap="round"/>
+    <rect x="-34" y="-102" width="11" height="22" rx="5" fill="#ff74b7" stroke="#2c1842" stroke-width="3"/>
+    <rect x="15" y="-102" width="11" height="22" rx="5" fill="#ff74b7" stroke="#2c1842" stroke-width="3"/>
+    <!-- Raised dynamic arms -->
+    <path d="M-18 -54 Q-65 -72 -88 -120" stroke="#ffe878" stroke-width="18" stroke-linecap="round"/>
+    <path d="M18 -54 Q66 -30 98 -82" stroke="#74f0ff" stroke-width="18" stroke-linecap="round"/>
+    <!-- Torso -->
+    <rect x="-28" y="-62" width="56" height="86" rx="26" fill="#ff74b7" stroke="#2c1842" stroke-width="5"/>
+    <!-- Dynamic dancing legs -->
+    <path d="M-12 22 Q-42 75 -56 128" stroke="#2c1842" stroke-width="20" stroke-linecap="round"/>
+    <path d="M14 22 Q50 68 38 128" stroke="#2c1842" stroke-width="20" stroke-linecap="round"/>
+    <ellipse cx="-60" cy="134" rx="18" ry="10" fill="#ffe878" stroke="#2c1842" stroke-width="4"/>
+    <ellipse cx="44" cy="134" rx="18" ry="10" fill="#74f0ff" stroke="#2c1842" stroke-width="4"/>
+  </g>
+  <!-- Sparkles & floating music notes -->
+  <g fill="#fff6b8">
+    <path d="M405 90 L410 105 L425 110 L410 115 L405 130 L400 115 L385 110 L400 105 Z"/>
+    <path d="M645 78 L649 89 L660 93 L649 97 L645 108 L641 97 L630 93 L641 89 Z"/>
+    <circle cx="458" cy="65" r="5"/>
+    <circle cx="678" cy="142" r="6" fill="#74f0ff"/>
+  </g>
+  <g fill="#ffffff" fill-opacity=".9">
+    <path d="M342 74 v42 a11 8 0 1 1 -6 -7 V82 l28 -8 v34 a11 8 0 1 1 -6 -7 V66 Z"/>
+    <path d="M708 62 v34 a9 6.5 0 1 1 -5 -6 V58 l22 -6 v28 a9 6.5 0 1 1 -5 -6 V52 Z"/>
+  </g>
+</svg>

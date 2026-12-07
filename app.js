@@ -4,15 +4,17 @@ import {runnerGame} from './runner.js';
 import {mountGameOptions} from './game-options.js';
 import {gameAudio} from './sound.js';
 import {danceGame, mountDanceEditor} from './dance.js';
+import {freestyleGame, mountFreestyleEditor} from './freestyle.js';
 
 const $ = id => document.getElementById(id);
 const icon = name => '<svg aria-hidden="true"><use href="#i-' + name + '"/></svg>';
 const games = [
-  {id:'balloon', title:'气球爆破', en:'BALLOON POP', tag:'反应挑战', detail:'挥动双手，戳破从天而降的气球和泡泡！', short:'戳破气球与泡泡，多人还可挑战专属颜色。', meta:'动作捕捉', game:balloonGame},
-  {id:'dance', title:'节拍舞台', en:'BEAT STUDIO', tag:'音乐节奏', detail:'上传喜欢的歌，用 14 种动作编排自己的舞步。', short:'跟拍横划、摆手、跳跃，自由组合舞步。', meta:'自由编舞', game:danceGame},
-  {id:'runner', title:'冒险跑酷', en:'RUSH RUN', tag:'冒险闯关', detail:'第一视角跑过天空、森林或海洋，跳起与下蹲躲避障碍！', short:'第一视角跑酷，自由选择天空、森林或海洋环境。', meta:'第一视角', game:runnerGame}
+  {id:'balloon', title:'气球爆破', en:'BALLOON POP', tag:'反应挑战', detail:'挥动双手，戳破从天而降的气球、泡泡与小黄人！', short:'戳破气球、泡泡与小黄人，多人还可挑战专属颜色。', meta:'动作捕捉', game:balloonGame},
+  {id:'dance', title:'节拍舞台', en:'BEAT STUDIO', tag:'音乐节奏', detail:'上传喜欢的歌，用 18 种动作编排自己的舞步。', short:'跟拍横划、摆手、跳跃、深蹲，自由组合舞步。', meta:'自由编舞', game:danceGame},
+  {id:'runner', title:'冒险跑酷', en:'RUSH RUN', tag:'冒险闯关', detail:'第一视角跑过天空、森林、海洋或小黄人乐园，跳起与下蹲越障！', short:'第一视角跑酷，支持天空、森林、海洋与小黄人乐园。', meta:'第一视角', game:runnerGame},
+  {id:'freestyle', title:'自由热舞', en:'FREE DANCE', tag:'自由舞动', detail:'上传自己喜欢的歌曲，没有固定舞姿，随音乐尽情热舞即可实时打分！', short:'上传任意歌曲自由跳舞，镜头捕捉舞姿与节奏实时打分。', meta:'自由打分', game:freestyleGame, art:'assets/freestyle.svg'}
 ];
-const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍'};
+const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动'};
 const palette = ['#d5f75a','#ffb094','#9adfff','#dabaff'];
 const prefs = {players:1,points:2,camera:'user'};
 try {
@@ -45,7 +47,7 @@ let featured = 0, chosen = 0, phase = 'lobby', mode = 'demo', revision = 0;
 let raf = 0, lastTime = 0, elapsed = 0, loseSince = 0, readySince = 0, demoPlayer = 0;
 let game = games[0].game;
 let roundOptions, markerPalette = palette;
-let editorMounted = false;
+let editorMounted = false, freestyleMounted = false;
 const soundButtons = document.querySelectorAll('[data-sound-toggle]');
 function showSoundSetting() {
   const enabled = gameAudio.enabled;
@@ -56,7 +58,10 @@ function showSoundSetting() {
     control.querySelector('span').textContent = enabled ? '声音开' : '声音关';
     control.title = enabled ? '关闭声音' : '开启声音';
   }
-  if (!enabled) $('dance-editor').querySelector('audio')?.pause();
+  if (!enabled) {
+    $('dance-editor').querySelector('audio')?.pause();
+    $('freestyle-editor').querySelector('audio')?.pause();
+  }
 }
 for (const control of soundButtons) control.onclick = () => {
   gameAudio.setEnabled(!gameAudio.enabled);
@@ -65,7 +70,7 @@ for (const control of soundButtons) control.onclick = () => {
 };
 showSoundSetting();
 function twoRunnerViews() { return game === runnerGame && prefs.players === 2; }
-const img = g => 'assets/' + g.id + '.webp';
+const img = g => g.art || 'assets/' + g.id + '.webp';
 function button(text, action, primary = false) {
   const b = document.createElement('button');
   b.type = 'button'; b.textContent = text; b.className = primary ? 'primary' : 'secondary';
@@ -77,7 +82,7 @@ function renderFeature(index) {
   $('hero').className = 'hero ' + g.id;
   $('hero-art').src = img(g); $('hero-en').textContent = g.en;
   $('hero-title').textContent = g.title; $('hero-desc').textContent = g.detail;
-  $('hero-count').innerHTML = '0' + (featured + 1) + ' <i>/</i> 03';
+  $('hero-count').innerHTML = '0' + (featured + 1) + ' <i>/</i> 0' + games.length;
 }
 games.forEach((g,index) => {
   const card = document.createElement('button');
@@ -99,6 +104,7 @@ panel.addEventListener('click',e => { if (e.target === panel) panel.close(); });
 panel.addEventListener('close',() => {
   document.body.style.overflow = phase === 'lobby' ? '' : 'hidden';
   $('dance-editor').querySelectorAll('audio').forEach(a => a.pause());
+  $('freestyle-editor').querySelectorAll('audio').forEach(a => a.pause());
   if (phase === 'lobby') gameAudio.stop();
 });
 function renderPrefs() {
@@ -122,6 +128,9 @@ function openSetup(index) {
   const wrap = $('dance-editor-wrap');
   wrap.hidden = g.id !== 'dance';
   if (!wrap.hidden && !editorMounted) { mountDanceEditor($('dance-editor')); editorMounted = true; }
+  const fsWrap = $('freestyle-editor-wrap');
+  fsWrap.hidden = g.id !== 'freestyle';
+  if (!fsWrap.hidden && !freestyleMounted) { mountFreestyleEditor($('freestyle-editor')); freestyleMounted = true; }
   $('chosen-game').innerHTML = '<img alt="" src="' + img(g) + '"><span>' + g.title + '<small>' + g.en + '</small></span>';
   renderPrefs(); showPanel('游玩设置', true); panel.scrollTop = 0;
 }
@@ -174,7 +183,7 @@ async function begin(requestMode) {
   const token = revision;
   phase = 'starting';
   if (gameAudio.enabled) {
-    if (game === danceGame) danceGame.unlockAudio();
+    if (game === danceGame || game === freestyleGame) game.unlockAudio();
     else gameAudio.unlock();
   }
   if (panel.open) panel.close();
@@ -222,7 +231,7 @@ async function startRound(token) {
     $('controls').hidden = mode !== 'demo' || (game === balloonGame && prefs.players === 1);
     if (document.hidden || panel.open) pause('游戏已暂停');
     else {
-      if (game !== danceGame && gameAudio.enabled) {
+      if (game !== danceGame && game !== freestyleGame && gameAudio.enabled) {
         gameAudio.unlock();
         gameAudio.startBgm(roundOptions.bgm);
       }
@@ -238,14 +247,23 @@ function finish(scores,details) {
     title = details.winner == null ? '两位玩家平局！' : '玩家 ' + (details.winner + 1) + ' 获胜！';
     result = '双人分屏竞赛结束';
   }
+  if (details?.freestyle) {
+    title = '自由热舞结束！';
+    result = '♪ ' + (details.songTitle || '自由热舞');
+  }
   overlay(title,result,[button('再玩一局',() => begin(mode),true),button('返回大厅',lobby)]);
   scores.forEach((s,id) => {
     const row = document.createElement('div'); row.className = 'score-row';
     row.innerHTML = '<b>玩家 ' + (id + 1) + '</b><span>' + Number(s) + ' 分</span>';
     const stats = details?.stats?.[id];
+    const grade = details?.grades?.[id];
     if (stats) {
       const items = document.createElement('small');
       items.textContent = '金币 ' + stats.coins + ' · ' + (details.starLabel || '星星') + ' ' + stats.stars;
+      row.append(items);
+    } else if (grade) {
+      const items = document.createElement('small');
+      items.textContent = '评级 ' + grade.grade + ' · 最高 ' + grade.maxCombo + ' 连击 · 舞动 ' + grade.moves + ' 次';
       row.append(items);
     }
     $('scores').append(row);
@@ -296,13 +314,13 @@ async function resume() {
   }
   const token = revision; phase = 'resuming';
   try {
-    if (game !== danceGame && gameAudio.enabled) gameAudio.unlock();
+    if (game !== danceGame && game !== freestyleGame && gameAudio.enabled) gameAudio.unlock();
     await game.resume?.(); if (token !== revision) return;
     lastTime = 0; loseSince = 0; phase = 'playing'; $('pause').disabled = false;
     $('intermission').hidden = true;
     if (document.hidden || panel.open) pause('游戏已暂停');
     else {
-      if (game !== danceGame && gameAudio.enabled) {
+      if (game !== danceGame && game !== freestyleGame && gameAudio.enabled) {
         gameAudio.unlock();
         gameAudio.startBgm(roundOptions.bgm);
       }
@@ -339,7 +357,7 @@ function buildControls() {
     for (let i = 0; i < prefs.players; i++) picker.add(new Option('玩家 ' + (i+1),String(i)));
     picker.onchange = () => {demoPlayer = Number(picker.value);}; root.append(picker);
   }
-  const names = game === runnerGame ? ['jump','duck'] : game === danceGame ? ['hit'] : [];
+  const names = game === runnerGame ? ['jump','duck'] : game === danceGame ? ['hit'] : game === freestyleGame ? ['groove'] : [];
   for (const a of names) root.append(button(actions[a],() => input(a)));
 }
 function input(a, player = demoPlayer) {
@@ -350,6 +368,7 @@ canvas.addEventListener('pointerdown',e => {
   const r = canvas.getBoundingClientRect();
   if (game === balloonGame) game.tap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer);
   else if (game === danceGame) input('hit');
+  else if (game === freestyleGame) input('groove');
 });
 window.addEventListener('keydown',e => {
   if (phase !== 'playing' || panel.open || e.repeat || e.target.tagName === 'SELECT') return;
@@ -358,7 +377,7 @@ window.addEventListener('keydown',e => {
     const p2 = {ArrowLeft:'left',ArrowUp:'jump',ArrowDown:'duck',ArrowRight:'right'}[e.key];
     if (p1 || p2) { e.preventDefault(); input(p1 || p2, p1 ? 0 : 1); return; }
   }
-  const a = {ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',ArrowDown:'duck',' ':game === danceGame ? 'hit' : 'jump'}[e.key];
+  const a = {ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',ArrowDown:'duck',' ':game === danceGame ? 'hit' : game === freestyleGame ? 'groove' : 'jump'}[e.key];
   if (a && mode === 'demo') {e.preventDefault(); input(a);}
   if (e.key === 'Escape') pause('游戏已暂停');
 });
