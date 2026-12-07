@@ -355,7 +355,9 @@ export class MotionTracker {
       if (facing && facing !== camera && ['user', 'environment'].includes(facing)) {
         throw new Error('设备未提供所选镜头。请改选另一个镜头后重试。');
       }
-      const mirror = typeof mirrorOption === 'boolean' ? mirrorOption : camera === 'user';
+      const mirror = camera === 'environment' || facing === 'environment'
+        ? false
+        : (typeof mirrorOption === 'boolean' ? mirrorOption : camera === 'user');
       video.muted = true;
       video.autoplay = true;
       video.playsInline = true;
