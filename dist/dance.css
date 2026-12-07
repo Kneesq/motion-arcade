@@ -50,6 +50,14 @@
   outline-offset: 2px;
 }
 .dance-editor .de-preview { display: block; width: 100%; max-width: 480px; height: 40px; margin-top: 10px; }
+.dance-editor .de-saved-wrap { margin-top: 10px; display: grid; gap: 6px; }
+.dance-editor .de-saved-title { font-size: .84rem; font-weight: 700; color: var(--de-muted); }
+.dance-editor .de-saved { display: flex; flex-wrap: wrap; gap: 6px; }
+.dance-editor .de-saved-item { display: inline-flex; align-items: stretch; max-width: 100%; }
+.dance-editor .de-saved-pick { border-top-right-radius: 0; border-bottom-right-radius: 0; min-height: 34px; padding: 4px 10px; font-size: .86rem; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dance-editor .de-saved-pick[aria-pressed="true"] { background: var(--de-accent); border-color: var(--de-ink); color: var(--de-ink); }
+.dance-editor .de-saved-del { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 0; min-height: 34px; padding: 4px 9px; font-size: .9rem; color: var(--de-muted); }
+.dance-editor .de-saved-del:hover { color: #b42336; background: #fff0f2; }
 .dance-editor .de-notice, .dance-editor .de-hint { margin: 0; color: var(--de-muted); font-size: .9rem; line-height: 1.5; }
 .dance-editor .de-notice:not(:empty) { margin-top: 6px; }
 .dance-editor .de-timing { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 9px; padding-block: 12px; border-block: 1px solid var(--de-line); }
