@@ -179,9 +179,9 @@ export async function listSongs() {
       seen.add(c.id);
     }
   }
-  // Keep any local-only songs (e.g. uploaded while offline)
+  // Keep locally cached songs when offline, or local-only songs uploaded offline
   for (const loc of localItems) {
-    if (!seen.has(loc.id) && !loc.cloud) merged.push(loc);
+    if (!seen.has(loc.id) && (!cloudResult || !loc.cloud)) merged.push(loc);
   }
   return merged.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
 }
@@ -257,6 +257,7 @@ export async function addSongFile(file) {
 
 export async function removeSong(id, storagePath) {
   await deleteLocalSong(id);
+  clearSongTrim(id);
   try {
     await fetch(`${SUPABASE_URL}/rest/v1/songs?id=eq.${encodeURIComponent(id)}`, {
       method: 'DELETE',
@@ -270,6 +271,87 @@ export async function removeSong(id, storagePath) {
     }
   } catch {}
   notifyLibraryChange();
+}
+
+const trimStorageKey = 'motion-party.song-trims.v1';
+const trimListeners = new Set();
+
+function readTrimMap() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(trimStorageKey));
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeTrimMap(map) {
+  try {
+    localStorage.setItem(trimStorageKey, JSON.stringify(map));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function normalizeTrim(start, end, duration) {
+  const full = Math.max(0, Number(duration) || 0);
+  if (full <= 0) return {start: 0, end: 0, fullDuration: 0, trimmed: false};
+  const minGap = Math.min(full, full >= 2 ? 1 : 0.5);
+  let s = Number.isFinite(Number(start)) ? Number(start) : 0;
+  let e = Number.isFinite(Number(end)) ? Number(end) : full;
+  s = Math.max(0, Math.min(full - minGap, s));
+  e = Math.max(s + minGap, Math.min(full, e));
+  s = Math.round(s * 10) / 10;
+  e = Math.round(e * 10) / 10;
+  if (e > full) e = full;
+  if (e - s < minGap) s = Math.max(0, Math.round((e - minGap) * 10) / 10);
+  const trimmed = s >= 0.1 || (full - e) >= 0.1;
+  return {start: s, end: e, fullDuration: full, trimmed};
+}
+
+export function getSongTrim(record, overrideDuration) {
+  const full = Math.max(0, Number(overrideDuration) || Number(record?.duration) || 0);
+  if (!record?.id || full <= 0) return normalizeTrim(0, full, full);
+  const map = readTrimMap();
+  const saved = map[record.id];
+  if (!saved) return normalizeTrim(0, full, full);
+  return normalizeTrim(saved.start, saved.end, full);
+}
+
+export function setSongTrim(songId, start, end, duration) {
+  if (!songId) return null;
+  const norm = normalizeTrim(start, end, duration);
+  const map = readTrimMap();
+  if (!norm.trimmed) {
+    delete map[songId];
+  } else {
+    map[songId] = {start: norm.start, end: norm.end};
+  }
+  const saved = writeTrimMap(map);
+  notifyTrimChange(songId);
+  return {...norm, saved};
+}
+
+export function clearSongTrim(songId) {
+  if (!songId) return;
+  const map = readTrimMap();
+  if (songId in map) {
+    delete map[songId];
+    writeTrimMap(map);
+    notifyTrimChange(songId);
+  }
+}
+
+export function onTrimChange(fn) {
+  trimListeners.add(fn);
+  return () => trimListeners.delete(fn);
+}
+
+function notifyTrimChange(songId) {
+  for (const fn of trimListeners) {
+    try { fn(songId); } catch {}
+  }
 }
 
 export function getSelectedSongId(scope) {

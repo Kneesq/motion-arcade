@@ -168,6 +168,7 @@ function play(name, playerId) {
 const midiHz = m => 440 * Math.pow(2, (m - 69) / 12);
 const nurserySongs = {
   babyshark: {
+    label: 'Baby Shark',
     bpm: 124,
     bass: [43, 48, 40, 50],
     notes: [
@@ -182,6 +183,7 @@ const nurserySongs = {
     ]
   },
   twinkle: {
+    label: '小星星',
     bpm: 134,
     bass: [48, 45, 41, 43],
     notes: [
@@ -194,6 +196,7 @@ const nurserySongs = {
     ]
   },
   tigers: {
+    label: '两只老虎',
     bpm: 138,
     bass: [48, 48, 43, 48],
     notes: [
@@ -205,6 +208,7 @@ const nurserySongs = {
     ]
   },
   lamb: {
+    label: '小羊羔',
     bpm: 138,
     bass: [48, 43, 48, 43],
     notes: [
@@ -215,6 +219,7 @@ const nurserySongs = {
     ]
   },
   happy: {
+    label: '幸福拍手',
     bpm: 144,
     bass: [48, 43, 41, 48],
     notes: [
@@ -222,9 +227,195 @@ const nurserySongs = {
       [55,.5],[55,.5],[62,1],[62,1],[62,1],[62,1],[62,1],[62,1],[60,1],[62,1],[64,2],[0,2],
       [64,.5],[64,.5],[65,1],[65,1],[65,1],[65,1],[65,1],[65,1],[64,1],[62,1],[60,2],[0,2]
     ]
+  },
+  bee: {
+    label: '小蜜蜂',
+    bpm: 142,
+    bass: [48, 43, 48, 43, 43, 43, 48, 48, 48, 43, 48, 48],
+    notes: [
+      [67,1],[64,1],[64,2],[65,1],[62,1],[62,2],
+      [60,1],[62,1],[64,1],[65,1],[67,1],[67,1],[67,2],
+      [62,1],[62,1],[62,1],[62,1],[62,1],[64,1],[65,2],
+      [64,1],[64,1],[64,1],[64,1],[64,1],[65,1],[67,2],
+      [67,1],[64,1],[64,2],[65,1],[62,1],[62,2],
+      [60,1],[64,1],[67,1],[67,1],[60,4]
+    ]
+  },
+  painter: {
+    label: '粉刷匠',
+    bpm: 136,
+    bass: [48, 43, 48, 48, 43, 43, 48, 48],
+    notes: [
+      [67,.5],[64,.5],[67,.5],[64,.5],[67,.5],[64,.5],[60,1],
+      [62,.5],[65,.5],[64,.5],[62,.5],[67,2],
+      [67,.5],[64,.5],[67,.5],[64,.5],[67,.5],[64,.5],[60,1],
+      [62,.5],[65,.5],[64,.5],[62,.5],[60,2],
+      [62,.5],[62,.5],[65,.5],[65,.5],[64,.5],[60,.5],[67,1],
+      [62,.5],[65,.5],[64,.5],[62,.5],[67,2],
+      [67,.5],[64,.5],[67,.5],[64,.5],[67,.5],[64,.5],[60,1],
+      [62,.5],[65,.5],[64,.5],[62,.5],[60,2]
+    ]
+  },
+  friends: {
+    label: '找朋友',
+    bpm: 132,
+    bass: [48, 48, 45, 43],
+    notes: [
+      [67,.5],[69,.5],[67,.5],[69,.5],[67,.5],[69,.5],[67,1],
+      [67,.5],[72,.5],[71,.5],[69,.5],[67,.5],[67,.5],[64,1],
+      [67,.5],[67,.5],[64,1],[67,.5],[67,.5],[64,1],
+      [62,.5],[65,.5],[64,.5],[62,.5],[60,.5],[64,.5],[60,1],
+      [67,.5],[69,.5],[67,.5],[69,.5],[67,.5],[69,.5],[67,1],
+      [67,.5],[72,.5],[71,.5],[69,.5],[67,.5],[67,.5],[64,1],
+      [67,.5],[67,.5],[64,1],[67,.5],[67,.5],[64,1],
+      [62,.5],[65,.5],[64,.5],[62,.5],[60,.5],[64,.5],[60,1]
+    ]
+  },
+  donkey: {
+    label: '小毛驴',
+    bpm: 134,
+    bass: [48, 41, 48, 43],
+    notes: [
+      [60,.5],[60,.5],[60,.5],[64,.5],[67,.5],[67,.5],[67,.5],[67,.5],
+      [69,.5],[69,.5],[69,.5],[72,.5],[67,2],
+      [65,.5],[65,.5],[65,.5],[65,.5],[64,.5],[64,.5],[64,.5],[64,.5],
+      [62,.5],[62,.5],[62,.5],[55,.5],[60,2],
+      [60,.5],[60,.5],[60,.5],[64,.5],[67,.5],[67,.5],[67,.5],[67,.5],
+      [69,.5],[69,.5],[69,.5],[72,.5],[67,2],
+      [65,.5],[65,.5],[65,.5],[65,.5],[64,.25],[64,.25],[64,.5],[64,.5],[64,.5],
+      [62,.5],[62,.5],[62,.5],[55,.5],[60,2]
+    ]
+  },
+  doll: {
+    label: '洋娃娃跳舞',
+    bpm: 136,
+    bass: [48, 43, 48, 48, 41, 43, 41, 48],
+    notes: [
+      [60,.5],[62,.5],[64,.5],[65,.5],[67,.5],[67,.5],[67,.5],[64,.5],
+      [65,.5],[65,.5],[65,.5],[62,.5],[64,.5],[64,.5],[60,1],
+      [60,.5],[62,.5],[64,.5],[65,.5],[67,.5],[67,.5],[67,.5],[64,.5],
+      [65,.5],[65,.5],[65,.5],[62,.5],[60,.5],[60,.5],[60,1],
+      [69,.5],[69,.5],[69,.5],[65,.5],[67,.5],[67,.5],[67,.5],[64,.5],
+      [65,.5],[65,.5],[65,.5],[62,.5],[64,.5],[64,.5],[60,1],
+      [69,.5],[69,.5],[69,.5],[65,.5],[67,.5],[67,.5],[67,.5],[64,.5],
+      [65,.5],[65,.5],[65,.5],[62,.5],[60,.5],[60,.5],[60,1]
+    ]
+  },
+  jingle: {
+    label: '铃儿响叮当',
+    bpm: 146,
+    bass: [48, 48, 48, 48, 41, 48, 43, 43, 48, 48, 48, 48, 41, 48, 43, 48],
+    notes: [
+      [64,1],[64,1],[64,2],[64,1],[64,1],[64,2],
+      [64,1],[67,1],[60,1.5],[62,.5],[64,4],
+      [65,1],[65,1],[65,1.5],[65,.5],[65,1],[64,1],[64,1],[64,.5],[64,.5],
+      [64,1],[62,1],[62,1],[64,1],[62,2],[67,2],
+      [64,1],[64,1],[64,2],[64,1],[64,1],[64,2],
+      [64,1],[67,1],[60,1.5],[62,.5],[64,4],
+      [65,1],[65,1],[65,1.5],[65,.5],[65,1],[64,1],[64,1],[64,.5],[64,.5],
+      [67,1],[67,1],[65,1],[62,1],[60,4]
+    ]
+  },
+  oldmac: {
+    label: '王老先生',
+    bpm: 142,
+    bass: [43, 48, 43, 43, 43, 48, 43, 43, 43, 43, 48, 50, 43, 48, 50, 43],
+    notes: [
+      [67,1],[67,1],[67,1],[62,1],[64,1],[64,1],[62,2],
+      [71,1],[71,1],[69,1],[69,1],[67,3],[62,1],
+      [67,1],[67,1],[67,1],[62,1],[64,1],[64,1],[62,2],
+      [71,1],[71,1],[69,1],[69,1],[67,3],[62,.5],[62,.5],
+      [67,1],[67,1],[67,1],[62,.5],[62,.5],[67,1],[67,1],[67,2],
+      [67,.5],[67,.5],[67,1],[67,.5],[67,.5],[67,1],
+      [67,.5],[67,.5],[67,.5],[67,.5],[67,1],[67,1],
+      [67,1],[67,1],[67,1],[62,1],[64,1],[64,1],[62,2],
+      [71,1],[71,1],[69,1],[69,1],[67,4]
+    ]
+  },
+  london: {
+    label: '伦敦桥',
+    bpm: 142,
+    bass: [48, 48, 43, 48, 48, 48, 43, 48],
+    notes: [
+      [67,1.5],[69,.5],[67,1],[65,1],[64,1],[65,1],[67,2],
+      [62,1],[64,1],[65,2],[64,1],[65,1],[67,2],
+      [67,1.5],[69,.5],[67,1],[65,1],[64,1],[65,1],[67,2],
+      [62,2],[67,2],[64,1],[60,3]
+    ]
+  },
+  wheels: {
+    label: '巴士轮子',
+    bpm: 138,
+    bass: [41, 41, 48, 41, 41, 41, 48, 41],
+    notes: [
+      [65,1],[65,.5],[65,.5],[65,1],[69,1],[72,1],[69,1],[65,2],
+      [67,1],[64,1],[60,2],[72,1],[69,1],[65,1],[60,1],
+      [65,1],[65,.5],[65,.5],[65,1],[69,1],[72,1],[69,1],[65,2],
+      [67,2],[60,1],[60,1],[65,3],[60,1]
+    ]
+  },
+  tenlittle: {
+    label: '十个小朋友',
+    bpm: 140,
+    bass: [41, 41, 48, 48, 41, 41, 48, 41],
+    notes: [
+      [65,1],[65,.5],[65,.5],[65,1],[65,.5],[65,.5],[69,1],[72,.5],[72,.5],[69,1],[65,1],
+      [67,1],[67,.5],[67,.5],[67,1],[67,.5],[67,.5],[64,1],[67,.5],[67,.5],[64,1],[60,1],
+      [65,1],[65,.5],[65,.5],[65,1],[65,.5],[65,.5],[69,1],[72,.5],[72,.5],[69,1],[65,1],
+      [67,1],[67,.5],[67,.5],[69,.5],[67,.5],[64,1],[65,4]
+    ]
+  },
+  joy: {
+    label: '欢乐颂',
+    bpm: 136,
+    bass: [48, 43, 48, 43, 48, 43, 48, 48, 43, 43, 43, 43, 48, 43, 48, 48],
+    notes: [
+      [64,1],[64,1],[65,1],[67,1],[67,1],[65,1],[64,1],[62,1],
+      [60,1],[60,1],[62,1],[64,1],[64,1.5],[62,.5],[62,2],
+      [64,1],[64,1],[65,1],[67,1],[67,1],[65,1],[64,1],[62,1],
+      [60,1],[60,1],[62,1],[64,1],[62,1.5],[60,.5],[60,2],
+      [62,1],[62,1],[64,1],[60,1],[62,1],[64,.5],[65,.5],[64,1],[60,1],
+      [62,1],[64,.5],[65,.5],[64,1],[62,1],[60,1],[62,1],[55,2],
+      [64,1],[64,1],[65,1],[67,1],[67,1],[65,1],[64,1],[62,1],
+      [60,1],[60,1],[62,1],[64,1],[62,1.5],[60,.5],[60,2]
+    ]
+  },
+  yankee: {
+    label: '扬基歌',
+    bpm: 148,
+    bass: [43, 43, 43, 50, 43, 48, 50, 43, 48, 48, 43, 43, 48, 48, 50, 43],
+    notes: [
+      [67,1],[67,1],[69,1],[71,1],[67,1],[71,1],[69,2],
+      [67,1],[67,1],[69,1],[71,1],[67,2],[66,2],
+      [67,1],[67,1],[69,1],[71,1],[72,1],[71,1],[69,1],[67,1],
+      [66,1],[62,1],[64,1],[66,1],[67,2],[67,2],
+      [64,1.5],[66,.5],[64,1],[62,1],[64,1],[66,1],[67,2],
+      [62,1.5],[64,.5],[62,1],[60,1],[59,2],[62,2],
+      [64,1.5],[66,.5],[64,1],[62,1],[64,1],[66,1],[67,1],[64,1],
+      [62,1],[67,1],[66,1],[69,1],[67,2],[67,2]
+    ]
+  },
+  susanna: {
+    label: '哦苏珊娜',
+    bpm: 142,
+    bass: [48, 48, 48, 43, 48, 48, 43, 48, 41, 41, 48, 43, 48, 48, 43, 48],
+    notes: [
+      [64,1],[67,1],[67,1.5],[69,.5],[67,1],[64,1],[60,1.5],[62,.5],
+      [64,1],[64,1],[62,1],[60,1],[62,3],[60,.5],[62,.5],
+      [64,1],[67,1],[67,1.5],[69,.5],[67,1],[64,1],[60,1.5],[62,.5],
+      [64,1],[64,1],[62,1],[62,1],[60,4],
+      [65,2],[65,2],[69,1],[69,2],[69,1],
+      [67,1],[67,1],[64,1],[60,1],[62,3],[60,.5],[62,.5],
+      [64,1],[67,1],[67,1.5],[69,.5],[67,1],[64,1],[60,1.5],[62,.5],
+      [64,1],[64,1],[62,1],[62,1],[60,3],[60,.5],[62,.5]
+    ]
   }
 };
 const songOrder = Object.keys(nurserySongs);
+export const nurserySongList = songOrder.map(key => ({key, label: nurserySongs[key].label}));
+const songTotalBeats = Object.fromEntries(
+  songOrder.map(key => [key, nurserySongs[key].notes.reduce((sum, [, beats]) => sum + beats, 0)])
+);
 let bgmTimer = 0;
 let bgmPreviewStop = 0;
 let bgmSession = 0;
@@ -234,6 +425,11 @@ let bgmNoteIndex = 0;
 let bgmNextTime = 0;
 let bgmDrumTime = 0;
 let bgmDrumStep = 0;
+let bgmSongEndTime = 0;
+
+function activeSongKey() {
+  return bgmMode === 'auto' ? songOrder[bgmSongIndex % songOrder.length] : bgmMode;
+}
 
 function playKick(start) {
   tone(start, 0.11, 145, 42, 0.30, 'sine');
@@ -288,35 +484,48 @@ function scheduleBgm() {
     return;
   }
   const now = context.currentTime;
-  if (bgmNextTime < now) bgmNextTime = now + 0.04;
+  const initialKey = activeSongKey();
+  const initialSong = nurserySongs[initialKey] || nurserySongs.babyshark;
+  if (bgmNextTime < now) {
+    bgmNextTime = now + 0.04;
+    bgmDrumTime = bgmNextTime;
+    const remainingBeats = initialSong.notes.slice(bgmNoteIndex).reduce((sum, [, beats]) => sum + beats, 0);
+    bgmSongEndTime = bgmNextTime + remainingBeats * (60 / initialSong.bpm);
+  }
   if (bgmDrumTime < now) bgmDrumTime = now + 0.04;
   const horizon = now + 0.32;
-  const key = bgmMode === 'auto' ? songOrder[bgmSongIndex % songOrder.length] : bgmMode;
-  const song = nurserySongs[key] || nurserySongs.babyshark;
-  const beatSec = 60 / song.bpm;
-  const eighthSec = beatSec * 0.5;
 
-  while (bgmDrumTime < horizon) {
-    const step = bgmDrumStep % 8;
-    if (step % 2 === 0) playKick(bgmDrumTime);
-    if (step === 2 || step === 6) playClap(bgmDrumTime);
-    if (step % 2 === 1) playHat(bgmDrumTime);
-    playBassPulse(bgmDrumTime, eighthSec, song, bgmDrumStep);
-    bgmDrumTime += eighthSec;
-    bgmDrumStep++;
-  }
+  while (bgmNextTime < horizon || bgmDrumTime < Math.min(horizon, bgmSongEndTime - 0.001)) {
+    const key = activeSongKey();
+    const song = nurserySongs[key] || nurserySongs.babyshark;
+    const beatSec = 60 / song.bpm;
+    const eighthSec = beatSec * 0.5;
+    const drumLimit = Math.min(horizon, bgmSongEndTime - 0.001);
 
-  while (bgmNextTime < horizon) {
-    const activeKey = bgmMode === 'auto' ? songOrder[bgmSongIndex % songOrder.length] : bgmMode;
-    const activeSong = nurserySongs[activeKey] || nurserySongs.babyshark;
-    const [midi, beats] = activeSong.notes[bgmNoteIndex];
-    const sec = beats * (60 / activeSong.bpm);
+    while (bgmDrumTime < drumLimit) {
+      const step = bgmDrumStep % 8;
+      if (step % 2 === 0) playKick(bgmDrumTime);
+      if (step === 2 || step === 6) playClap(bgmDrumTime);
+      if (step % 2 === 1) playHat(bgmDrumTime);
+      playBassPulse(bgmDrumTime, eighthSec, song, bgmDrumStep);
+      bgmDrumTime += eighthSec;
+      bgmDrumStep++;
+    }
+
+    if (bgmNextTime >= horizon) break;
+    const [midi, beats] = song.notes[bgmNoteIndex];
+    const sec = beats * beatSec;
     playSynthLead(bgmNextTime, sec, midi);
     bgmNextTime += sec;
     bgmNoteIndex++;
-    if (bgmNoteIndex >= activeSong.notes.length) {
+    if (bgmNoteIndex >= song.notes.length) {
       bgmNoteIndex = 0;
       if (bgmMode === 'auto') bgmSongIndex = (bgmSongIndex + 1) % songOrder.length;
+      const nextKey = activeSongKey();
+      const nextSong = nurserySongs[nextKey] || nurserySongs.babyshark;
+      bgmDrumStep = 0;
+      bgmDrumTime = bgmNextTime;
+      bgmSongEndTime = bgmNextTime + songTotalBeats[nextKey] * (60 / nextSong.bpm);
     }
   }
 }
@@ -332,6 +541,9 @@ function startBgm(choice = 'auto') {
   bgmDrumStep = 0;
   bgmNextTime = context.currentTime + 0.06;
   bgmDrumTime = bgmNextTime;
+  const key = activeSongKey();
+  const song = nurserySongs[key] || nurserySongs.babyshark;
+  bgmSongEndTime = bgmNextTime + songTotalBeats[key] * (60 / song.bpm);
   bgmTimer = setInterval(scheduleBgm, 90);
   scheduleBgm();
 }

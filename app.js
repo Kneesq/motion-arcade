@@ -1,10 +1,10 @@
 import {MotionTracker} from './tracker.js';
 import {balloonGame, balloonPalette} from './arcade.js';
 import {runnerGame} from './runner.js';
-import {mountGameOptions} from './game-options.js';
-import {gameAudio} from './sound.js';
-import {danceGame, mountDanceEditor} from './dance.js?v=3';
-import {freestyleGame, mountFreestyleEditor} from './freestyle.js?v=3';
+import {mountGameOptions} from './game-options.js?v=4';
+import {gameAudio} from './sound.js?v=4';
+import {danceGame, mountDanceEditor} from './dance.js?v=4';
+import {freestyleGame, mountFreestyleEditor} from './freestyle.js?v=4';
 
 const $ = id => document.getElementById(id);
 const icon = name => '<svg aria-hidden="true"><use href="#i-' + name + '"/></svg>';
