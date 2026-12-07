@@ -1,8 +1,8 @@
 import {panel} from './canvas-shapes.js';
 import {
-  listSongs, addSongFile, removeSong, getSongBlob, getSongBuffer,
+  listSongs, addSongFile, removeSong, getSongPreviewUrl, getSongBuffer,
   getSelectedSongId, setSelectedSongId, onLibraryChange, formatSongTime
-} from './song-library.js';
+} from './song-library.js?v=3';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const colors = ['#d5f75a', '#74e4ff', '#ff92c8', '#ffd26a'];
@@ -68,10 +68,10 @@ export function mountFreestyleEditor(container) {
     '<section class="de-audio">' +
       '<div class="de-heading"><h3>自选热舞歌曲</h3><span class="de-song"></span></div>' +
       '<div class="de-source">' +
-        '<label class="de-upload">上传并保存歌曲<input type="file" multiple accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac"></label>' +
+        '<label class="de-upload">上传到云端歌单<input type="file" multiple accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac"></label>' +
         '<button class="de-default" type="button">用内置动感节拍</button>' +
       '</div>' +
-      '<div class="de-saved-wrap" hidden><div class="de-saved-title">已保存歌单（下次打开直接可用）</div><div class="de-saved"></div></div>' +
+      '<div class="de-saved-wrap" hidden><div class="de-saved-title">☁ 云端共享歌单（所有设备打开直接可用）</div><div class="de-saved"></div></div>' +
       '<audio class="de-preview" controls preload="none" hidden></audio>' +
       '<p class="de-notice" role="status"></p>' +
     '</section>' +
@@ -80,14 +80,14 @@ export function mountFreestyleEditor(container) {
         '<option value="45">45 秒</option><option value="60">60 秒</option><option value="90">90 秒</option>' +
       '</select></label>' +
     '</div>' +
-    '<p class="de-hint">没有固定舞姿！上传的歌曲会自动永久保存在本机浏览器中，下次打开随时选用，跟着音乐自由舞动即可实时打分。</p>';
+    '<p class="de-hint">没有固定舞姿！上传的歌曲会自动保存到云端，其他手机或电脑浏览器打开即可直接选用，跟着音乐自由舞动即可实时打分。</p>';
 
   const $ = sel => container.querySelector(sel);
   const songLabel = $('.de-song'), defaultBtn = $('.de-default'), preview = $('.de-preview');
   const savedWrap = $('.de-saved-wrap'), savedList = $('.de-saved');
   const input = $('input[type=file]'), notice = $('.de-notice'), durSelect = $('.fs-duration');
   const listeners = [];
-  let previewUrl = '', previewSongId = '';
+  let previewUrl = '', previewRevoke = false, previewSongId = '';
   function listen(el, type, fn) {
     el.addEventListener(type, fn);
     listeners.push(() => el.removeEventListener(type, fn));
@@ -106,11 +106,12 @@ export function mountFreestyleEditor(container) {
       pick.className = 'de-saved-pick';
       pick.dataset.pick = item.id;
       pick.setAttribute('aria-pressed', String(song?.id === item.id));
-      pick.textContent = '♪ ' + item.name + ' (' + formatTime(item.duration) + ')';
+      pick.textContent = (item.cloud ? '☁ ' : '♪ ') + item.name + ' (' + formatTime(item.duration) + ')';
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'de-saved-del';
       del.dataset.del = item.id;
+      del.dataset.path = item.storagePath || '';
       del.setAttribute('aria-label', '删除 ' + item.name);
       del.textContent = '×';
       wrap.append(pick, del);
@@ -119,9 +120,10 @@ export function mountFreestyleEditor(container) {
     const nextId = song?.id || '';
     if (nextId !== previewSongId) {
       preview.pause();
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      const blob = getSongBlob(song);
-      previewUrl = blob ? URL.createObjectURL(blob) : '';
+      if (previewUrl && previewRevoke) URL.revokeObjectURL(previewUrl);
+      const nextPreview = getSongPreviewUrl(song);
+      previewUrl = nextPreview.url;
+      previewRevoke = nextPreview.revoke;
       previewSongId = nextId;
       if (previewUrl) preview.src = previewUrl;
       else preview.removeAttribute('src');
@@ -152,14 +154,15 @@ export function mountFreestyleEditor(container) {
     const delBtn = e.target.closest('[data-del]');
     if (delBtn) {
       const id = delBtn.dataset.del;
+      const path = delBtn.dataset.path || '';
       if (song?.id === id) {
         song = null;
         decoded = null;
         setSelectedSongId('freestyle', '');
       }
-      await removeSong(id).catch(() => {});
+      await removeSong(id, path).catch(() => {});
       await syncSongs();
-      notify('已从歌单中移除该歌曲。');
+      notify('已从云端歌单中移除该歌曲。');
     }
   });
 
@@ -168,24 +171,24 @@ export function mountFreestyleEditor(container) {
     if (!files.length) return;
     const rev = ++songChange;
     mediaLoading = true;
-    notify('正在读取并保存歌曲…');
+    notify('正在上传到云端歌单…');
     try {
-      let lastRecord = null, allPersisted = true;
+      let lastRecord = null, allCloud = true, lastErr = '';
       for (const file of files) {
-        const {record, persisted} = await addSongFile(file);
+        const {record, persisted, cloud, cloudError} = await addSongFile(file);
         if (rev !== songChange) return;
         record.persisted = persisted;
         lastRecord = record;
-        if (!persisted) allPersisted = false;
+        if (!cloud) { allCloud = false; lastErr = cloudError; }
       }
       if (lastRecord) {
         song = lastRecord;
         decoded = null;
         if (lastRecord.persisted) setSelectedSongId('freestyle', lastRecord.id);
         await syncSongs();
-        notify(allPersisted
-          ? `已保存「${lastRecord.name}」到本机歌单，下次打开网页直接可用！`
-          : '歌曲已载入本次游玩（当前隐私模式限制了本地持久化保存）。');
+        notify(allCloud
+          ? `☁ 已上传「${lastRecord.name}」到云端歌单，其他设备浏览器打开即可直接播放！`
+          : `已保存在本机（云端同步未完成：${lastErr || '请检查网络'}）。`);
       }
     } catch (err) {
       if (rev === songChange) notify(err.message || '无法读取这首歌曲。');
@@ -214,7 +217,7 @@ export function mountFreestyleEditor(container) {
     stopPreview() { preview.pause(); },
     unmount() {
       preview.pause();
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      if (previewUrl && previewRevoke) URL.revokeObjectURL(previewUrl);
       listeners.forEach(off => off());
       editor = null;
     }
