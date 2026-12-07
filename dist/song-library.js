@@ -1,5 +1,9 @@
-// Persistent multi-song library shared by Beat Studio and Free Dance.
-// Stores raw ArrayBuffer bytes in IndexedDB so saved songs survive reloads on iOS/Android/Desktop.
+// Cross-device cloud song library backed by Supabase Storage + Postgres,
+// with automatic local IndexedDB caching & offline fallback.
+const SUPABASE_URL = 'https://zohbwabkehyqdcwwoblf.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_exVrDA0ZjvvP38o0T_B7pA_EWe4WwfE';
+const BUCKET = 'songs';
+
 const dbName = 'motion-party-song-library';
 const storeName = 'tracks';
 const selectionPrefix = 'motion-party.song-selected.';
@@ -21,6 +25,21 @@ function openDb() {
     });
   }
   return dbPromise;
+}
+
+function publicFileUrl(storagePath) {
+  return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${encodeURIComponent(storagePath)}`;
+}
+
+function safeExt(file) {
+  const m = (file.name || '').toLowerCase().match(/\.([a-z0-9]{2,5})$/);
+  if (m && ['mp3', 'm4a', 'wav', 'ogg', 'aac', 'webm', 'flac', 'mp4'].includes(m[1])) return m[1];
+  const t = (file.type || '').toLowerCase();
+  if (t.includes('wav')) return 'wav';
+  if (t.includes('ogg')) return 'ogg';
+  if (t.includes('mp4') || t.includes('m4a') || t.includes('aac')) return 'm4a';
+  if (t.includes('webm')) return 'webm';
+  return 'mp3';
 }
 
 export function formatSongTime(sec) {
@@ -59,41 +78,15 @@ export function getSongBlob(record) {
   return null;
 }
 
-export async function getSongBuffer(record) {
-  if (!record) return null;
-  if (record.bytes instanceof ArrayBuffer) return record.bytes.slice(0);
-  if (record.file instanceof Blob) return record.file.arrayBuffer();
-  return null;
+export function getSongPreviewUrl(record) {
+  if (!record) return {url: '', revoke: false};
+  const blob = getSongBlob(record);
+  if (blob) return {url: URL.createObjectURL(blob), revoke: true};
+  if (record.url) return {url: record.url, revoke: false};
+  return {url: '', revoke: false};
 }
 
-export async function listSongs() {
-  try {
-    const db = await openDb();
-    const items = await new Promise((resolve, reject) => {
-      const req = db.transaction(storeName, 'readonly').objectStore(storeName).getAll();
-      req.onsuccess = () => resolve(req.result || []);
-      req.onerror = () => reject(req.error);
-    });
-    return items
-      .filter(it => it && (it.bytes instanceof ArrayBuffer || it.file instanceof Blob))
-      .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
-  } catch {
-    return [];
-  }
-}
-
-export async function addSongFile(file) {
-  const duration = await probeAudioBlob(file);
-  const bytes = await file.arrayBuffer();
-  const cleanName = file.name.replace(/\.[^.]+$/, '') || file.name;
-  const record = {
-    id: 'song-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
-    name: cleanName,
-    type: file.type || 'audio/mpeg',
-    duration,
-    bytes,
-    savedAt: Date.now()
-  };
+async function saveLocalRecord(record) {
   try {
     navigator.storage?.persist?.().catch(() => {});
     const db = await openDb();
@@ -101,23 +94,181 @@ export async function addSongFile(file) {
       const tx = db.transaction(storeName, 'readwrite');
       tx.objectStore(storeName).put(record);
       tx.oncomplete = resolve;
-      tx.onabort = tx.onerror = () => reject(tx.error || Error('浏览器存储空间不足'));
+      tx.onabort = tx.onerror = () => reject(tx.error);
     });
-    notifyLibraryChange();
-    return {record, persisted: true};
+    return true;
   } catch {
-    return {record, persisted: false};
+    return false;
   }
 }
 
-export async function removeSong(id) {
-  const db = await openDb();
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction(storeName, 'readwrite');
-    tx.objectStore(storeName).delete(id);
-    tx.oncomplete = resolve;
-    tx.onabort = tx.onerror = () => reject(tx.error);
-  });
+async function listLocalSongs() {
+  try {
+    const db = await openDb();
+    const items = await new Promise((resolve, reject) => {
+      const req = db.transaction(storeName, 'readonly').objectStore(storeName).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+    return items.filter(it => it && (it.bytes instanceof ArrayBuffer || it.file instanceof Blob));
+  } catch {
+    return [];
+  }
+}
+
+async function deleteLocalSong(id) {
+  try {
+    const db = await openDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(storeName, 'readwrite');
+      tx.objectStore(storeName).delete(id);
+      tx.oncomplete = resolve;
+      tx.onabort = tx.onerror = () => reject(tx.error);
+    });
+  } catch {}
+}
+
+export async function getSongBuffer(record) {
+  if (!record) return null;
+  if (record.bytes instanceof ArrayBuffer) return record.bytes.slice(0);
+  if (record.file instanceof Blob) return record.file.arrayBuffer();
+  if (record.url) {
+    const res = await fetch(record.url);
+    if (!res.ok) throw Error('云端歌曲下载失败，请检查网络连接。');
+    const bytes = await res.arrayBuffer();
+    record.bytes = bytes;
+    saveLocalRecord({...record, bytes});
+    return bytes.slice(0);
+  }
+  return null;
+}
+
+async function listCloudSongs() {
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/songs?select=id,name,storage_path,mime_type,duration,created_at&order=created_at.desc`,
+    {headers: {apikey: SUPABASE_KEY}}
+  );
+  if (!res.ok) throw Error('云端列表读取失败');
+  const rows = await res.json();
+  return rows.map(row => ({
+    id: row.id,
+    name: row.name,
+    storagePath: row.storage_path,
+    type: row.mime_type || 'audio/mpeg',
+    duration: Number(row.duration) || 0,
+    url: publicFileUrl(row.storage_path),
+    savedAt: Date.parse(row.created_at) || Date.now(),
+    cloud: true,
+    persisted: true
+  }));
+}
+
+export async function listSongs() {
+  const [cloudResult, localItems] = await Promise.all([
+    listCloudSongs().catch(() => null),
+    listLocalSongs()
+  ]);
+  const localById = new Map(localItems.map(item => [item.id, item]));
+  const merged = [];
+  const seen = new Set();
+  if (cloudResult) {
+    for (const c of cloudResult) {
+      const cached = localById.get(c.id);
+      if (cached?.bytes instanceof ArrayBuffer) c.bytes = cached.bytes;
+      merged.push(c);
+      seen.add(c.id);
+    }
+  }
+  // Keep any local-only songs (e.g. uploaded while offline)
+  for (const loc of localItems) {
+    if (!seen.has(loc.id) && !loc.cloud) merged.push(loc);
+  }
+  return merged.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+}
+
+export async function addSongFile(file) {
+  const duration = await probeAudioBlob(file);
+  const bytes = await file.arrayBuffer();
+  const cleanName = (file.name.replace(/\.[^.]+$/, '') || file.name).slice(0, 140);
+  const id = 'song-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+  const storagePath = `${id}.${safeExt(file)}`;
+  const mimeType = file.type || 'audio/mpeg';
+
+  let cloud = false;
+  let cloudError = '';
+  try {
+    if (bytes.byteLength > 25 * 1024 * 1024) {
+      throw Error('歌曲超过 25 MB 云端上限');
+    }
+    const uploadRes = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${encodeURIComponent(storagePath)}`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_KEY,
+        'Content-Type': mimeType,
+        'x-upsert': 'true'
+      },
+      body: bytes
+    });
+    if (!uploadRes.ok) {
+      const txt = await uploadRes.text().catch(() => '');
+      throw Error(txt || '云端存储上传失败');
+    }
+    const dbRes = await fetch(`${SUPABASE_URL}/rest/v1/songs`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_KEY,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal'
+      },
+      body: JSON.stringify({
+        id,
+        name: cleanName,
+        storage_path: storagePath,
+        mime_type: mimeType,
+        duration
+      })
+    });
+    if (!dbRes.ok) {
+      const txt = await dbRes.text().catch(() => '');
+      throw Error(txt || '云端歌单写入失败');
+    }
+    cloud = true;
+  } catch (err) {
+    cloudError = err?.message || '云端同步失败';
+  }
+
+  const record = {
+    id,
+    name: cleanName,
+    storagePath: cloud ? storagePath : '',
+    type: mimeType,
+    duration,
+    url: cloud ? publicFileUrl(storagePath) : '',
+    bytes,
+    savedAt: Date.now(),
+    cloud,
+    persisted: cloud
+  };
+  const savedLocal = await saveLocalRecord(record);
+  record.persisted = cloud || savedLocal;
+  notifyLibraryChange();
+  return {record, persisted: record.persisted, cloud, cloudError};
+}
+
+export async function removeSong(id, storagePath) {
+  await deleteLocalSong(id);
+  try {
+    await fetch(`${SUPABASE_URL}/rest/v1/songs?id=eq.${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: {apikey: SUPABASE_KEY}
+    });
+    if (storagePath) {
+      await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${encodeURIComponent(storagePath)}`, {
+        method: 'DELETE',
+        headers: {apikey: SUPABASE_KEY}
+      });
+    }
+  } catch {}
   notifyLibraryChange();
 }
 
