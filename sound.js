@@ -1,6 +1,6 @@
 // Short procedural effects keep the game self-contained on mobile.
 const preferenceKey = 'motion-arcade-sound-v1';
-const effects = new Set(['balloon', 'bubble', 'wrong', 'coin', 'star']);
+const effects = new Set(['balloon', 'bubble', 'minion', 'wrong', 'coin', 'star']);
 let enabled = true;
 try { enabled = localStorage.getItem(preferenceKey) !== '0'; } catch {}
 
@@ -25,6 +25,9 @@ function prepare() {
   output.gain.value = .75;
   output.connect(compressor);
   compressor.connect(context.destination);
+  context.onstatechange = () => {
+    if (enabled && bgmTimer && context?.state === 'running') scheduleBgm();
+  };
   popNoise = context.createBuffer(1, Math.ceil(context.sampleRate * .085), context.sampleRate);
   const samples = popNoise.getChannelData(0);
   for (let i = 0; i < samples.length; i++) samples[i] = 2 * Math.random() - 1;
@@ -37,13 +40,14 @@ async function unlock() {
     if (!prepare()) return false;
     if (context.state !== 'running') {
       // Resume and start the silent sample inside the original tap on iOS.
-      const resumed = context.resume();
+      // Never hang indefinitely if called outside a direct user gesture.
+      const resumed = context.resume().catch(() => {});
       const silent = context.createBufferSource();
       silent.buffer = context.createBuffer(1, 1, context.sampleRate);
       silent.connect(output);
       silent.onended = () => silent.disconnect();
       silent.start();
-      await resumed;
+      await Promise.race([resumed, new Promise(resolve => setTimeout(resolve, 250))]);
     }
     return context.state === 'running';
   } catch { return false; }
@@ -118,6 +122,13 @@ function play(name, playerId) {
         const pitch = .96 + Math.random() * .08;
         tone(start, .15, 580 * pitch, 1470 * pitch, .29);
         tone(start + .064, .11, 1170 * pitch, 800 * pitch, .11);
+        break;
+      }
+      case 'minion': {
+        const pitch = .94 + Math.random() * .14;
+        balloon(start);
+        tone(start + .01, .09, 680 * pitch, 1320 * pitch, .24, 'triangle');
+        tone(start + .085, .12, 920 * pitch, 1580 * pitch, .22, 'sine');
         break;
       }
       case 'wrong':
@@ -201,6 +212,7 @@ const nurserySongs = {
 const songOrder = Object.keys(nurserySongs);
 let bgmTimer = 0;
 let bgmPreviewStop = 0;
+let bgmSession = 0;
 let bgmMode = 'auto';
 let bgmSongIndex = 0;
 let bgmNoteIndex = 0;
@@ -296,6 +308,7 @@ function scheduleBgm() {
 
 function startBgm(choice = 'auto') {
   stopBgm();
+  bgmSession++;
   if (!enabled || choice === 'off') return;
   if (!prepare()) return;
   if (context.state !== 'running') unlock();
@@ -310,10 +323,15 @@ function startBgm(choice = 'auto') {
 
 async function previewBgm(choice = 'auto') {
   stop();
+  const id = ++bgmSession;
   if (!enabled || choice === 'off') return;
   await unlock();
+  if (id !== bgmSession) return;
   startBgm(choice);
-  bgmPreviewStop = setTimeout(() => stop(), 3200);
+  const playId = bgmSession;
+  bgmPreviewStop = setTimeout(() => {
+    if (playId === bgmSession) stop();
+  }, 3200);
 }
 
 function stopBgm() {
@@ -328,6 +346,7 @@ function stopBgm() {
 }
 
 function stop() {
+  bgmSession++;
   stopBgm();
   for (const [source, release] of sources) {
     try { source.stop(); } catch {}
@@ -342,6 +361,7 @@ function wakeAudio() {
   }
 }
 window.addEventListener('pointerdown', wakeAudio, {passive: true});
+window.addEventListener('touchstart', wakeAudio, {passive: true});
 window.addEventListener('keydown', wakeAudio, {passive: true});
 
 export const gameAudio = {
