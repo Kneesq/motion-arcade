@@ -6,7 +6,9 @@ export const scenes = [
   {name:'萤光森林', road:['#e7be84','#efca91'], edge:['#84ad79','#b1c98d'], line:'#d8a96f', wood:'#886044', accent:'#ed9670',
     animals:['rabbit','fox','deer'], props:['mushroom','pine']},
   {name:'珊瑚海底', road:['#efcf9c','#f6dbaa'], edge:['#96ceb8','#bce7cd'], line:'#d8b988', wood:'#8a7574', accent:'#e6a2ac',
-    animals:['clownfish','turtle','jellyfish'], props:['coral','kelp']}
+    animals:['clownfish','turtle','jellyfish'], props:['coral','kelp']},
+  {name:'小黄人乐园', road:['#ffe885','#fff3b5'], edge:['#3b74bc','#5c96de'], line:'#f2cb4d', wood:'#3d5f8c', accent:'#ffd43b',
+    animals:['minion-one','minion-two','minion-bob'], props:['banana','hydrant']}
 ];
 
 // Each roadside pair has one animal and one prop. Make their identities and
@@ -147,7 +149,37 @@ function oceanWorld(ctx,w,h,horizon,age) {
   }
 }
 
-const backgrounds = [skyWorld, forestWorld, oceanWorld];
+function minionWorld(ctx,w,h,horizon,age) {
+  sky(ctx,w,h,'#5fd1f6','#fff2a6',.86);
+  const unit = Math.min(w,h);
+  const sx = w * .80, sy = horizon * .40;
+  ellipse(ctx,sx,sy,unit*.096,unit*.096,'#fff8c4');
+  ellipse(ctx,sx,sy,unit*.074,unit*.074,'#ffe05c');
+  for (let i=0;i<5;i++) {
+    const x=(((i*.28+age*.005)%1.35)-.15)*w;
+    cloud(ctx,x,horizon*(.25+.11*(i%3)),unit*(.072+.014*(i%3)),'#fffdf6');
+  }
+  // Cheerful sunny banana-island hills & playful blue lab domes
+  for (let i=-1;i<7;i++) {
+    const x = w * (i * .20 + .05);
+    const dome = i % 3 === 1;
+    ellipse(ctx, x, horizon + h * .01, w * .15, h * (dome ? .14 : .08), dome ? '#6298d6' : '#a4db7e');
+    if (dome) ellipse(ctx, x, horizon - h * .05, w * .045, h * .025, '#ffe05c');
+  }
+  const ground = ctx.createLinearGradient(0, horizon, 0, h);
+  ground.addColorStop(0, '#c7e37d');
+  ground.addColorStop(1, '#79bf88');
+  ctx.fillStyle = ground;
+  ctx.fillRect(0, horizon, w, h - horizon);
+  // Floating festive yellow/blue sparkles
+  for (let i=0;i<10;i++) {
+    const x = ((i * .618 + Math.sin(age * .4 + i) * .02 + 1) % 1) * w;
+    const y = horizon * (.35 + .55 * ((i * .73) % 1)) + Math.sin(age * 1.6 + i) * 4;
+    ellipse(ctx, x, y, unit * .007, unit * .007, i % 2 ? '#ffe05c' : '#589be0');
+  }
+}
+
+const backgrounds = [skyWorld, forestWorld, oceanWorld, minionWorld];
 export function horizonScene(ctx,w,h,c,age,horizon) {
   backgrounds[c.scene](ctx,w,h,horizon,age);
 }
@@ -220,8 +252,89 @@ function drawSeaAnimal(ctx,kind) {
   }
 }
 
+function drawMinionCreature(ctx, kind) {
+  const twoEyes = kind === 'minion-two' || kind === 'minion-bob';
+  const short = kind === 'minion-bob';
+  const bodyTop = short ? -68 : -84;
+  const bodyH = short ? 60 : 76;
+  const edge = '#2c2f3a';
+  // Little boots
+  ellipse(ctx, -10, -4, 7, 4.5, '#2b2d36', edge);
+  ellipse(ctx, 10, -4, 7, 4.5, '#2b2d36', edge);
+  // Waving arms
+  shape(ctx, `M-22 ${bodyTop + bodyH * .54} Q-38 ${bodyTop + bodyH * .42} -34 ${bodyTop + bodyH * .26}`, null, edge, 6.5);
+  shape(ctx, `M-22 ${bodyTop + bodyH * .54} Q-38 ${bodyTop + bodyH * .42} -34 ${bodyTop + bodyH * .26}`, null, '#ffd83b', 3.5);
+  shape(ctx, `M22 ${bodyTop + bodyH * .54} Q38 ${bodyTop + bodyH * .42} 34 ${bodyTop + bodyH * .26}`, null, edge, 6.5);
+  shape(ctx, `M22 ${bodyTop + bodyH * .54} Q38 ${bodyTop + bodyH * .42} 34 ${bodyTop + bodyH * .26}`, null, '#ffd83b', 3.5);
+  ellipse(ctx, -34, bodyTop + bodyH * .26, 5, 4.5, '#2b2d36', edge);
+  ellipse(ctx, 34, bodyTop + bodyH * .26, 5, 4.5, '#2b2d36', edge);
+  // Hair tufts
+  if (!short) {
+    shape(ctx, `M-4 ${bodyTop + 2} Q-10 ${bodyTop - 12} -14 ${bodyTop - 9} M0 ${bodyTop + 1} L2 ${bodyTop - 14} M4 ${bodyTop + 2} Q10 ${bodyTop - 12} 15 ${bodyTop - 8}`, null, '#24252e', 2.4);
+  }
+  // Yellow capsule body
+  ctx.beginPath();
+  ctx.roundRect(-24, bodyTop, 48, bodyH, 24);
+  ctx.fillStyle = '#ffd83b';
+  ctx.fill();
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = edge;
+  ctx.stroke();
+  // Denim overalls
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(-24, bodyTop, 48, bodyH, 24);
+  ctx.clip();
+  ctx.fillStyle = '#3b74bc';
+  ctx.fillRect(-25, -24, 50, 22);
+  ctx.fillRect(-14, -36, 28, 18);
+  ctx.strokeStyle = '#3b74bc';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(-24, -38); ctx.lineTo(-10, -29);
+  ctx.moveTo(24, -38); ctx.lineTo(10, -29);
+  ctx.stroke();
+  // Goggle strap
+  ctx.fillStyle = '#2b2d36';
+  ctx.fillRect(-26, bodyTop + 16, 52, 9);
+  ctx.restore();
+  ctx.beginPath();
+  ctx.roundRect(-24, bodyTop, 48, bodyH, 24);
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = edge;
+  ctx.stroke();
+  // Pocket & buttons
+  ellipse(ctx, -11, -30, 2.3, 2.3, '#2b2d36');
+  ellipse(ctx, 11, -30, 2.3, 2.3, '#2b2d36');
+  shape(ctx, 'M-9 -25 L9 -25 L9 -15 Q0 -11 -9 -15Z', '#3162a3', edge, 1.5);
+  // Goggles & eyes
+  const ey = bodyTop + 21;
+  const xs = twoEyes ? [-9.5, 9.5] : [0];
+  const er = twoEyes ? 9.5 : 13;
+  for (const ex of xs) {
+    ellipse(ctx, ex, ey, er + 2.4, er + 2.4, '#cfd6df', '#4d5563');
+    ellipse(ctx, ex, ey, er - 0.5, er - 0.5, '#ffffff', edge);
+    ellipse(ctx, ex, ey + .6, er * .46, er * .46, '#6e4724');
+    ellipse(ctx, ex, ey + .6, er * .24, er * .24, '#1b1d24');
+    ellipse(ctx, ex - er * .22, ey - er * .22, er * .16, er * .16, '#ffffff');
+  }
+  // Happy mouth
+  shape(ctx, `M-8 ${bodyTop + 37} Q0 ${bodyTop + 46} 8 ${bodyTop + 37}`, null, edge, 2.2);
+}
+
 function drawProp(ctx,kind) {
-  if(kind==='cloud') {
+  if(kind==='banana') {
+    shape(ctx,'M-26 -14 Q-12 -52 24 -70 Q32 -74 34 -66 Q16 -38 22 -14 Q24 -2 4 -4 Q-22 -5 -26 -14Z','#ffe047','#a87f24',2.2);
+    shape(ctx,'M-12 -18 Q-2 -42 22 -61',null,'#fff7b8',3);
+    shape(ctx,'M25 -70 L32 -76 L35 -70 L28 -65Z','#6b4d2a','#4d371e',1.6);
+  } else if(kind==='hydrant') {
+    shape(ctx,'M-18 -2 L18 -2 L15 -10 L-15 -10Z','#d94a4a','#7a2b30',2);
+    shape(ctx,'M-13 -10 L13 -10 L13 -44 L-13 -44Z','#ef5858','#7a2b30',2);
+    shape(ctx,'M-19 -36 L-13 -36 L-13 -24 L-19 -24Z M13 -36 L19 -36 L19 -24 L13 -24Z','#d94a4a','#7a2b30',1.8);
+    shape(ctx,'M-16 -44 Q-15 -60 0 -62 Q15 -60 16 -44Z','#ef5858','#7a2b30',2);
+    ellipse(ctx,0,-64,5,4,'#ffd83b','#7a2b30');
+    ellipse(ctx,0,-30,5.5,5.5,'#ffd83b','#7a2b30');
+  } else if(kind==='cloud') {
     cloud(ctx,0,-24,42,'#b9cbe6');cloud(ctx,0,-26,42,'#fcfdff');
     for(const side of [-1,1]) {
       eye(ctx,side*8,-25,1.5);ellipse(ctx,side*14,-21,3.7,1.4,'#efd6e1');
@@ -257,6 +370,7 @@ function sprite(kind) {
   if(scenes[0].animals.includes(kind)) drawBird(ctx,kind);
   else if(scenes[1].animals.includes(kind)) drawGroundAnimal(ctx,kind);
   else if(scenes[2].animals.includes(kind)) drawSeaAnimal(ctx,kind);
+  else if(scenes[3].animals.includes(kind)) drawMinionCreature(ctx,kind);
   else drawProp(ctx,kind);
   sprites.set(kind,tile);
   return tile;
@@ -334,22 +448,23 @@ export function drawAmbientAnimals(ctx, w, h, c, age, view) {
   const sorted = [...c.passers].sort((a, b) => b.z - a.z);
   for (const a of sorted) {
     if (a.z < -0.35) continue;
-    const hop = Math.abs(Math.sin(age * (c.scene === 1 ? 8.5 : 4.2) + a.phase));
+    const groundMode = c.scene === 1 || c.scene === 3;
+    const hop = Math.abs(Math.sin(age * (groundMode ? 8.5 : 4.2) + a.phase));
     const worldY = c.scene === 0 ? .55 + Math.sin(age * 3.5 + a.phase) * .22
       : c.scene === 2 ? .32 + Math.sin(age * 2.6 + a.phase) * .16
-      : hop * .14;
+      : hop * .16;
     const point = view.project(a.z, a.offset, worldY);
     const size = unit * point.scale * a.size;
     if (point.x + size < 0 || point.x - size > w) continue;
-    if (c.scene === 1) {
+    if (groundMode) {
       const ground = view.project(a.z, a.offset, 0);
       ellipse(ctx, ground.x, ground.y, size * .22, Math.max(.5, size * .032), 'rgba(55,87,83,.16)');
     }
     ctx.save();
     ctx.translate(point.x, point.y);
-    ctx.rotate(Math.sin(age * 6 + a.phase) * (c.scene === 1 ? .06 : .08));
+    ctx.rotate(Math.sin(age * 6 + a.phase) * (groundMode ? .06 : .08));
     const movingRight = a.cross ? a.vx > 0 : a.side < 0;
-    const mirror = a.kind !== 'jellyfish' && (c.scene === 1 ? movingRight : !movingRight);
+    const mirror = a.kind !== 'jellyfish' && c.scene !== 3 && (c.scene === 1 ? movingRight : !movingRight);
     if (mirror) ctx.scale(-1, 1);
     ctx.drawImage(sprite(a.kind), -size * 87 / 176, -size * 164 / 176, size, size);
     ctx.restore();

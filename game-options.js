@@ -16,7 +16,7 @@ function loadPreferences() {
     playerColors.push(paletteKeys.includes(key) && !playerColors.includes(key)
       ? key : paletteKeys.find(candidate => !playerColors.includes(candidate)));
   }
-  const runnerEnv = ['sky', 'forest', 'ocean'].includes(saved?.runnerEnv) ? saved.runnerEnv : 'sky';
+  const runnerEnv = ['sky', 'forest', 'ocean', 'minion'].includes(saved?.runnerEnv) ? saved.runnerEnv : 'sky';
   const bgm = ['auto', 'babyshark', 'twinkle', 'tigers', 'lamb', 'happy', 'off'].includes(saved?.bgm) ? saved.bgm : 'auto';
   const skin = ['balloon', 'bubble', 'minion'].includes(saved?.skin) ? saved.skin : 'balloon';
   return {
@@ -61,6 +61,7 @@ export function mountGameOptions(container) {
         <button type="button" data-choice="sky">天空</button>
         <button type="button" data-choice="forest">森林</button>
         <button type="button" data-choice="ocean">海洋</button>
+        <button type="button" data-choice="minion">小黄人</button>
       </div>
     </fieldset>
     <fieldset data-setting="runnerMode">

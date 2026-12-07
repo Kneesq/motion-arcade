@@ -172,6 +172,7 @@ async function begin(requestMode) {
     : palette;
   stage.dataset.game = games[chosen].id;
   const token = revision;
+  phase = 'starting';
   if (gameAudio.enabled) {
     if (game === danceGame) danceGame.unlockAudio();
     else gameAudio.unlock();
