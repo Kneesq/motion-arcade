@@ -1,8 +1,9 @@
 import {balloonPalette} from './arcade.js';
-import {gameAudio} from './sound.js';
+import {gameAudio, nurserySongList} from './sound.js?v=4';
 
 const storageKey = 'motion-arcade-game-options-v1';
 const paletteKeys = balloonPalette.map(color => color.key);
+const bgmChoices = ['auto', ...nurserySongList.map(song => song.key), 'off'];
 
 function loadPreferences() {
   let saved;
@@ -17,7 +18,7 @@ function loadPreferences() {
       ? key : paletteKeys.find(candidate => !playerColors.includes(candidate)));
   }
   const runnerEnv = ['sky', 'forest', 'ocean', 'minion'].includes(saved?.runnerEnv) ? saved.runnerEnv : 'sky';
-  const bgm = ['auto', 'babyshark', 'twinkle', 'tigers', 'lamb', 'happy', 'off'].includes(saved?.bgm) ? saved.bgm : 'auto';
+  const bgm = bgmChoices.includes(saved?.bgm) ? saved.bgm : 'auto';
   const skin = ['balloon', 'bubble', 'minion'].includes(saved?.skin) ? saved.skin : 'balloon';
   return {
     skin,
@@ -34,6 +35,9 @@ export function mountGameOptions(container) {
   let activeGame = '', count = 1;
   const root = document.createElement('div');
   root.className = 'game-options';
+  const songButtons = nurserySongList
+    .map(song => `<button type="button" data-choice="${song.key}">${song.label}</button>`)
+    .join('');
   root.innerHTML = `
     <fieldset data-setting="skin">
       <legend>目标外观</legend>
@@ -73,14 +77,12 @@ export function mountGameOptions(container) {
     </fieldset>
     <fieldset data-setting="bgm">
       <legend>动感童歌音乐</legend>
-      <div class="segments">
-        <button type="button" data-choice="auto">轮播童歌</button>
-        <button type="button" data-choice="babyshark">Baby Shark</button>
-        <button type="button" data-choice="twinkle">小星星</button>
-        <button type="button" data-choice="tigers">两只老虎</button>
-        <button type="button" data-choice="lamb">小羊羔</button>
-        <button type="button" data-choice="happy">幸福拍手</button>
+      <div class="segments go-bgm-modes">
+        <button type="button" data-choice="auto">轮播童歌（${nurserySongList.length} 首）</button>
         <button type="button" data-choice="off">关闭</button>
+      </div>
+      <div class="segments go-bgm-grid">
+        ${songButtons}
       </div>
     </fieldset>`;
   container.replaceChildren(root);

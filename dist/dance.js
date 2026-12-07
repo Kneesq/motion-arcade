@@ -4,8 +4,10 @@ import {dynamicMoves, sampleDanceMove, drawDanceMotionCue} from './dance-moves.j
 import {createDanceMotionTracker} from './dance-motion.js';
 import {
   listSongs, addSongFile, removeSong, getSongPreviewUrl, getSongBuffer,
-  getSelectedSongId, setSelectedSongId, onLibraryChange, formatSongTime
-} from './song-library.js?v=3';
+  getSelectedSongId, setSelectedSongId, onLibraryChange, formatSongTime,
+  getSongTrim, onTrimChange
+} from './song-library.js?v=4';
+import {mountSongTrimmer} from './song-trimmer.js?v=4';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const colors = ['#c6fa69', '#74d8ff', '#ff9dc6', '#ffcc72'];
@@ -84,6 +86,14 @@ function restoreSong() {
 
 const formatTime = formatSongTime;
 
+function describeSongTiming(record) {
+  const trim = getSongTrim(record);
+  if (trim.trimmed) {
+    return `${formatTime(trim.start)}–${formatTime(trim.end)} (${formatTime(trim.end - trim.start)})`;
+  }
+  return formatTime(record.duration);
+}
+
 function shuffled(size) {
   const list = [];
   while (list.length < size) {
@@ -106,6 +116,7 @@ export function mountDanceEditor(container) {
     '<button class="de-default" type="button">用内置节拍</button></div>' +
     '<div class="de-saved-wrap" hidden><div class="de-saved-title">☁ 云端共享歌单（所有设备打开直接可用）</div><div class="de-saved"></div></div>' +
     '<audio class="de-preview" controls preload="none" hidden></audio>' +
+    '<div class="de-trim-slot"></div>' +
     '<p class="de-notice" role="status"></p></section>' +
     '<div class="de-timing"><label>速度（BPM）<input class="de-bpm" type="number" min="40" max="240" inputmode="numeric"></label>' +
     '<label>每步拍数<select class="de-beats"><option value="2">2 拍</option><option value="4">4 拍</option><option value="8">8 拍</option></select></label>' +
@@ -118,7 +129,7 @@ export function mountDanceEditor(container) {
     '<div class="de-bank" role="group" aria-label="替换选中动作"></div>';
   const $ = sel => container.querySelector(sel);
   const songLabel = $('.de-song'), defaultBtn = $('.de-default'), preview = $('.de-preview');
-  const savedWrap = $('.de-saved-wrap'), savedList = $('.de-saved');
+  const savedWrap = $('.de-saved-wrap'), savedList = $('.de-saved'), trimSlot = $('.de-trim-slot');
   const input = $('input[type=file]'), notice = $('.de-notice'), steps = $('.de-steps'), bank = $('.de-bank');
   const bpm = $('.de-bpm'), beats = $('.de-beats'), offset = $('.de-offset');
   const listeners = [];
@@ -128,8 +139,13 @@ export function mountDanceEditor(container) {
     listeners.push(() => el.removeEventListener(type, fn));
   }
   function notify(msg) { notice.textContent = msg; }
-  function refreshSong() {
-    songLabel.textContent = song ? song.name + ' · ' + formatTime(song.duration) : '内置电子节拍';
+  const trimmer = mountSongTrimmer(trimSlot, {
+    preview,
+    onNotify: notify,
+    onSaved: () => refreshSong(false)
+  });
+  function refreshSong(syncTrimmer = true) {
+    songLabel.textContent = song ? song.name + ' · ' + describeSongTiming(song) : '内置电子节拍';
     defaultBtn.hidden = !song;
     savedWrap.hidden = savedSongs.length === 0;
     savedList.replaceChildren(...savedSongs.map(item => {
@@ -140,7 +156,9 @@ export function mountDanceEditor(container) {
       pick.className = 'de-saved-pick';
       pick.dataset.pick = item.id;
       pick.setAttribute('aria-pressed', String(song?.id === item.id));
-      pick.textContent = (item.cloud ? '☁ ' : '♪ ') + item.name + ' (' + formatTime(item.duration) + ')';
+      const itemTrim = getSongTrim(item);
+      const timeTag = itemTrim.trimmed ? `${formatTime(itemTrim.start)}–${formatTime(itemTrim.end)}` : formatTime(item.duration);
+      pick.textContent = (item.cloud ? '☁ ' : '♪ ') + item.name + ' (' + timeTag + ')';
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'de-saved-del';
@@ -163,6 +181,7 @@ export function mountDanceEditor(container) {
       else preview.removeAttribute('src');
     }
     preview.hidden = !song;
+    if (syncTrimmer) trimmer.setSong(song);
   }
   function refreshSteps() {
     steps.replaceChildren(...settings.steps.map((id, i) => {
@@ -307,9 +326,10 @@ export function mountDanceEditor(container) {
     refreshSong();
     notify('已切换到内置节拍（已保存的歌单仍会保留）。');
   });
-  listeners.push(onLibraryChange(() => { syncSongs(); }));
+  listeners.push(onLibraryChange(() => { syncSongs(); }), onTrimChange(() => { refreshSong(false); }));
   function unmount() {
     listeners.forEach(remove => remove());
+    trimmer.unmount();
     preview.pause();
     if (previewUrl && previewRevoke) URL.revokeObjectURL(previewUrl);
     container.replaceChildren();
@@ -379,11 +399,13 @@ function stopSource(source) {
 }
 
 function attachMusic(g) {
-  if (!g.buffer || g.elapsed >= g.buffer.duration) return;
+  const remaining = g.duration - g.elapsed;
+  const offset = (g.clipStart || 0) + g.elapsed;
+  if (!g.buffer || !g.master || remaining <= 0.02 || offset >= g.buffer.duration) return;
   const source = context.createBufferSource();
   source.buffer = g.buffer;
   source.connect(g.master);
-  source.start(0, g.elapsed);
+  source.start(0, offset, Math.min(remaining, g.buffer.duration - offset));
   g.source = source;
 }
 
@@ -408,8 +430,9 @@ async function start(options = {}) {
   if (selected && audible) {
     if (decoded?.songId === selected.id) buffer = decoded.buffer;
     else {
+      const bytes = await getSongBuffer(selected);
+      if (generation !== rev) return;
       try {
-        const bytes = await getSongBuffer(selected);
         // The callback API also works in older mobile WebKit.
         buffer = await new Promise((resolve, reject) => context.decodeAudioData(bytes, resolve, reject));
       } catch { throw Error('此浏览器无法解码这首歌。请选择 MP3 或 M4A，或切换到内置节拍。'); }
@@ -420,14 +443,18 @@ async function start(options = {}) {
   const count = clamp(Number(options.players) || 1, 1, 4);
   const beat = 60 / settings.bpm, interval = beat * settings.beats, offset = settings.offset;
   const firstCue = offset + interval;
-  const songDuration = buffer?.duration ?? selected?.duration;
-  if (selected && !(songDuration >= firstCue)) throw Error('歌曲太短，无法容纳第一步。请缩短前奏、减少每步拍数或换歌。');
+  const fullDuration = buffer?.duration ?? selected?.duration;
+  const trim = selected ? getSongTrim(selected, fullDuration) : null;
+  const clipStart = trim ? trim.start : 0;
+  const songDuration = trim ? Math.max(0.5, trim.end - trim.start) : undefined;
+  if (selected && !(songDuration >= firstCue)) throw Error('所选片段太短，无法容纳第一步。请拉长播放区间、缩短前奏或减少每步拍数。');
   const cueCount = selected ? Math.max(1, 1 + Math.floor((songDuration - firstCue) / interval)) : settings.steps.length;
   const master = audible ? context.createGain() : null;
   if (master) master.connect(context.destination);
   const clock = audible ? () => context.currentTime : () => performance.now() / 1000;
   game = {
     master, buffer, clock, hasSong: Boolean(selected), source: null, beat, interval, firstCue, cueCount, offset,
+    clipStart,
     duration: songDuration ?? firstCue + (cueCount - 1) * interval + Math.min(.6, beat),
     steps: [...settings.steps], points: Number(options.points) === 4 ? 4 : 2,
     motion: settings.steps.some(id => poses[id].key) ? createDanceMotionTracker() : null,

@@ -1,8 +1,10 @@
 import {panel} from './canvas-shapes.js';
 import {
   listSongs, addSongFile, removeSong, getSongPreviewUrl, getSongBuffer,
-  getSelectedSongId, setSelectedSongId, onLibraryChange, formatSongTime
-} from './song-library.js?v=3';
+  getSelectedSongId, setSelectedSongId, onLibraryChange, formatSongTime,
+  getSongTrim, onTrimChange
+} from './song-library.js?v=4';
+import {mountSongTrimmer} from './song-trimmer.js?v=4';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const colors = ['#d5f75a', '#74e4ff', '#ff92c8', '#ffd26a'];
@@ -36,6 +38,14 @@ function saveSettings() {
 }
 
 const formatTime = formatSongTime;
+
+function describeSongTiming(record) {
+  const trim = getSongTrim(record);
+  if (trim.trimmed) {
+    return `${formatTime(trim.start)}–${formatTime(trim.end)} (${formatTime(trim.end - trim.start)})`;
+  }
+  return formatTime(record.duration);
+}
 
 async function syncSongs() {
   savedSongs = await listSongs();
@@ -73,6 +83,7 @@ export function mountFreestyleEditor(container) {
       '</div>' +
       '<div class="de-saved-wrap" hidden><div class="de-saved-title">☁ 云端共享歌单（所有设备打开直接可用）</div><div class="de-saved"></div></div>' +
       '<audio class="de-preview" controls preload="none" hidden></audio>' +
+      '<div class="de-trim-slot"></div>' +
       '<p class="de-notice" role="status"></p>' +
     '</section>' +
     '<div class="de-timing">' +
@@ -80,11 +91,11 @@ export function mountFreestyleEditor(container) {
         '<option value="45">45 秒</option><option value="60">60 秒</option><option value="90">90 秒</option>' +
       '</select></label>' +
     '</div>' +
-    '<p class="de-hint">没有固定舞姿！上传的歌曲会自动保存到云端，其他手机或电脑浏览器打开即可直接选用，跟着音乐自由舞动即可实时打分。</p>';
+    '<p class="de-hint">没有固定舞姿！上传的歌曲会自动保存到云端，拖动进度条可设定开始与结束秒数并保存，下次打开自动从同一位置开跳。</p>';
 
   const $ = sel => container.querySelector(sel);
   const songLabel = $('.de-song'), defaultBtn = $('.de-default'), preview = $('.de-preview');
-  const savedWrap = $('.de-saved-wrap'), savedList = $('.de-saved');
+  const savedWrap = $('.de-saved-wrap'), savedList = $('.de-saved'), trimSlot = $('.de-trim-slot');
   const input = $('input[type=file]'), notice = $('.de-notice'), durSelect = $('.fs-duration');
   const listeners = [];
   let previewUrl = '', previewRevoke = false, previewSongId = '';
@@ -93,8 +104,13 @@ export function mountFreestyleEditor(container) {
     listeners.push(() => el.removeEventListener(type, fn));
   }
   function notify(msg) { notice.textContent = msg; }
-  function refreshSong() {
-    songLabel.textContent = song ? song.name + ' · ' + formatTime(song.duration) : '内置动感节拍 · ' + settings.duration + ' 秒';
+  const trimmer = mountSongTrimmer(trimSlot, {
+    preview,
+    onNotify: notify,
+    onSaved: () => refreshSong(false)
+  });
+  function refreshSong(syncTrimmer = true) {
+    songLabel.textContent = song ? song.name + ' · ' + describeSongTiming(song) : '内置动感节拍 · ' + settings.duration + ' 秒';
     defaultBtn.hidden = !song;
     durSelect.closest('.de-timing').hidden = Boolean(song);
     savedWrap.hidden = savedSongs.length === 0;
@@ -106,7 +122,9 @@ export function mountFreestyleEditor(container) {
       pick.className = 'de-saved-pick';
       pick.dataset.pick = item.id;
       pick.setAttribute('aria-pressed', String(song?.id === item.id));
-      pick.textContent = (item.cloud ? '☁ ' : '♪ ') + item.name + ' (' + formatTime(item.duration) + ')';
+      const itemTrim = getSongTrim(item);
+      const timeTag = itemTrim.trimmed ? `${formatTime(itemTrim.start)}–${formatTime(itemTrim.end)}` : formatTime(item.duration);
+      pick.textContent = (item.cloud ? '☁ ' : '♪ ') + item.name + ' (' + timeTag + ')';
       const del = document.createElement('button');
       del.type = 'button';
       del.className = 'de-saved-del';
@@ -129,6 +147,7 @@ export function mountFreestyleEditor(container) {
       else preview.removeAttribute('src');
     }
     preview.hidden = !song;
+    if (syncTrimmer) trimmer.setSong(song);
   }
 
   durSelect.value = String(settings.duration);
@@ -209,7 +228,8 @@ export function mountFreestyleEditor(container) {
   });
 
   const unsub = onLibraryChange(() => { syncSongs(); });
-  listeners.push(unsub);
+  const unsubTrim = onTrimChange(() => { refreshSong(false); });
+  listeners.push(unsub, unsubTrim);
 
   editor = {
     container,
@@ -218,6 +238,7 @@ export function mountFreestyleEditor(container) {
     unmount() {
       preview.pause();
       if (previewUrl && previewRevoke) URL.revokeObjectURL(previewUrl);
+      trimmer.unmount();
       listeners.forEach(off => off());
       editor = null;
     }
@@ -258,11 +279,13 @@ function stopSource(source) {
 }
 
 function attachMusic(g) {
-  if (!g.buffer || !g.master || g.elapsed >= g.buffer.duration) return;
+  const remaining = g.duration - g.elapsed;
+  const offset = (g.clipStart || 0) + g.elapsed;
+  if (!g.buffer || !g.master || remaining <= 0.02 || offset >= g.buffer.duration) return;
   const source = context.createBufferSource();
   source.buffer = g.buffer;
   source.connect(g.master);
-  source.start(0, g.elapsed);
+  source.start(0, offset, Math.min(remaining, g.buffer.duration - offset));
   g.source = source;
 }
 
@@ -387,8 +410,9 @@ async function start(options = {}) {
   if (selected && audible) {
     if (decoded?.songId === selected.id) buffer = decoded.buffer;
     else {
+      const bytes = await getSongBuffer(selected);
+      if (generation !== rev) return;
       try {
-        const bytes = await getSongBuffer(selected);
         buffer = await new Promise((resolve, reject) => context.decodeAudioData(bytes, resolve, reject));
       } catch {
         throw Error('此浏览器无法解码这首歌。请选择 MP3 或 M4A，或切换到内置节拍。');
@@ -409,13 +433,16 @@ async function start(options = {}) {
     freqData = new Uint8Array(analyser.frequencyBinCount);
   }
   const clock = audible && context ? () => context.currentTime : () => performance.now() / 1000;
-  const duration = buffer?.duration ?? selected?.duration ?? settings.duration;
+  const fullDuration = buffer?.duration ?? selected?.duration ?? settings.duration;
+  const trim = selected ? getSongTrim(selected, fullDuration) : null;
+  const clipStart = trim ? trim.start : 0;
+  const duration = trim ? Math.max(0.5, trim.end - trim.start) : fullDuration;
   game = {
     master, analyser, freqData, buffer, clock,
     noise: master ? createNoiseBuffer(context) : null,
     songTitle: selected ? selected.name : '内置动感节拍',
     hasSong: Boolean(selected), source: null,
-    duration, points: Number(options.points) === 4 ? 4 : 2,
+    clipStart, duration, points: Number(options.points) === 4 ? 4 : 2,
     elapsed: 0, origin: clock(), paused: false, nextStep: 0,
     audioEnergy: 0, beatPulse: 0,
     dancers: Array.from({length: count}, (_, id) => makeDancerState(id)),
