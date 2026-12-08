@@ -5,6 +5,7 @@ import {
   getSongTrim, onTrimChange
 } from './song-library.js?v=4';
 import {mountSongTrimmer} from './song-trimmer.js?v=4';
+import {enablePlaybackAudioSession} from './sound.js?v=5';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const colors = ['#d5f75a', '#74e4ff', '#ff92c8', '#ffd26a'];
@@ -256,6 +257,7 @@ function getContext() {
 }
 
 async function unlockAudio() {
+  enablePlaybackAudioSession();
   const ctx = getContext();
   if (!ctx) return false;
   try {

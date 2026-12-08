@@ -1,10 +1,10 @@
 import {MotionTracker} from './tracker.js?v=8';
 import {balloonGame, balloonPalette} from './arcade.js';
 import {runnerGame} from './runner.js?v=5';
-import {mountGameOptions} from './game-options.js?v=4';
-import {gameAudio} from './sound.js?v=4';
-import {danceGame, mountDanceEditor} from './dance.js?v=4';
-import {freestyleGame, mountFreestyleEditor} from './freestyle.js?v=5';
+import {mountGameOptions} from './game-options.js?v=5';
+import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=5';
+import {danceGame, mountDanceEditor} from './dance.js?v=5';
+import {freestyleGame, mountFreestyleEditor} from './freestyle.js?v=6';
 
 const $ = id => document.getElementById(id);
 const icon = name => '<svg aria-hidden="true"><use href="#i-' + name + '"/></svg>';
@@ -16,12 +16,13 @@ const games = [
 ];
 const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动'};
 const palette = ['#d5f75a','#ffb094','#9adfff','#dabaff'];
-const prefs = {players:1,points:2,camera:'user'};
+const prefs = {players:1,points:2,camera:'user',rearMirror:'mirror'};
 try {
   const saved = JSON.parse(localStorage.getItem('motion-arcade-settings'));
   if ([1,2,3,4].includes(saved?.players)) prefs.players = saved.players;
   if (saved?.points === 4) prefs.points = 4;
   if (saved?.camera === 'environment' || saved?.camera === 'environment-wide') prefs.camera = saved.camera;
+  if (saved?.rearMirror === 'normal' || saved?.rearMirror === 'mirror') prefs.rearMirror = saved.rearMirror;
 } catch {}
 const panel = $('panel'), stage = $('stage'), canvas = $('screen'), ctx = canvas.getContext('2d');
 const camera = $('camera'), playfield = $('playfield'), surface = playfield.parentElement;
@@ -109,6 +110,8 @@ panel.addEventListener('close',() => {
 });
 function renderPrefs() {
   gameOptions.render(games[chosen].id, prefs.players);
+  const rearField = $('rear-mirror-field');
+  if (rearField) rearField.hidden = prefs.camera === 'user';
   document.querySelectorAll('[data-opt]').forEach(group => {
     group.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed',String(prefs[group.dataset.opt]) === b.dataset.value));
   });
@@ -117,7 +120,7 @@ document.querySelectorAll('[data-opt]').forEach(group => {
   group.addEventListener('click',e => {
     const b = e.target.closest('button'); if (!b) return;
     const key = group.dataset.opt;
-    prefs[key] = key === 'camera' ? b.dataset.value : Number(b.dataset.value);
+    prefs[key] = (key === 'camera' || key === 'rearMirror') ? b.dataset.value : Number(b.dataset.value);
     try { localStorage.setItem('motion-arcade-settings', JSON.stringify(prefs)); } catch {}
     renderPrefs();
   });
@@ -183,8 +186,9 @@ async function begin(requestMode) {
   const token = revision;
   phase = 'starting';
   if (gameAudio.enabled) {
+    enablePlaybackAudioSession();
+    gameAudio.unlock();
     if (game === danceGame || game === freestyleGame) game.unlockAudio();
-    else gameAudio.unlock();
   }
   if (panel.open) panel.close();
   $('lobby').hidden = true; stage.hidden = false; $('pause').disabled = true;
@@ -198,10 +202,16 @@ async function begin(requestMode) {
   $('camera-count').textContent = '等待镜头';
   overlay('准备镜头','请在浏览器中允许使用相机。',[button('返回设置',setupAgain)]);
   try {
-    await tracker.start({...prefs, mirror: true, onStatus:message => {
+    const useMirror = prefs.camera === 'user' ? true : prefs.rearMirror === 'mirror';
+    await tracker.start({...prefs, mirror: useMirror, onStatus:message => {
       if (token === revision && phase === 'loading') $('inter-desc').textContent = message;
     },onError:error => { if (token === revision) fail(error); }});
     if (revision !== token) return;
+    if (gameAudio.enabled) {
+      enablePlaybackAudioSession();
+      gameAudio.unlock();
+      if (game === danceGame || game === freestyleGame) game.unlockAudio();
+    }
     fitCamera();
     phase = 'calibrate';
     overlay('请玩家站好', game === runnerGame
@@ -236,6 +246,10 @@ async function startRound(token) {
   fitCamera();
   overlay('正在开始',games[chosen].title);
   try {
+    if (gameAudio.enabled) {
+      enablePlaybackAudioSession();
+      gameAudio.unlock();
+    }
     await game.start({...prefs,...roundOptions,mode,soundEnabled:gameAudio.enabled,
       onSfx:(name,id) => { if (revision === token) gameAudio.play(name,id); },
       onFinish:(scores,details) => { if (revision === token) finish(scores,details); }});
@@ -245,9 +259,12 @@ async function startRound(token) {
     $('controls').hidden = mode !== 'demo' || (game === balloonGame && prefs.players === 1);
     if (document.hidden || panel.open) pause('游戏已暂停');
     else {
-      if (game !== danceGame && game !== freestyleGame && gameAudio.enabled) {
+      if (gameAudio.enabled) {
+        enablePlaybackAudioSession();
         gameAudio.unlock();
-        gameAudio.startBgm(roundOptions.bgm);
+        if (game !== danceGame && game !== freestyleGame) {
+          gameAudio.startBgm(roundOptions.bgm);
+        }
       }
       raf = requestAnimationFrame(tick);
     }
@@ -357,15 +374,21 @@ async function resume() {
   }
   const token = revision; phase = 'resuming';
   try {
-    if (game !== danceGame && game !== freestyleGame && gameAudio.enabled) gameAudio.unlock();
+    if (gameAudio.enabled) {
+      enablePlaybackAudioSession();
+      gameAudio.unlock();
+    }
     await game.resume?.(); if (token !== revision) return;
     lastTime = 0; loseSince = 0; phase = 'playing'; $('pause').disabled = false;
     $('intermission').hidden = true;
     if (document.hidden || panel.open) pause('游戏已暂停');
     else {
-      if (game !== danceGame && game !== freestyleGame && gameAudio.enabled) {
+      if (gameAudio.enabled) {
+        enablePlaybackAudioSession();
         gameAudio.unlock();
-        gameAudio.startBgm(roundOptions.bgm);
+        if (game !== danceGame && game !== freestyleGame) {
+          gameAudio.startBgm(roundOptions.bgm);
+        }
       }
       raf = requestAnimationFrame(tick);
     }

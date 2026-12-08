@@ -64,6 +64,7 @@
       <div class="setup-sound"><span>游戏声音</span><button type="button" class="settings-button" data-sound-toggle aria-label="游戏声音" aria-pressed="true"><svg><use href="#i-sound"/></svg><span>声音开</span></button></div>
       <fieldset><legend>玩家人数</legend><div class="segments" data-opt="players"><button data-value="1">1 人</button><button data-value="2">2 人</button><button data-value="3">3 人</button><button data-value="4">4 人</button></div></fieldset>
       <fieldset><legend>手机镜头</legend><div class="segments" data-opt="camera"><button data-value="user">前置镜头</button><button data-value="environment">后置 1×</button><button data-value="environment-wide">后置 0.5× 广角</button></div></fieldset>
+      <fieldset id="rear-mirror-field" hidden><legend>后置画面</legend><div class="segments" data-opt="rearMirror"><button data-value="normal">普通画面</button><button data-value="mirror">镜像（左右反）</button></div></fieldset>
       <fieldset><legend>动作侦测</legend><div class="segments" data-opt="points"><button data-value="2">双手 · 2 点</button><button data-value="4">双手双脚 · 4 点</button></div></fieldset>
       <div id="game-options"></div>
       <div id="dance-editor-wrap" hidden><div id="dance-editor"></div></div>
@@ -74,6 +75,6 @@
     <div id="info-content" hidden></div>
   </div></dialog>
   <noscript>请启用 JavaScript，以载入游戏大厅和动作侦测。</noscript>
-  <script type="module" src="app.js?v=9"></script>
+  <script type="module" src="app.js?v=10"></script>
 </body>
 </html>
