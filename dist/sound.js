@@ -10,6 +10,72 @@ let popNoise;
 const sources = new Map();
 const bursts = new Map();
 
+// Switch iOS Safari into AVAudioSessionCategoryPlayback so Web Audio BGM, SFX,
+// and uploaded songs play even when the phone's physical Silent/Mute switch is ON.
+let silentAudio = null;
+let silentWavUrl = null;
+
+function createSilentWavUrl() {
+  if (silentWavUrl) return silentWavUrl;
+  const sampleRate = 8000;
+  const numSamples = 2000; // 0.25s of true digital silence (0x80 for 8-bit unsigned PCM)
+  const buf = new ArrayBuffer(44 + numSamples);
+  const view = new DataView(buf);
+  const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + numSamples, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate, true);
+  view.setUint16(32, 1, true);
+  view.setUint16(34, 8, true); // 8-bit
+  writeStr(36, 'data');
+  view.setUint32(40, numSamples, true);
+  new Uint8Array(buf, 44).fill(128);
+  silentWavUrl = URL.createObjectURL(new Blob([buf], {type: 'audio/wav'}));
+  return silentWavUrl;
+}
+
+export function enablePlaybackAudioSession() {
+  if (!enabled) return;
+  try {
+    if (navigator?.audioSession && navigator.audioSession.type !== 'playback') {
+      navigator.audioSession.type = 'playback';
+    }
+  } catch {}
+  if (typeof document === 'undefined' || document.hidden) return;
+  try {
+    if (!silentAudio) {
+      const el = document.createElement('audio');
+      el.setAttribute('playsinline', '');
+      el.setAttribute('webkit-playsinline', '');
+      el.loop = true;
+      el.preload = 'auto';
+      el.muted = false;
+      el.volume = 1;
+      el.src = createSilentWavUrl();
+      silentAudio = el;
+    }
+    if (silentAudio.paused) {
+      const p = silentAudio.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
+  } catch {}
+}
+
+function pausePlaybackAudioSession() {
+  try { silentAudio?.pause(); } catch {}
+}
+
+// Configure Web Audio Session API upfront on browsers that support it (iOS Safari 16.4+/17+)
+try {
+  if (navigator?.audioSession) navigator.audioSession.type = 'playback';
+} catch {}
+
 function prepare() {
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (!Audio) return false;
@@ -36,6 +102,7 @@ function prepare() {
 
 async function unlock() {
   if (!enabled) return false;
+  enablePlaybackAudioSession();
   try {
     if (!prepare()) return false;
     if (context.state !== 'running') {
@@ -583,19 +650,36 @@ function stop() {
 }
 
 function wakeAudio() {
-  if (enabled && bgmTimer && context && context.state !== 'running') {
+  if (!enabled) return;
+  enablePlaybackAudioSession();
+  if (context && context.state !== 'running') {
     unlock().then(() => { if (bgmTimer) scheduleBgm(); });
   }
 }
-window.addEventListener('pointerdown', wakeAudio, {passive: true});
-window.addEventListener('touchstart', wakeAudio, {passive: true});
-window.addEventListener('keydown', wakeAudio, {passive: true});
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', wakeAudio, {passive: true});
+  window.addEventListener('touchstart', wakeAudio, {passive: true});
+  window.addEventListener('click', wakeAudio, {passive: true});
+  window.addEventListener('keydown', wakeAudio, {passive: true});
+  window.addEventListener('pagehide', pausePlaybackAudioSession);
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pausePlaybackAudioSession();
+    else if (enabled) enablePlaybackAudioSession();
+  });
+}
 
 export const gameAudio = {
   get enabled() { return enabled; },
   setEnabled(value) {
     enabled = Boolean(value);
-    if (!enabled) stop();
+    if (!enabled) {
+      stop();
+      pausePlaybackAudioSession();
+    } else {
+      enablePlaybackAudioSession();
+    }
     try { localStorage.setItem(preferenceKey, enabled ? '1' : '0'); } catch {}
   },
   unlock, play, stop, startBgm, stopBgm, previewBgm

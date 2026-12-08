@@ -8,6 +8,7 @@ import {
   getSongTrim, onTrimChange
 } from './song-library.js?v=4';
 import {mountSongTrimmer} from './song-trimmer.js?v=4';
+import {enablePlaybackAudioSession} from './sound.js?v=5';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const colors = ['#c6fa69', '#74d8ff', '#ff9dc6', '#ffcc72'];
@@ -373,6 +374,7 @@ function matchesPose(id, player, points) {
 }
 
 function unlockAudio() {
+  enablePlaybackAudioSession();
   try {
     if (!context || context.state === 'closed') {
       const Audio = window.AudioContext || window.webkitAudioContext;
