@@ -144,11 +144,18 @@ export async function getSongBuffer(record) {
 }
 
 async function listCloudSongs() {
-  const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/songs?select=id,name,storage_path,mime_type,duration,created_at&order=created_at.desc`,
-    {headers: {apikey: SUPABASE_KEY}}
-  );
-  if (!res.ok) throw Error('云端列表读取失败');
+  const url = `${SUPABASE_URL}/rest/v1/songs?select=id,name,storage_path,mime_type,duration,created_at&order=created_at.desc`;
+  let res;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      res = await fetch(url, {headers: {apikey: SUPABASE_KEY}, cache: 'no-store'});
+      if (res.ok) break;
+    } catch (err) {
+      if (attempt === 1) throw err;
+    }
+    if (attempt === 0) await new Promise(r => setTimeout(r, 450));
+  }
+  if (!res || !res.ok) throw Error('云端列表读取失败');
   const rows = await res.json();
   return rows.map(row => ({
     id: row.id,

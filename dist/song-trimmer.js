@@ -1,6 +1,6 @@
 import {
   formatSongTime, getSongTrim, setSongTrim, clearSongTrim, normalizeTrim, onTrimChange
-} from './song-library.js?v=4';
+} from './song-library.js?v=5';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
