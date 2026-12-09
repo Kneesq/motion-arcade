@@ -3,8 +3,8 @@ import {balloonGame, balloonPalette} from './arcade.js';
 import {runnerGame} from './runner.js?v=5';
 import {mountGameOptions} from './game-options.js?v=5';
 import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=5';
-import {danceGame, mountDanceEditor} from './dance.js?v=5';
-import {freestyleGame, mountFreestyleEditor} from './freestyle.js?v=6';
+import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=6';
+import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=7';
 
 const $ = id => document.getElementById(id);
 const icon = name => '<svg aria-hidden="true"><use href="#i-' + name + '"/></svg>';
@@ -130,10 +130,16 @@ function openSetup(index) {
   const g = games[chosen];
   const wrap = $('dance-editor-wrap');
   wrap.hidden = g.id !== 'dance';
-  if (!wrap.hidden && !editorMounted) { mountDanceEditor($('dance-editor')); editorMounted = true; }
+  if (!wrap.hidden) {
+    if (!editorMounted) { mountDanceEditor($('dance-editor')); editorMounted = true; }
+    else refreshDanceSongs();
+  }
   const fsWrap = $('freestyle-editor-wrap');
   fsWrap.hidden = g.id !== 'freestyle';
-  if (!fsWrap.hidden && !freestyleMounted) { mountFreestyleEditor($('freestyle-editor')); freestyleMounted = true; }
+  if (!fsWrap.hidden) {
+    if (!freestyleMounted) { mountFreestyleEditor($('freestyle-editor')); freestyleMounted = true; }
+    else refreshFreestyleSongs();
+  }
   $('chosen-game').innerHTML = '<img alt="" src="' + img(g) + '"><span>' + g.title + '<small>' + g.en + '</small></span>';
   renderPrefs(); showPanel('游玩设置', true); panel.scrollTop = 0;
 }

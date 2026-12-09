@@ -3,8 +3,8 @@ import {
   listSongs, addSongFile, removeSong, getSongPreviewUrl, getSongBuffer,
   getSelectedSongId, setSelectedSongId, onLibraryChange, formatSongTime,
   getSongTrim, onTrimChange
-} from './song-library.js?v=4';
-import {mountSongTrimmer} from './song-trimmer.js?v=4';
+} from './song-library.js?v=5';
+import {mountSongTrimmer} from './song-trimmer.js?v=5';
 import {enablePlaybackAudioSession} from './sound.js?v=5';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
@@ -65,6 +65,10 @@ async function syncSongs() {
     if (song.persisted) { song = null; decoded = null; }
   }
   editor?.refreshSong();
+}
+
+export function refreshFreestyleSongs() {
+  return syncSongs();
 }
 
 function restoreSong() {
@@ -1276,17 +1280,29 @@ function draw(ctx, {w, h, cameraVisible, players = []}) {
     ctx.restore();
   }
 
-  // Top bar: Song name & countdown
-  const pad = clamp(unit * 0.025, 8, 18);
-  const topH = clamp(unit * 0.088, 36, 52);
+  // Compact top-left corner song badge so center camera view stays completely clear
+  const pad = clamp(unit * 0.022, 8, 16);
+  const topH = clamp(unit * 0.056, 26, 34);
   const remain = formatTime(Math.max(0, g.duration - g.elapsed));
-  const titleText = `♪ ${g.songTitle}  ·  剩余 ${remain}`;
-  const titleSize = clamp(unit * 0.036, 13, 20);
-  ctx.font = `750 ${titleSize}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
-  const topW = Math.min(w - pad * 2, ctx.measureText(titleText).width + titleSize * 2.2);
-  ctx.lineWidth = 1.4;
-  panel(ctx, (w - topW) / 2, pad, topW, topH, topH / 2, 'rgba(34,20,52,.82)', '#ffafd999');
-  label(ctx, titleText, w / 2, pad + topH / 2, titleSize, '#fff8fb', 'center', 750, topW - 20);
+  const titleSize = clamp(unit * 0.025, 11, 14);
+  ctx.font = `700 ${titleSize}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
+  const timeSuffix = ` · ${remain}`;
+  const maxBadgeW = Math.min(w * 0.36, 210);
+  const innerPad = 18;
+  const suffixW = ctx.measureText(timeSuffix).width;
+  const maxNameW = Math.max(40, maxBadgeW - innerPad - suffixW);
+  let shortTitle = `♪ ${g.songTitle}`;
+  if (ctx.measureText(shortTitle).width > maxNameW) {
+    while (shortTitle.length > 3 && ctx.measureText(shortTitle + '…').width > maxNameW) {
+      shortTitle = shortTitle.slice(0, -1);
+    }
+    shortTitle += '…';
+  }
+  const badgeText = shortTitle + timeSuffix;
+  const topW = Math.min(maxBadgeW, ctx.measureText(badgeText).width + innerPad);
+  ctx.lineWidth = 1.2;
+  panel(ctx, pad, pad, topW, topH, topH / 2, 'rgba(30,18,46,.68)', '#ffafd977');
+  label(ctx, badgeText, pad + innerPad * 0.5, pad + topH / 2, titleSize, '#fff8fb', 'left', 700, topW - innerPad);
 
   // Live audio visualizer bars above score strip
   const footH = clamp(unit * 0.145, 58, 86);

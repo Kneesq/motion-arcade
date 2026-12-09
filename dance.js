@@ -6,8 +6,8 @@ import {
   listSongs, addSongFile, removeSong, getSongPreviewUrl, getSongBuffer,
   getSelectedSongId, setSelectedSongId, onLibraryChange, formatSongTime,
   getSongTrim, onTrimChange
-} from './song-library.js?v=4';
-import {mountSongTrimmer} from './song-trimmer.js?v=4';
+} from './song-library.js?v=5';
+import {mountSongTrimmer} from './song-trimmer.js?v=5';
 import {enablePlaybackAudioSession} from './sound.js?v=5';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
@@ -78,6 +78,10 @@ async function syncSongs() {
     decoded = null;
   }
   editor?.refreshSong();
+}
+
+export function refreshDanceSongs() {
+  return syncSongs();
 }
 
 function restoreSong() {
