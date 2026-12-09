@@ -1,10 +1,10 @@
-import {MotionTracker} from './tracker.js?v=9';
+import {MotionTracker} from './tracker.js?v=10';
 import {balloonGame, balloonPalette} from './arcade.js';
 import {runnerGame} from './runner.js?v=5';
-import {mountGameOptions} from './game-options.js?v=7';
-import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=7';
-import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=8';
-import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=11';
+import {mountGameOptions} from './game-options.js?v=8';
+import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=8';
+import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=9';
+import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=12';
 import {duelGame} from './duel.js?v=2';
 import {adventureGame} from './adventure.js?v=1';
 import {startCelebration, stopCelebration} from './celebration.js?v=1';
@@ -243,8 +243,8 @@ async function begin(requestMode) {
     },onError:error => { if (token === revision) fail(error); }});
     if (revision !== token) return;
     if (gameAudio.enabled) {
-      enablePlaybackAudioSession();
-      gameAudio.unlock();
+      enablePlaybackAudioSession(true);
+      gameAudio.unlock(true);
       if (game === danceGame || game === freestyleGame) game.unlockAudio();
     }
     fitCamera();
@@ -286,8 +286,8 @@ async function startRound(token) {
   overlay('正在开始',games[chosen].title);
   try {
     if (gameAudio.enabled) {
-      enablePlaybackAudioSession();
-      gameAudio.unlock();
+      enablePlaybackAudioSession(true);
+      gameAudio.unlock(true);
     }
     await game.start({...prefs,...roundOptions,mode,soundEnabled:gameAudio.enabled,
       onSfx:(name,id) => { if (revision === token) gameAudio.play(name,id); },
@@ -299,8 +299,8 @@ async function startRound(token) {
     if (document.hidden || panel.open) pause('游戏已暂停');
     else {
       if (gameAudio.enabled) {
-        enablePlaybackAudioSession();
-        gameAudio.unlock();
+        enablePlaybackAudioSession(true);
+        gameAudio.unlock(true);
         if (game !== danceGame && game !== freestyleGame) {
           gameAudio.startBgm(roundOptions.bgm);
         }
@@ -456,8 +456,8 @@ async function resume() {
   const token = revision; phase = 'resuming';
   try {
     if (gameAudio.enabled) {
-      enablePlaybackAudioSession();
-      gameAudio.unlock();
+      enablePlaybackAudioSession(true);
+      gameAudio.unlock(true);
     }
     await game.resume?.(); if (token !== revision) return;
     lastTime = 0; loseSince = 0; phase = 'playing'; $('pause').disabled = false;
@@ -465,8 +465,8 @@ async function resume() {
     if (document.hidden || panel.open) pause('游戏已暂停');
     else {
       if (gameAudio.enabled) {
-        enablePlaybackAudioSession();
-        gameAudio.unlock();
+        enablePlaybackAudioSession(true);
+        gameAudio.unlock(true);
         if (game !== danceGame && game !== freestyleGame) {
           gameAudio.startBgm(roundOptions.bgm);
         }

@@ -439,6 +439,8 @@ export class MotionTracker {
       video.muted = true;
       video.autoplay = true;
       video.playsInline = true;
+      video.disableRemotePlayback = true;
+      video.setAttribute('x-webkit-airplay', 'deny');
       video.style.transform = mirror ? 'scaleX(-1)' : 'none';
       video.srcObject = stream;
       const fail = message => {

@@ -6,7 +6,7 @@ import {
 } from './song-library.js?v=6';
 import {mountSongTrimmer} from './song-trimmer.js?v=6';
 import {mountSongListUI} from './song-list-ui.js?v=6';
-import {enablePlaybackAudioSession} from './sound.js?v=7';
+import {enablePlaybackAudioSession, getSharedAudioContext, gameAudio} from './sound.js?v=8';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const colors = ['#d5f75a', '#74e4ff', '#ff92c8', '#ffd26a'];
@@ -229,26 +229,17 @@ export function mountFreestyleEditor(container) {
 }
 
 function getContext() {
-  if (!context) {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (AudioCtx) context = new AudioCtx();
-  }
+  context = getSharedAudioContext();
   return context;
 }
 
 async function unlockAudio() {
-  enablePlaybackAudioSession();
+  enablePlaybackAudioSession(true);
   const ctx = getContext();
   if (!ctx) return false;
   try {
     if (ctx.state !== 'running') {
-      const resumed = ctx.resume().catch(() => {});
-      const silent = ctx.createBufferSource();
-      silent.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
-      silent.connect(ctx.destination);
-      silent.onended = () => silent.disconnect();
-      silent.start();
-      await Promise.race([resumed, new Promise(r => setTimeout(r, 300))]);
+      await gameAudio.unlock(true);
     }
     return ctx.state === 'running';
   } catch { return false; }
