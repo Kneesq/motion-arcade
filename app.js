@@ -1,10 +1,12 @@
-import {MotionTracker} from './tracker.js?v=8';
+import {MotionTracker} from './tracker.js?v=9';
 import {balloonGame, balloonPalette} from './arcade.js';
 import {runnerGame} from './runner.js?v=5';
-import {mountGameOptions} from './game-options.js?v=5';
-import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=5';
-import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=6';
-import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=8';
+import {mountGameOptions} from './game-options.js?v=6';
+import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=6';
+import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=7';
+import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=9';
+import {duelGame} from './duel.js?v=1';
+import {startCelebration, stopCelebration} from './celebration.js?v=1';
 
 const $ = id => document.getElementById(id);
 const icon = name => '<svg aria-hidden="true"><use href="#i-' + name + '"/></svg>';
@@ -12,9 +14,10 @@ const games = [
   {id:'balloon', title:'气球爆破', en:'BALLOON POP', tag:'反应挑战', detail:'挥动双手，戳破从天而降的气球、泡泡与小黄人！', short:'戳破气球、泡泡与小黄人，多人还可挑战专属颜色。', meta:'动作捕捉', game:balloonGame},
   {id:'dance', title:'节拍舞台', en:'BEAT STUDIO', tag:'音乐节奏', detail:'上传喜欢的歌，用 18 种动作编排自己的舞步。', short:'跟拍横划、摆手、跳跃、深蹲，自由组合舞步。', meta:'自由编舞', game:danceGame},
   {id:'runner', title:'冒险跑酷', en:'RUSH RUN', tag:'冒险闯关', detail:'第一视角跑过天空、森林、海洋或小黄人乐园，跳起与下蹲越障！', short:'第一视角跑酷，支持天空、森林、海洋与小黄人乐园。', meta:'第一视角', game:runnerGame},
-  {id:'freestyle', title:'自由热舞', en:'FREE DANCE', tag:'自由舞动', detail:'上传喜欢的歌曲，双手自带闪亮小星星与流星拖尾，随音乐自由热舞即可实时打分！', short:'双手定位闪亮小星星，挥手画流星随音乐自由热舞得分。', meta:'自由热舞', game:freestyleGame, art:'assets/freestyle.svg'}
+  {id:'freestyle', title:'自由热舞', en:'FREE DANCE', tag:'自由舞动', detail:'上传喜欢的歌曲，双手自带闪亮小星星与流星拖尾，随音乐自由热舞即可实时打分！', short:'双手定位闪亮小星星，挥手画流星随音乐自由热舞得分。', meta:'自由热舞', game:freestyleGame, art:'assets/freestyle.svg'},
+  {id:'duel', title:'魔法对决', en:'MAGIC DUEL', tag:'魔法对战', detail:'手持魔杖或棒状道具挥出魔法雷电！双方同时施法时进入雷球对波，震动越快越能把雷球推向对手引爆！', short:'街霸风血条魔法对战，支持人机三难度与双人对决。', meta:'魔杖对决', playersLabel:'1–2 人', game:duelGame, art:'assets/duel.svg'}
 ];
-const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动'};
+const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动',cast:'挥杖 / 震动',drop:'放下魔杖'};
 const palette = ['#d5f75a','#ffb094','#9adfff','#dabaff'];
 const prefs = {players:1,points:2,camera:'user',rearMirror:'mirror'};
 try {
@@ -43,7 +46,7 @@ function fitCamera() {
 camera.addEventListener('loadedmetadata', fitCamera);
 camera.addEventListener('resize', fitCamera);
 new ResizeObserver(fitCamera).observe(surface);
-const gameOptions = mountGameOptions($('game-options'));
+const gameOptions = mountGameOptions($('game-options'), {onOptionChange: () => renderPrefs()});
 let featured = 0, chosen = 0, phase = 'lobby', mode = 'demo', revision = 0;
 let raf = 0, lastTime = 0, elapsed = 0, loseSince = 0, readySince = 0, demoPlayer = 0;
 let game = games[0].game;
@@ -88,7 +91,7 @@ function renderFeature(index) {
 games.forEach((g,index) => {
   const card = document.createElement('button');
   card.className = 'game-card ' + g.id; card.setAttribute('aria-label','游玩' + g.title);
-  card.innerHTML = '<span class="card-art"><img src="' + img(g) + '" alt=""><span class="category">' + g.tag + '</span></span><span class="card-body"><span class="card-title"><strong>' + g.title + '</strong><small lang="en">' + g.en + '</small></span><span class="card-desc">' + g.short + '</span><span class="card-bottom"><span class="card-meta">' + icon('people') + '1–4 人</span><i class="sep"></i><span class="card-meta">' + g.meta + '</span><span class="card-go">' + icon('play') + '</span></span></span>';
+  card.innerHTML = '<span class="card-art"><img src="' + img(g) + '" alt=""><span class="category">' + g.tag + '</span></span><span class="card-body"><span class="card-title"><strong>' + g.title + '</strong><small lang="en">' + g.en + '</small></span><span class="card-desc">' + g.short + '</span><span class="card-bottom"><span class="card-meta">' + icon('people') + (g.playersLabel || '1–4 人') + '</span><i class="sep"></i><span class="card-meta">' + g.meta + '</span><span class="card-go">' + icon('play') + '</span></span></span>';
   card.onclick = () => openSetup(index); $('cards').append(card);
 });
 $('prev').onclick = () => renderFeature(featured - 1);
@@ -109,7 +112,12 @@ panel.addEventListener('close',() => {
   if (phase === 'lobby') gameAudio.stop();
 });
 function renderPrefs() {
+  const isDuel = games[chosen].id === 'duel';
   gameOptions.render(games[chosen].id, prefs.players);
+  const playersField = $('players-field');
+  if (playersField) playersField.hidden = isDuel;
+  const pointsField = $('points-field');
+  if (pointsField) pointsField.hidden = isDuel;
   const rearField = $('rear-mirror-field');
   if (rearField) rearField.hidden = prefs.camera === 'user';
   document.querySelectorAll('[data-opt]').forEach(group => {
@@ -140,22 +148,37 @@ function openSetup(index) {
     if (!freestyleMounted) { mountFreestyleEditor($('freestyle-editor')); freestyleMounted = true; }
     else refreshFreestyleSongs();
   }
+  if (g.id === 'balloon' || g.id === 'runner' || g.id === 'duel') {
+    gameOptions.refreshCloudSongs();
+  }
   $('chosen-game').innerHTML = '<img alt="" src="' + img(g) + '"><span>' + g.title + '<small>' + g.en + '</small></span>';
   renderPrefs(); showPanel('游玩设置', true); panel.scrollTop = 0;
 }
-const guide = '<p class="intro">把手机放稳，让镜头同时看到所有玩家。横屏游玩时，左右移动的空间更大。</p><section class="info-block"><h3>选择人数和镜头</h3><p>可选 1 至 4 人、前置或后置镜头。面向镜头并肩站好，保持双手、双脚可见，站直片刻完成定位。</p></section><section class="info-block"><h3>选择侦测点</h3><p>双手模式用左右手玩游戏，四点模式加入两只脚。跑酷会同时参考身体中心，识别跳跃、下蹲和侧移。</p></section><section class="info-block"><h3>开始游玩</h3><p>气球或透明泡泡会从上方落下。多人可选「指定颜色」，碰对加 10 分，碰错扣 5 分。舞蹈可选歌编舞，跟随自己的小舞者做动作。跑酷可以躲障碍、收集金币和星星，双人各有一条跑道，可合作闯关或对战。</p></section><section class="info-block"><h3>相机权限</h3><p>用 Safari 或 Chrome 打开 HTTPS 游戏网址，并在浏览器提示时允许相机。画面在手机本机分析，返回大厅后镜头会关闭。</p></section>';
+const guide = '<p class="intro">把手机放稳，让镜头同时看到所有玩家。横屏游玩时，左右移动的空间更大。</p><section class="info-block"><h3>选择人数和镜头</h3><p>可选 1 至 4 人、前置或后置镜头。面向镜头并肩站好，保持双手、双脚可见，站直片刻完成定位。</p></section><section class="info-block"><h3>选择侦测点</h3><p>双手模式用左右手玩游戏，四点模式加入两只脚。跑酷会同时参考身体中心，识别跳跃、下蹲和侧移。</p></section><section class="info-block"><h3>开始游玩</h3><p>气球或透明泡泡会从上方落下。多人可选「指定颜色」，碰对加 10 分，碰错扣 5 分。舞蹈可选歌编舞，跟随自己的小舞者做动作。跑酷可以躲障碍、收集金币和星星，双人各有一条跑道，可合作闯关或对战。魔法对决支持 1P 对决电脑（容易/中等/困难）或双人对决，手持魔杖挥出持续雷电，双方同时施法时比拼震动速度把雷球推向对手引爆！</p></section><section class="info-block"><h3>相机权限</h3><p>用 Safari 或 Chrome 打开 HTTPS 游戏网址，并在浏览器提示时允许相机。画面在手机本机分析，返回大厅后镜头会关闭。</p></section>';
 const cast = '<p class="intro">手机负责识别动作，电视同步显示整场游戏。先让手机和电视连接同一个 Wi-Fi。</p><section class="info-block"><h3>iPhone · AirPlay</h3><p>打开控制中心，点「屏幕镜像」，选择 Apple TV 或支持 AirPlay 的电视，再回到游戏横屏游玩。</p><a href="https://support.apple.com/zh-cn/102661" target="_blank" rel="noopener">Apple 屏幕镜像说明</a></section><section class="info-block"><h3>Android · Google Cast</h3><p>打开 Google Home，长按支持 Google Cast 的电视或 Chromecast，选择投放屏幕。若系统询问分享范围，选择整个屏幕或正在玩的浏览器，再回到 Chrome。</p><a href="https://support.google.com/googlecast/answer/6059461?hl=zh-Hans" target="_blank" rel="noopener">Google 投屏说明</a></section>';
 document.querySelectorAll('[data-dialog]').forEach(b => b.onclick = () => {
   if (phase === 'playing') pause('游戏已暂停');
   const tv = b.dataset.dialog === 'cast'; $('info-content').innerHTML = tv ? cast : guide;
   showPanel(tv ? '投屏到电视' : '游玩指南'); panel.scrollTop = 0;
 });
-function overlay(title,description,buttons = []) {
+function overlay(title,description,buttons = [],celebrateBadge = '') {
+  const badge = $('inter-badge');
+  const card = $('intermission').querySelector('.overlay-card');
+  if (badge) {
+    badge.hidden = !celebrateBadge;
+    badge.textContent = celebrateBadge;
+  }
+  card?.classList.toggle('celebrating', Boolean(celebrateBadge));
+  if (!celebrateBadge) stopCelebration();
   $('inter-title').textContent = title; $('inter-desc').textContent = description;
   $('scores').replaceChildren(); $('inter-actions').replaceChildren(...buttons);
   $('intermission').hidden = false;
 }
 function closeRound() {
+  stopCelebration();
+  const badge = $('inter-badge');
+  if (badge) { badge.hidden = true; badge.textContent = ''; }
+  $('intermission').querySelector('.overlay-card')?.classList.remove('celebrating');
   camera.hidden = true;
   revision++; cancelAnimationFrame(raf); raf = 0; tracker.stop(); game.stop();
   gameAudio.stop();
@@ -176,9 +199,12 @@ function fail(error) {
     button('返回设置',setupAgain,true),button(mode === 'camera' ? '触控试玩' : '返回大厅',mode === 'camera' ? () => begin('demo') : lobby)
   ]);
 }
-function ready(players) { return players.length === prefs.players && players.every(p => p.calibrated); }
+function requiredPlayers() {
+  return game === duelGame ? (roundOptions?.duelMode === 'pvp' ? 2 : 1) : prefs.players;
+}
+function ready(players) { return players.length === requiredPlayers() && players.every(p => p.calibrated); }
 function cameraCount(players) {
-  const label = '入镜 ' + players.length + ' / ' + prefs.players + ' 人';
+  const label = '入镜 ' + players.length + ' / ' + requiredPlayers() + ' 人';
   if ($('camera-count').textContent !== label) $('camera-count').textContent = label;
 }
 async function begin(requestMode) {
@@ -209,7 +235,7 @@ async function begin(requestMode) {
   overlay('准备镜头','请在浏览器中允许使用相机。',[button('返回设置',setupAgain)]);
   try {
     const useMirror = prefs.camera === 'user' ? true : prefs.rearMirror === 'mirror';
-    await tracker.start({...prefs, mirror: useMirror, onStatus:message => {
+    await tracker.start({...prefs, players: requiredPlayers(), mirror: useMirror, onStatus:message => {
       if (token === revision && phase === 'loading') $('inter-desc').textContent = message;
     },onError:error => { if (token === revision) fail(error); }});
     if (revision !== token) return;
@@ -220,10 +246,12 @@ async function begin(requestMode) {
     }
     fitCamera();
     phase = 'calibrate';
-    overlay('请玩家站好', game === runnerGame
-      ? '请让头 (A) 和左右肩 (B、C) 入镜并站直，识别齐全后自动开始。'
-      : '所有玩家并肩站直，保持手脚入镜。识别齐全后自动开始。',
-      [button('返回设置',setupAgain)]);
+    const calibrateDesc = game === duelGame
+      ? '请手持魔杖或棒状道具入镜（' + (requiredPlayers() === 2 ? '两位玩家分站左右两侧' : '站在画面左侧') + '），识别齐全后自动开战！'
+      : game === runnerGame
+        ? '请让头 (A) 和左右肩 (B、C) 入镜并站直，识别齐全后自动开始。'
+        : '所有玩家并肩站直，保持手脚入镜。识别齐全后自动开始。';
+    overlay('请玩家站好', calibrateDesc, [button('返回设置',setupAgain)]);
     raf = requestAnimationFrame(function calibrate(t) {
       if (token !== revision || phase !== 'calibrate') return;
       const players = tracker.getPlayers(); cameraCount(players);
@@ -288,10 +316,43 @@ function finish(scores,details) {
     title = '自由热舞结束！';
     result = '♪ ' + (details.songTitle || '自由热舞');
   }
-  overlay(title,result,[button('再玩一局',() => begin(mode),true),button('返回大厅',lobby)]);
+  if (details?.duel) {
+    if (details.tie) {
+      title = '双方平局！';
+      result = details.duelMode === 'cpu' ? '人机魔法对决 · 难度：' + details.difficultyLabel : '双人魔法对决平局';
+    } else if (details.duelMode === 'cpu') {
+      title = details.winner === 0 ? '你赢了！K.O. 电脑！' : '电脑获胜！';
+      result = '人机魔法对决 · 难度：' + details.difficultyLabel;
+    } else {
+      title = '玩家 ' + (details.winner + 1) + ' 获胜！';
+      result = '双人魔法对决结束';
+    }
+  }
+  const victory = details?.completed !== false && !(details?.duel && details.duelMode === 'cpu' && details.winner === 1);
+  let celebrateBadge = '🎉 恭喜完成！';
+  if (details?.duel) {
+    celebrateBadge = details.tie ? '⚡ 势均力敌！' : (victory ? '🎉 恭喜获胜！' : '✨ 再接再厉！');
+  } else if (details?.completed === true) {
+    celebrateBadge = '🎉 恭喜通关！';
+  } else if (details?.completed === false) {
+    celebrateBadge = '✨ 精彩挑战！';
+  } else if (details?.mode === 'versus' && details?.winner != null) {
+    celebrateBadge = '🎉 恭喜获胜！';
+  }
+  overlay(title,result,[button('再玩一局',() => begin(mode),true),button('返回大厅',lobby)],celebrateBadge);
+  startCelebration($('celebration-fx'), {victory});
+  if (gameAudio.enabled) {
+    enablePlaybackAudioSession();
+    gameAudio.play('finish');
+  }
   scores.forEach((s,id) => {
     const row = document.createElement('div'); row.className = 'score-row';
-    row.innerHTML = '<b>玩家 ' + (id + 1) + '</b><span>' + Number(s) + ' 分</span>';
+    if (details?.duel) {
+      const fighterName = id === 0 ? '玩家 1' : (details.duelMode === 'cpu' ? '电脑法师' : '玩家 2');
+      row.innerHTML = '<b>' + fighterName + '</b><span>' + Number(s) + ' HP</span>';
+    } else {
+      row.innerHTML = '<b>玩家 ' + (id + 1) + '</b><span>' + Number(s) + ' 分</span>';
+    }
     const stats = details?.stats?.[id];
     const grade = details?.grades?.[id];
     if (stats) {
@@ -408,14 +469,16 @@ $('fullscreen').onclick = async () => {
 function buildControls() {
   const root = $('controls'); root.replaceChildren(); root.hidden = true;
   const race = twoRunnerViews();
-  root.classList.toggle('split-controls', race);
+  const duelPvp = game === duelGame && roundOptions?.duelMode === 'pvp';
+  root.classList.toggle('split-controls', race || duelPvp);
   if (mode !== 'demo') return;
-  if (race) {
+  if (race || duelPvp) {
+    const padMoves = duelPvp ? ['cast','drop'] : ['jump','duck'];
     for (let id = 0; id < 2; id++) {
       const group = document.createElement('div'); group.className = 'race-pad';
       const label = document.createElement('strong'); label.textContent = 'P' + (id + 1);
       group.append(label);
-      for (const name of ['jump','duck']) {
+      for (const name of padMoves) {
         const control = button(actions[name], () => input(name, id));
         control.setAttribute('aria-label', '玩家 ' + (id + 1) + ' ' + actions[name]);
         group.append(control);
@@ -424,12 +487,12 @@ function buildControls() {
     }
     return;
   }
-  if (prefs.players > 1) {
+  if (prefs.players > 1 && game !== duelGame) {
     const picker = document.createElement('select'); picker.setAttribute('aria-label','控制玩家');
     for (let i = 0; i < prefs.players; i++) picker.add(new Option('玩家 ' + (i+1),String(i)));
     picker.onchange = () => {demoPlayer = Number(picker.value);}; root.append(picker);
   }
-  const names = game === runnerGame ? ['jump','duck'] : game === danceGame ? ['hit'] : game === freestyleGame ? ['groove'] : [];
+  const names = game === runnerGame ? ['jump','duck'] : game === danceGame ? ['hit'] : game === freestyleGame ? ['groove'] : game === duelGame ? ['cast','drop'] : [];
   for (const a of names) root.append(button(actions[a],() => input(a)));
 }
 function input(a, player = demoPlayer) {
@@ -441,6 +504,7 @@ canvas.addEventListener('pointerdown',e => {
   if (game === balloonGame) game.tap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer);
   else if (game === danceGame) input('hit');
   else if (game === freestyleGame) game.pointer?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer,true);
+  else if (game === duelGame) game.tap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer);
 });
 canvas.addEventListener('pointermove',e => {
   if (phase !== 'playing' || mode !== 'demo' || game !== freestyleGame) return;
@@ -454,6 +518,17 @@ window.addEventListener('keydown',e => {
     const p1 = {KeyA:'left',KeyW:'jump',KeyS:'duck',KeyD:'right'}[e.code];
     const p2 = {ArrowLeft:'left',ArrowUp:'jump',ArrowDown:'duck',ArrowRight:'right'}[e.key];
     if (p1 || p2) { e.preventDefault(); input(p1 || p2, p1 ? 0 : 1); return; }
+  }
+  if (mode === 'demo' && game === duelGame) {
+    if (roundOptions?.duelMode === 'pvp') {
+      const p1 = {KeyW:'cast',KeyA:'cast',KeyD:'cast',KeyF:'cast',KeyS:'drop'}[e.code];
+      const p2 = {ArrowUp:'cast',ArrowLeft:'cast',ArrowRight:'cast',ArrowDown:'drop'}[e.key];
+      if (p1 || p2) { e.preventDefault(); input(p1 || p2, p1 ? 0 : 1); return; }
+    } else {
+      const a = {KeyW:'cast',KeyA:'cast',KeyD:'cast',KeyS:'drop'}[e.code]
+        || {ArrowUp:'cast',' ':'cast',ArrowDown:'drop'}[e.key];
+      if (a) { e.preventDefault(); input(a, 0); return; }
+    }
   }
   const a = {ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',ArrowDown:'duck',' ':game === danceGame ? 'hit' : game === freestyleGame ? 'groove' : 'jump'}[e.key];
   if (a && mode === 'demo') {e.preventDefault(); input(a);}

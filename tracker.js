@@ -84,6 +84,8 @@ function measure(landmarks, mirror, points, region = {x: 0, y: 0, w: 1, h: 1}) {
   };
   return {
     leftHand: handTip(15, 19, 17), rightHand: handTip(16, 20, 18),
+    leftWrist: point(15), rightWrist: point(16),
+    leftElbow: point(13), rightElbow: point(14),
     leftFoot: points === 4 ? point(27) : blank(), rightFoot: points === 4 ? point(28) : blank(),
     nose, leftShoulder, rightShoulder, leftHip, rightHip, center, height, width
   };

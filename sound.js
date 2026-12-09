@@ -1,6 +1,8 @@
 // Short procedural effects keep the game self-contained on mobile.
+import {getSongById, getSongBuffer, getSongTrim} from './song-library.js?v=6';
+
 const preferenceKey = 'motion-arcade-sound-v1';
-const effects = new Set(['balloon', 'bubble', 'minion', 'wrong', 'coin', 'star', 'clear', 'miss']);
+const effects = new Set(['balloon', 'bubble', 'minion', 'wrong', 'coin', 'star', 'clear', 'miss', 'finish', 'zap', 'boom']);
 let enabled = true;
 try { enabled = localStorage.getItem(preferenceKey) !== '0'; } catch {}
 
@@ -226,6 +228,46 @@ function play(name, playerId) {
         filter.frequency.exponentialRampToValueAtTime(280, start + .12);
         playSource(snap, start, .14, .48, filter);
         tone(start, .18, 195, 78, .28, 'sawtooth');
+        break;
+      }
+      case 'finish': {
+        // Festive fanfare arpeggio + celebratory firework pop sparkles
+        const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+        notes.forEach((hz, i) => {
+          tone(start + i * .085, .24, hz, hz * 1.005, .20, 'triangle');
+          tone(start + i * .085, .18, hz * 2, hz * 2, .06, 'sine');
+        });
+        const burst = context.createBufferSource();
+        burst.buffer = popNoise;
+        const hp = context.createBiquadFilter();
+        hp.type = 'bandpass';
+        hp.frequency.setValueAtTime(2400, start + .34);
+        hp.frequency.exponentialRampToValueAtTime(650, start + .48);
+        playSource(burst, start + .34, .16, .28, hp);
+        break;
+      }
+      case 'zap': {
+        const crack = context.createBufferSource();
+        crack.buffer = popNoise;
+        const bp = context.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.value = 3.2;
+        bp.frequency.setValueAtTime(3200, start);
+        bp.frequency.exponentialRampToValueAtTime(950, start + .09);
+        playSource(crack, start, .09, .30, bp);
+        tone(start, .09, 920 + Math.random() * 240, 340, .14, 'sawtooth');
+        break;
+      }
+      case 'boom': {
+        const blast = context.createBufferSource();
+        blast.buffer = popNoise;
+        const lp = context.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(950, start);
+        lp.frequency.exponentialRampToValueAtTime(140, start + .32);
+        playSource(blast, start, .34, .62, lp);
+        tone(start, .32, 180, 42, .42, 'sawtooth');
+        tone(start + .03, .22, 520, 140, .20, 'triangle');
         break;
       }
     }
@@ -597,12 +639,70 @@ function scheduleBgm() {
   }
 }
 
+let cloudBgmSource = null;
+let cloudBgmGain = null;
+const cloudBufferCache = new Map();
+
+function stopCloudBgm() {
+  if (cloudBgmSource) {
+    try { cloudBgmSource.stop(); } catch {}
+    try { cloudBgmSource.disconnect(); } catch {}
+    cloudBgmSource = null;
+  }
+  if (cloudBgmGain) {
+    try { cloudBgmGain.disconnect(); } catch {}
+    cloudBgmGain = null;
+  }
+}
+
+async function startCloudBgm(songId, sessionId) {
+  try {
+    const record = await getSongById(songId);
+    if (!record || sessionId !== bgmSession || !enabled) return;
+    if (!prepare()) return;
+    if (context.state !== 'running') await unlock();
+    if (sessionId !== bgmSession || !enabled) return;
+    let buffer = cloudBufferCache.get(songId);
+    if (!buffer) {
+      const bytes = await getSongBuffer(record);
+      if (!bytes || sessionId !== bgmSession || !enabled) return;
+      buffer = await new Promise((resolve, reject) => context.decodeAudioData(bytes, resolve, reject));
+      if (cloudBufferCache.size >= 6) {
+        const firstKey = cloudBufferCache.keys().next().value;
+        cloudBufferCache.delete(firstKey);
+      }
+      cloudBufferCache.set(songId, buffer);
+    }
+    if (sessionId !== bgmSession || !enabled) return;
+    stopCloudBgm();
+    const trim = getSongTrim(record, buffer.duration);
+    const startSec = Math.max(0, Math.min(buffer.duration - 0.1, trim.start || 0));
+    const endSec = Math.max(startSec + 0.25, Math.min(buffer.duration, trim.end || buffer.duration));
+    const src = context.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+    src.loopStart = startSec;
+    src.loopEnd = endSec;
+    const gain = context.createGain();
+    gain.gain.value = 0.72;
+    src.connect(gain);
+    gain.connect(output);
+    src.start(0, startSec);
+    cloudBgmSource = src;
+    cloudBgmGain = gain;
+  } catch { /* Fallback silently if cloud song fails to decode. */ }
+}
+
 function startBgm(choice = 'auto') {
   stopBgm();
-  bgmSession++;
+  const sessionId = ++bgmSession;
   if (!enabled || choice === 'off') return;
   if (!prepare()) return;
   if (context.state !== 'running') unlock();
+  if (typeof choice === 'string' && choice.startsWith('cloud:')) {
+    startCloudBgm(choice.slice(6), sessionId);
+    return;
+  }
   bgmMode = nurserySongs[choice] ? choice : 'auto';
   bgmNoteIndex = 0;
   bgmDrumStep = 0;
@@ -623,12 +723,14 @@ async function previewBgm(choice = 'auto') {
   if (id !== bgmSession) return;
   startBgm(choice);
   const playId = bgmSession;
+  const previewMs = typeof choice === 'string' && choice.startsWith('cloud:') ? 5000 : 3200;
   bgmPreviewStop = setTimeout(() => {
     if (playId === bgmSession) stop();
-  }, 3200);
+  }, previewMs);
 }
 
 function stopBgm() {
+  stopCloudBgm();
   if (bgmPreviewStop) {
     clearTimeout(bgmPreviewStop);
     bgmPreviewStop = 0;

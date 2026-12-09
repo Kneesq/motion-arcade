@@ -3,9 +3,10 @@ import {
   listSongs, addSongFile, removeSong, getSongPreviewUrl, getSongBuffer,
   getSelectedSongId, setSelectedSongId, onLibraryChange, formatSongTime,
   getSongTrim, onTrimChange
-} from './song-library.js?v=5';
-import {mountSongTrimmer} from './song-trimmer.js?v=5';
-import {enablePlaybackAudioSession} from './sound.js?v=5';
+} from './song-library.js?v=6';
+import {mountSongTrimmer} from './song-trimmer.js?v=6';
+import {mountSongListUI} from './song-list-ui.js?v=6';
+import {enablePlaybackAudioSession} from './sound.js?v=6';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const colors = ['#d5f75a', '#74e4ff', '#ff92c8', '#ffd26a'];
@@ -114,32 +115,34 @@ export function mountFreestyleEditor(container) {
     onNotify: notify,
     onSaved: () => refreshSong(false)
   });
+  const songListUI = mountSongListUI(savedList, {
+    onNotify: notify,
+    onSelect(found) {
+      song = found;
+      decoded = null;
+      setSelectedSongId('freestyle', found.id);
+      refreshSong();
+      notify('已选择「' + found.name + '」，可直接开始热舞！');
+    },
+    onRenamed(id, newName) {
+      if (song?.id === id) song.name = newName;
+      syncSongs();
+    },
+    onDeleted(id) {
+      if (song?.id === id) {
+        song = null;
+        decoded = null;
+        setSelectedSongId('freestyle', '');
+      }
+      syncSongs();
+    }
+  });
   function refreshSong(syncTrimmer = true) {
     songLabel.textContent = song ? song.name + ' · ' + describeSongTiming(song) : '内置动感节拍 · ' + settings.duration + ' 秒';
     defaultBtn.hidden = !song;
     durSelect.closest('.de-timing').hidden = Boolean(song);
     savedWrap.hidden = savedSongs.length === 0;
-    savedList.replaceChildren(...savedSongs.map(item => {
-      const wrap = document.createElement('span');
-      wrap.className = 'de-saved-item';
-      const pick = document.createElement('button');
-      pick.type = 'button';
-      pick.className = 'de-saved-pick';
-      pick.dataset.pick = item.id;
-      pick.setAttribute('aria-pressed', String(song?.id === item.id));
-      const itemTrim = getSongTrim(item);
-      const timeTag = itemTrim.trimmed ? `${formatTime(itemTrim.start)}–${formatTime(itemTrim.end)}` : formatTime(item.duration);
-      pick.textContent = (item.cloud ? '☁ ' : '♪ ') + item.name + ' (' + timeTag + ')';
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'de-saved-del';
-      del.dataset.del = item.id;
-      del.dataset.path = item.storagePath || '';
-      del.setAttribute('aria-label', '删除 ' + item.name);
-      del.textContent = '×';
-      wrap.append(pick, del);
-      return wrap;
-    }));
+    songListUI.update(savedSongs, song?.id || '');
     const nextId = song?.id || '';
     if (nextId !== previewSongId) {
       preview.pause();
@@ -160,34 +163,6 @@ export function mountFreestyleEditor(container) {
     settings.duration = Number(durSelect.value) || 60;
     saveSettings();
     refreshSong();
-  });
-
-  listen(savedList, 'click', async e => {
-    const pickBtn = e.target.closest('[data-pick]');
-    if (pickBtn) {
-      const found = savedSongs.find(s => s.id === pickBtn.dataset.pick);
-      if (found) {
-        song = found;
-        decoded = null;
-        setSelectedSongId('freestyle', found.id);
-        refreshSong();
-        notify('已选择「' + found.name + '」，可直接开始热舞！');
-      }
-      return;
-    }
-    const delBtn = e.target.closest('[data-del]');
-    if (delBtn) {
-      const id = delBtn.dataset.del;
-      const path = delBtn.dataset.path || '';
-      if (song?.id === id) {
-        song = null;
-        decoded = null;
-        setSelectedSongId('freestyle', '');
-      }
-      await removeSong(id, path).catch(() => {});
-      await syncSongs();
-      notify('已从云端歌单中移除该歌曲。');
-    }
   });
 
   listen(input, 'change', async () => {
@@ -211,7 +186,7 @@ export function mountFreestyleEditor(container) {
         if (lastRecord.persisted) setSelectedSongId('freestyle', lastRecord.id);
         await syncSongs();
         notify(allCloud
-          ? `☁ 已上传「${lastRecord.name}」到云端歌单，其他设备浏览器打开即可直接播放！`
+          ? `☁ 已上传「${lastRecord.name}」到云端歌单，所有游戏和设备打开均可直接点选！`
           : `已保存在本机（云端同步未完成：${lastErr || '请检查网络'}）。`);
       }
     } catch (err) {
@@ -244,6 +219,7 @@ export function mountFreestyleEditor(container) {
       preview.pause();
       if (previewUrl && previewRevoke) URL.revokeObjectURL(previewUrl);
       trimmer.unmount();
+      songListUI.unmount();
       listeners.forEach(off => off());
       editor = null;
     }

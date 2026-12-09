@@ -1,5 +1,7 @@
 import {balloonPalette} from './arcade.js';
-import {gameAudio, nurserySongList} from './sound.js?v=5';
+import {gameAudio, nurserySongList} from './sound.js?v=6';
+import {listSongs, onLibraryChange, onTrimChange} from './song-library.js?v=6';
+import {mountSongListUI} from './song-list-ui.js?v=6';
 
 const storageKey = 'motion-arcade-game-options-v1';
 const paletteKeys = balloonPalette.map(color => color.key);
@@ -18,21 +20,27 @@ function loadPreferences() {
       ? key : paletteKeys.find(candidate => !playerColors.includes(candidate)));
   }
   const runnerEnv = ['sky', 'forest', 'ocean', 'minion'].includes(saved?.runnerEnv) ? saved.runnerEnv : 'sky';
-  const bgm = bgmChoices.includes(saved?.bgm) ? saved.bgm : 'auto';
+  const savedBgm = typeof saved?.bgm === 'string' ? saved.bgm : '';
+  const bgm = (bgmChoices.includes(savedBgm) || savedBgm.startsWith('cloud:')) ? savedBgm : 'auto';
   const skin = ['balloon', 'bubble', 'minion'].includes(saved?.skin) ? saved.skin : 'balloon';
+  const duelMode = saved?.duelMode === 'pvp' ? 'pvp' : 'cpu';
+  const duelDifficulty = ['easy', 'normal', 'hard'].includes(saved?.duelDifficulty) ? saved.duelDifficulty : 'normal';
   return {
     skin,
     colorChallenge: saved?.colorChallenge === true,
     playerColors,
     runnerMode: saved?.runnerMode === 'versus' ? 'versus' : 'cooperative',
     runnerEnv,
+    duelMode,
+    duelDifficulty,
     bgm
   };
 }
 
-export function mountGameOptions(container) {
+export function mountGameOptions(container, {onOptionChange} = {}) {
   const preferences = loadPreferences();
   let activeGame = '', count = 1;
+  let cloudSongs = [];
   const root = document.createElement('div');
   root.className = 'game-options';
   const songButtons = nurserySongList
@@ -75,12 +83,33 @@ export function mountGameOptions(container) {
         <button type="button" data-choice="versus">双人对战</button>
       </div>
     </fieldset>
+    <fieldset data-setting="duelMode">
+      <legend>魔法对决模式</legend>
+      <div class="segments">
+        <button type="button" data-choice="cpu">人机对决（1P vs 电脑）</button>
+        <button type="button" data-choice="pvp">双人对决（1P vs 2P）</button>
+      </div>
+    </fieldset>
+    <fieldset data-setting="duelDifficulty">
+      <legend>电脑难度</legend>
+      <div class="segments">
+        <button type="button" data-choice="easy">容易</button>
+        <button type="button" data-choice="normal">中等</button>
+        <button type="button" data-choice="hard">困难</button>
+      </div>
+    </fieldset>
     <fieldset data-setting="bgm">
-      <legend>动感童歌音乐</legend>
+      <legend>背景音乐</legend>
       <div class="segments go-bgm-modes">
         <button type="button" data-choice="auto">轮播童歌（${nurserySongList.length} 首）</button>
         <button type="button" data-choice="off">关闭</button>
       </div>
+      <div class="go-cloud-wrap" hidden>
+        <div class="go-cloud-title">☁ 云端共享歌单（自由热舞上传的歌这里也能选）</div>
+        <div class="go-cloud-grid"></div>
+        <p class="go-cloud-notice" role="status"></p>
+      </div>
+      <div class="go-nursery-title">内置童歌</div>
       <div class="segments go-bgm-grid">
         ${songButtons}
       </div>
@@ -89,6 +118,50 @@ export function mountGameOptions(container) {
 
   const assignments = root.querySelector('.go-assignments');
   const grid = root.querySelector('.go-player-grid');
+  const cloudWrap = root.querySelector('.go-cloud-wrap');
+  const cloudGrid = root.querySelector('.go-cloud-grid');
+  const cloudNotice = root.querySelector('.go-cloud-notice');
+
+  const cloudListUI = mountSongListUI(cloudGrid, {
+    onNotify(msg) { cloudNotice.textContent = msg; },
+    onSelect(item) {
+      preferences.bgm = 'cloud:' + item.id;
+      saveAndRefresh();
+      cloudNotice.textContent = `已选背景音乐：「${item.name}」`;
+      gameAudio.previewBgm(preferences.bgm);
+    },
+    onRenamed() { refreshCloudSongs(); },
+    onDeleted(id) {
+      if (preferences.bgm === 'cloud:' + id) {
+        preferences.bgm = 'auto';
+        gameAudio.stop();
+        saveAndRefresh();
+      }
+      refreshCloudSongs();
+    }
+  });
+
+  async function refreshCloudSongs() {
+    cloudSongs = await listSongs().catch(() => []);
+    if (preferences.bgm.startsWith('cloud:') && cloudSongs.length) {
+      const id = preferences.bgm.slice(6);
+      if (!cloudSongs.some(s => s.id === id)) {
+        preferences.bgm = 'auto';
+        try { localStorage.setItem(storageKey, JSON.stringify(preferences)); } catch {}
+      }
+    }
+    updateCloudUI();
+  }
+
+  function updateCloudUI() {
+    cloudWrap.hidden = cloudSongs.length === 0;
+    const activeCloudId = preferences.bgm.startsWith('cloud:') ? preferences.bgm.slice(6) : '';
+    cloudListUI.update(cloudSongs, activeCloudId);
+  }
+
+  onLibraryChange(() => { refreshCloudSongs(); });
+  onTrimChange(() => { updateCloudUI(); });
+
   const pickers = preferences.playerColors.map((_, player) => {
     const label = document.createElement('label');
     label.className = 'go-player';
@@ -116,7 +189,9 @@ export function mountGameOptions(container) {
     const key = button.closest('fieldset').dataset.setting;
     preferences[key] = key === 'colorChallenge' ? button.dataset.choice === 'true' : button.dataset.choice;
     saveAndRefresh();
+    onOptionChange?.(key, preferences[key]);
     if (key === 'bgm') {
+      cloudNotice.textContent = '';
       if (preferences.bgm === 'off') gameAudio.stop();
       else gameAudio.previewBgm(preferences.bgm);
     }
@@ -136,6 +211,8 @@ export function mountGameOptions(container) {
       playerColors: challenge ? preferences.playerColors.slice(0, count) : [],
       runnerMode: activeGame === 'runner' && count === 2 ? preferences.runnerMode : 'cooperative',
       runnerEnv: preferences.runnerEnv,
+      duelMode: preferences.duelMode,
+      duelDifficulty: preferences.duelDifficulty,
       bgm: preferences.bgm
     };
   }
@@ -145,13 +222,16 @@ export function mountGameOptions(container) {
     count = Math.max(1, Math.min(4, Math.trunc(Number(players)) || 1));
     const balloon = gameId === 'balloon';
     const runner = gameId === 'runner';
+    const duel = gameId === 'duel';
     const pairedRun = runner && count === 2;
-    root.hidden = !balloon && !runner;
+    root.hidden = !balloon && !runner && !duel;
     root.querySelector('[data-setting=skin]').hidden = !balloon;
     root.querySelector('[data-setting=colorChallenge]').hidden = !balloon || count < 2;
     root.querySelector('[data-setting=runnerEnv]').hidden = !runner;
     root.querySelector('[data-setting=runnerMode]').hidden = !pairedRun;
-    root.querySelector('[data-setting=bgm]').hidden = !balloon && !runner;
+    root.querySelector('[data-setting=duelMode]').hidden = !duel;
+    root.querySelector('[data-setting=duelDifficulty]').hidden = !duel || preferences.duelMode !== 'cpu';
+    root.querySelector('[data-setting=bgm]').hidden = !balloon && !runner && !duel;
     assignments.hidden = !values().colorChallenge;
     for (const group of root.querySelectorAll('[data-setting]')) {
       const selected = String(preferences[group.dataset.setting]);
@@ -159,6 +239,7 @@ export function mountGameOptions(container) {
         b.setAttribute('aria-pressed', String(b.dataset.choice === selected));
       }
     }
+    updateCloudUI();
     pickers.forEach(({label, swatch, select}, player) => {
       label.hidden = player >= count;
       select.disabled = assignments.hidden || label.hidden;
@@ -168,5 +249,6 @@ export function mountGameOptions(container) {
   }
 
   render(activeGame, count);
-  return {render, values};
+  refreshCloudSongs();
+  return {render, values, refreshCloudSongs};
 }
