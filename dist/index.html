@@ -55,7 +55,7 @@
   </div>
   <section id="stage" hidden aria-label="游戏画面">
     <div class="gamebar"><button id="exit-game"><svg><use href="#i-left"/></svg>大厅</button><strong id="stage-title"></strong><div class="gamebar-tools"><span id="session-mode">触控试玩</span><small id="camera-count" hidden></small><button data-dialog="cast" aria-label="投屏到电视"><svg><use href="#i-cast"/></svg></button><button id="fullscreen" aria-label="全屏"><svg><use href="#i-max"/></svg></button><button id="pause" aria-label="暂停"><svg><use href="#i-pause"/></svg></button></div></div>
-    <div class="surface"><div id="playfield"><video id="camera" muted autoplay playsinline disablepictureinpicture aria-label="实时相机画面" hidden></video><canvas id="screen" aria-label="体感游戏场景"></canvas></div></div>
+    <div class="surface"><div id="playfield"><video id="camera" muted autoplay playsinline disablepictureinpicture disableremoteplayback x-webkit-airplay="deny" aria-label="实时相机画面" hidden></video><canvas id="screen" aria-label="体感游戏场景"></canvas></div></div>
     <div id="controls" hidden></div>
     <div class="overlay" id="intermission" hidden><canvas id="celebration-fx" aria-hidden="true" hidden></canvas><div class="overlay-card"><div id="inter-badge" class="celebrate-badge" hidden></div><h2 id="inter-title"></h2><p id="inter-desc" aria-live="polite"></p><div id="scores"></div><div id="inter-actions"></div></div></div>
   </section>
@@ -75,6 +75,6 @@
     <div id="info-content" hidden></div>
   </div></dialog>
   <noscript>请启用 JavaScript，以载入游戏大厅和动作侦测。</noscript>
-  <script type="module" src="app.js?v=15"></script>
+  <script type="module" src="app.js?v=16"></script>
 </body>
 </html>

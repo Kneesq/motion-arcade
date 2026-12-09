@@ -2,7 +2,7 @@
 import {getSongById, getSongBuffer, getSongTrim} from './song-library.js?v=6';
 
 const preferenceKey = 'motion-arcade-sound-v1';
-const effects = new Set(['balloon', 'bubble', 'minion', 'wrong', 'coin', 'star', 'clear', 'miss', 'finish', 'zap', 'boom']);
+const effects = new Set(['balloon', 'bubble', 'minion', 'wrong', 'coin', 'star', 'clear', 'miss', 'finish', 'zap', 'fire', 'boom']);
 let enabled = true;
 try { enabled = localStorage.getItem(preferenceKey) !== '0'; } catch {}
 
@@ -13,70 +13,125 @@ const sources = new Map();
 const bursts = new Map();
 
 // Switch iOS Safari into AVAudioSessionCategoryPlayback so Web Audio BGM, SFX,
-// and uploaded songs play even when the phone's physical Silent/Mute switch is ON.
+// and uploaded songs play on both iPhone and AirPlay Screen Mirroring TV even when
+// the phone's physical Silent/Mute switch is ON.
 let silentAudio = null;
 let silentWavUrl = null;
+let manualPause = false;
+let lastRecommitAt = 0;
 
 function createSilentWavUrl() {
   if (silentWavUrl) return silentWavUrl;
-  const sampleRate = 8000;
-  const numSamples = 2000; // 0.25s of true digital silence (0x80 for 8-bit unsigned PCM)
-  const buf = new ArrayBuffer(44 + numSamples);
+  // Native 44.1kHz 16-bit stereo 1.0s digital silence matches AirPlay & iOS CoreAudio
+  // so Safari never downgrades audio quality or drops the session during AirPlay mirroring.
+  const sampleRate = 44100;
+  const channels = 2;
+  const bitsPerSample = 16;
+  const blockAlign = channels * (bitsPerSample / 8);
+  const byteRate = sampleRate * blockAlign;
+  const dataBytes = sampleRate * blockAlign; // 1.0 second of signed 16-bit zeros
+  const buf = new ArrayBuffer(44 + dataBytes);
   const view = new DataView(buf);
   const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
   writeStr(0, 'RIFF');
-  view.setUint32(4, 36 + numSamples, true);
+  view.setUint32(4, 36 + dataBytes, true);
   writeStr(8, 'WAVE');
   writeStr(12, 'fmt ');
   view.setUint32(16, 16, true);
   view.setUint16(20, 1, true); // PCM
-  view.setUint16(22, 1, true); // mono
+  view.setUint16(22, channels, true);
   view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate, true);
-  view.setUint16(32, 1, true);
-  view.setUint16(34, 8, true); // 8-bit
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, bitsPerSample, true);
   writeStr(36, 'data');
-  view.setUint32(40, numSamples, true);
-  new Uint8Array(buf, 44).fill(128);
+  view.setUint32(40, dataBytes, true);
+  // Imperceptible -90 dBFS (1 LSB out of 32767) keep-alive dither prevents AirPlay / iOS
+  // silence detectors from idling the AVAudioSessionCategoryPlayback media pipeline.
+  const pcm = new Int16Array(buf, 44);
+  for (let i = 0; i < pcm.length; i += 2048) pcm[i] = (i & 2048) ? 1 : -1;
   silentWavUrl = URL.createObjectURL(new Blob([buf], {type: 'audio/wav'}));
   return silentWavUrl;
 }
 
-export function enablePlaybackAudioSession() {
-  if (!enabled) return;
+function commitAudioSessionPlayback(force = false) {
   try {
-    if (navigator?.audioSession && navigator.audioSession.type !== 'playback') {
-      navigator.audioSession.type = 'playback';
+    if (!navigator?.audioSession) return;
+    const now = performance.now();
+    // On iOS Safari, Control Center / AirPlay mirroring / getUserMedia can reset the native
+    // AVAudioSession back to ambient while JS still reads 'playback'. Toggling auto -> playback
+    // forces WebKit to re-commit AVAudioSessionCategoryPlayback to CoreAudio.
+    if (force && now - lastRecommitAt > 250) {
+      lastRecommitAt = now;
+      try { navigator.audioSession.type = 'auto'; } catch {}
     }
+    navigator.audioSession.type = 'playback';
   } catch {}
+}
+
+function ensureSilentAudioElement() {
+  if (typeof document === 'undefined') return null;
+  if (!silentAudio) {
+    const el = document.createElement('audio');
+    el.setAttribute('playsinline', '');
+    el.setAttribute('webkit-playsinline', '');
+    // CRITICAL for AirPlay Screen Mirroring: prevent AirPlay from hijacking this
+    // silent session primer into remote audio-only mode while keeping mirrored TV audio active!
+    el.setAttribute('x-webkit-airplay', 'deny');
+    el.setAttribute('disableremoteplayback', '');
+    el.setAttribute('aria-hidden', 'true');
+    el.disableRemotePlayback = true;
+    el.loop = true;
+    el.preload = 'auto';
+    el.muted = false;
+    el.volume = 1;
+    el.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
+    el.src = createSilentWavUrl();
+    el.addEventListener('pause', () => {
+      if (!manualPause && enabled && !document.hidden) {
+        commitAudioSessionPlayback(true);
+        setTimeout(() => {
+          if (!manualPause && enabled && !document.hidden && el.paused) {
+            el.play()?.catch?.(() => {});
+          }
+        }, 60);
+      }
+    });
+    el.addEventListener('ended', () => {
+      if (!manualPause && enabled && !document.hidden) {
+        el.currentTime = 0;
+        el.play()?.catch?.(() => {});
+      }
+    });
+    silentAudio = el;
+  }
+  if (document.body && !silentAudio.isConnected) {
+    document.body.appendChild(silentAudio);
+  }
+  return silentAudio;
+}
+
+export function enablePlaybackAudioSession(forceRecommit = false) {
+  if (!enabled) return;
+  manualPause = false;
+  commitAudioSessionPlayback(forceRecommit);
   if (typeof document === 'undefined' || document.hidden) return;
   try {
-    if (!silentAudio) {
-      const el = document.createElement('audio');
-      el.setAttribute('playsinline', '');
-      el.setAttribute('webkit-playsinline', '');
-      el.loop = true;
-      el.preload = 'auto';
-      el.muted = false;
-      el.volume = 1;
-      el.src = createSilentWavUrl();
-      silentAudio = el;
-    }
-    if (silentAudio.paused) {
-      const p = silentAudio.play();
+    const el = ensureSilentAudioElement();
+    if (el && el.paused) {
+      const p = el.play();
       if (p && typeof p.catch === 'function') p.catch(() => {});
     }
   } catch {}
 }
 
 function pausePlaybackAudioSession() {
+  manualPause = true;
   try { silentAudio?.pause(); } catch {}
 }
 
 // Configure Web Audio Session API upfront on browsers that support it (iOS Safari 16.4+/17+)
-try {
-  if (navigator?.audioSession) navigator.audioSession.type = 'playback';
-} catch {}
+commitAudioSessionPlayback(false);
 
 function prepare() {
   const Audio = window.AudioContext || window.webkitAudioContext;
@@ -94,7 +149,14 @@ function prepare() {
   output.connect(compressor);
   compressor.connect(context.destination);
   context.onstatechange = () => {
-    if (enabled && bgmTimer && context?.state === 'running') scheduleBgm();
+    if (!enabled || !context) return;
+    if (context.state === 'running') {
+      if (bgmTimer) scheduleBgm();
+    } else if (context.state === 'interrupted' || (context.state === 'suspended' && typeof document !== 'undefined' && !document.hidden)) {
+      // AirPlay route change or getUserMedia camera startup can temporarily interrupt AudioContext.
+      commitAudioSessionPlayback(true);
+      context.resume().catch(() => {});
+    }
   };
   popNoise = context.createBuffer(1, Math.ceil(context.sampleRate * .085), context.sampleRate);
   const samples = popNoise.getChannelData(0);
@@ -102,9 +164,13 @@ function prepare() {
   return true;
 }
 
-async function unlock() {
+export function getSharedAudioContext() {
+  return prepare() ? context : null;
+}
+
+async function unlock(forceRecommit = false) {
   if (!enabled) return false;
-  enablePlaybackAudioSession();
+  enablePlaybackAudioSession(forceRecommit);
   try {
     if (!prepare()) return false;
     if (context.state !== 'running') {
@@ -765,22 +831,33 @@ function stop() {
 
 function wakeAudio() {
   if (!enabled) return;
-  enablePlaybackAudioSession();
+  const needsRecover = !silentAudio || silentAudio.paused || (context && context.state !== 'running');
+  enablePlaybackAudioSession(needsRecover);
   if (context && context.state !== 'running') {
-    unlock().then(() => { if (bgmTimer) scheduleBgm(); });
+    unlock(true).then(() => { if (bgmTimer) scheduleBgm(); });
+  }
+}
+function recoverAfterRouteOrFocus() {
+  if (!enabled || (typeof document !== 'undefined' && document.hidden)) return;
+  enablePlaybackAudioSession(true);
+  if (context && context.state !== 'running') {
+    unlock(true).then(() => { if (bgmTimer) scheduleBgm(); });
   }
 }
 if (typeof window !== 'undefined') {
-  window.addEventListener('pointerdown', wakeAudio, {passive: true});
-  window.addEventListener('touchstart', wakeAudio, {passive: true});
-  window.addEventListener('click', wakeAudio, {passive: true});
-  window.addEventListener('keydown', wakeAudio, {passive: true});
+  // Capture-phase touchend & click are the exact user-activation gestures iOS Safari
+  // requires to unlock HTMLAudioElement.play() and lock AVAudioSessionCategoryPlayback.
+  for (const evt of ['touchend', 'click', 'pointerup', 'touchstart', 'pointerdown', 'keydown']) {
+    window.addEventListener(evt, wakeAudio, {capture: true, passive: true});
+  }
+  window.addEventListener('focus', recoverAfterRouteOrFocus);
+  window.addEventListener('pageshow', recoverAfterRouteOrFocus);
   window.addEventListener('pagehide', pausePlaybackAudioSession);
 }
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) pausePlaybackAudioSession();
-    else if (enabled) enablePlaybackAudioSession();
+    else recoverAfterRouteOrFocus();
   });
 }
 
@@ -792,7 +869,7 @@ export const gameAudio = {
       stop();
       pausePlaybackAudioSession();
     } else {
-      enablePlaybackAudioSession();
+      enablePlaybackAudioSession(true);
     }
     try { localStorage.setItem(preferenceKey, enabled ? '1' : '0'); } catch {}
   },

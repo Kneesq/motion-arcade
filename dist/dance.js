@@ -9,7 +9,7 @@ import {
 } from './song-library.js?v=6';
 import {mountSongTrimmer} from './song-trimmer.js?v=6';
 import {mountSongListUI} from './song-list-ui.js?v=6';
-import {enablePlaybackAudioSession} from './sound.js?v=7';
+import {enablePlaybackAudioSession, getSharedAudioContext, gameAudio} from './sound.js?v=8';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const colors = ['#c6fa69', '#74d8ff', '#ff9dc6', '#ffcc72'];
@@ -355,15 +355,12 @@ function matchesPose(id, player, points) {
 }
 
 function unlockAudio() {
-  enablePlaybackAudioSession();
+  enablePlaybackAudioSession(true);
   try {
-    if (!context || context.state === 'closed') {
-      const Audio = window.AudioContext || window.webkitAudioContext;
-      if (!Audio) return Promise.resolve(false);
-      context = new Audio();
-    }
+    context = getSharedAudioContext();
+    if (!context) return Promise.resolve(false);
     if (context.state === 'running') return Promise.resolve(true);
-    return context.resume().then(() => context.state === 'running').catch(() => false);
+    return gameAudio.unlock(true).then(() => context?.state === 'running').catch(() => false);
   } catch { return Promise.resolve(false); }
 }
 
