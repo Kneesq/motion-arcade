@@ -4,7 +4,7 @@ import {runnerGame} from './runner.js?v=5';
 import {mountGameOptions} from './game-options.js?v=6';
 import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=6';
 import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=7';
-import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=9';
+import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=10';
 import {duelGame} from './duel.js?v=1';
 import {startCelebration, stopCelebration} from './celebration.js?v=1';
 

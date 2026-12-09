@@ -431,13 +431,15 @@ function makeDancerState(id, count) {
     id, score: 0, energy: 0, groove: 0, combo: 0, maxCombo: 0,
     moves: 0, lastMoveAt: -9,
     prev: null,
-    hands: {leftHand: null, rightHand: null},
-    handSpeed: {leftHand: 0, rightHand: 0},
+    hands: {leftHand: null, rightHand: null, leftFoot: null, rightFoot: null},
+    handSpeed: {leftHand: 0, rightHand: 0, leftFoot: 0, rightFoot: 0},
     trails: {leftHand: [], rightHand: [], leftFoot: [], rightFoot: []},
     demoTarget: null, demoActiveUntil: -9,
     demoHands: {
       leftHand: {x: clamp(cx - 0.14, 0.12, 0.88), y: 0.44},
-      rightHand: {x: clamp(cx + 0.14, 0.12, 0.88), y: 0.44}
+      rightHand: {x: clamp(cx + 0.14, 0.12, 0.88), y: 0.44},
+      leftFoot: {x: clamp(cx - 0.10, 0.12, 0.88), y: 0.72},
+      rightFoot: {x: clamp(cx + 0.10, 0.12, 0.88), y: 0.72}
     },
     praise: '', praiseAt: -9, praisePos: {x: cx, y: 0.3}
   };
@@ -642,34 +644,33 @@ function update(frame) {
       if (!st) continue;
       seen.add(p.id);
       const currPts = {};
-      let handMotion = 0;
+      let limbMotion = 0;
       for (const key of limbKeys) {
         const pt = p[key];
         if (!pt || pt.score < 0.35 || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) {
-          if (key === 'leftHand' || key === 'rightHand') st.hands[key] = null;
+          st.hands[key] = null;
           continue;
         }
         currPts[key] = {x: pt.x, y: pt.y};
-        if (key === 'leftHand' || key === 'rightHand') {
-          handMotion += updateHandTrail(g, st, key, pt, dt) * dt;
-        } else {
-          st.trails[key].push({x: pt.x, y: pt.y, t: g.elapsed, speed: 0});
-          if (st.trails[key].length > 14) st.trails[key].shift();
-        }
+        limbMotion += updateHandTrail(g, st, key, pt, dt) * dt;
+      }
+      if (g.points !== 4) {
+        st.hands.leftFoot = null;
+        st.hands.rightFoot = null;
       }
       st.prev = currPts;
       const boost = 1 + g.beatPulse * 0.55;
-      st.energy = clamp(st.energy * Math.exp(-dt * 1.8) + handMotion * 2.2 * boost, 0, 1.5);
-      st.groove += handMotion * 2.6 * boost;
-      if (handMotion > 0.012) {
-        st.score += Math.max(1, Math.round(handMotion * 18 * boost));
+      st.energy = clamp(st.energy * Math.exp(-dt * 1.8) + limbMotion * 2.2 * boost, 0, 1.5);
+      st.groove += limbMotion * 2.6 * boost;
+      if (limbMotion > 0.012) {
+        st.score += Math.max(1, Math.round(limbMotion * 18 * boost));
       }
       if (st.groove >= 1.15 && g.elapsed - st.lastMoveAt >= 0.55) {
         const onBeat = g.beatPulse > 0.25;
         const pts = Math.min(45, Math.round(16 + st.groove * 8 + (onBeat ? 10 : 0)));
         st.groove = 0;
         const labelText = onBeat ? '✨ 踩中节拍!' : praises[(st.moves + st.id) % praises.length];
-        const anchor = st.hands.rightHand || st.hands.leftHand || p.center || {x: (st.id + 0.5) / g.dancers.length, y: 0.36};
+        const anchor = st.hands.rightHand || st.hands.leftHand || st.hands.rightFoot || st.hands.leftFoot || p.center || {x: (st.id + 0.5) / g.dancers.length, y: 0.36};
         awardDanceBurst(g, st, pts, labelText, anchor.x, anchor.y - 0.06);
       }
     }
@@ -677,11 +678,13 @@ function update(frame) {
       if (!seen.has(st.id)) {
         st.hands.leftHand = null;
         st.hands.rightHand = null;
+        st.hands.leftFoot = null;
+        st.hands.rightFoot = null;
         st.energy *= Math.exp(-dt * 2.2);
       }
     }
   } else {
-    // Demo / touch mode: smooth dual star-hands following pointer or dancing in graceful waves
+    // Demo / touch mode: smooth star limbs following pointer or dancing in graceful waves
     const count = g.dancers.length;
     for (const st of g.dancers) {
       const cx = (st.id + 0.5) / count;
@@ -712,10 +715,32 @@ function update(frame) {
         leftHand: {x: st.demoHands.leftHand.x, y: st.demoHands.leftHand.y},
         rightHand: {x: st.demoHands.rightHand.x, y: st.demoHands.rightHand.y}
       };
-      const eL = updateHandTrail(g, st, 'leftHand', currPts.leftHand, dt);
-      const eR = updateHandTrail(g, st, 'rightHand', currPts.rightHand, dt);
+      let totalSpeed = updateHandTrail(g, st, 'leftHand', currPts.leftHand, dt)
+        + updateHandTrail(g, st, 'rightHand', currPts.rightHand, dt);
+      if (g.points === 4) {
+        const footTargetL = {
+          x: cx - zoneW * 0.14 + Math.cos(t * 3.0) * zoneW * 0.09,
+          y: 0.70 - Math.max(0, Math.sin(t * 4.8)) * 0.10
+        };
+        const footTargetR = {
+          x: cx + zoneW * 0.14 - Math.cos(t * 3.0) * zoneW * 0.09,
+          y: 0.70 - Math.max(0, -Math.sin(t * 4.8)) * 0.10
+        };
+        const footSmooth = 1 - Math.exp(-dt * 10);
+        st.demoHands.leftFoot.x += (footTargetL.x - st.demoHands.leftFoot.x) * footSmooth;
+        st.demoHands.leftFoot.y += (footTargetL.y - st.demoHands.leftFoot.y) * footSmooth;
+        st.demoHands.rightFoot.x += (footTargetR.x - st.demoHands.rightFoot.x) * footSmooth;
+        st.demoHands.rightFoot.y += (footTargetR.y - st.demoHands.rightFoot.y) * footSmooth;
+        currPts.leftFoot = {x: st.demoHands.leftFoot.x, y: st.demoHands.leftFoot.y};
+        currPts.rightFoot = {x: st.demoHands.rightFoot.x, y: st.demoHands.rightFoot.y};
+        totalSpeed += updateHandTrail(g, st, 'leftFoot', currPts.leftFoot, dt)
+          + updateHandTrail(g, st, 'rightFoot', currPts.rightFoot, dt);
+      } else {
+        st.hands.leftFoot = null;
+        st.hands.rightFoot = null;
+      }
       st.prev = currPts;
-      st.energy = clamp(st.energy * Math.exp(-dt * 1.8) + (eL + eR) * dt * 0.35, 0, 1.5);
+      st.energy = clamp(st.energy * Math.exp(-dt * 1.8) + totalSpeed * dt * 0.30, 0, 1.5);
     }
   }
 
@@ -919,13 +944,12 @@ function draw(ctx, {w, h, cameraVisible, players = []}) {
   }
   ctx.globalAlpha = 1;
 
-  // Shooting-star meteor tails (流星拖尾) following both hands!
+  // Shooting-star meteor tails (流星拖尾) following hands (and feet in 4-point mode)
   const limbKeys = g.points === 4 ? ['leftHand', 'rightHand', 'leftFoot', 'rightFoot'] : ['leftHand', 'rightHand'];
   for (const st of g.dancers) {
     const col = colors[st.id];
     for (const key of limbKeys) {
       const trail = st.trails[key];
-      const isHand = key === 'leftHand' || key === 'rightHand';
       if (trail.length >= 2) {
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
@@ -933,40 +957,30 @@ function draw(ctx, {w, h, cameraVisible, players = []}) {
           const a = trail[i - 1], b = trail[i];
           const frac = i / trail.length;
           const sq = frac * frac;
-          if (isHand) {
-            // Outer neon meteor aura
-            ctx.strokeStyle = col;
-            ctx.globalAlpha = sq * 0.28;
-            ctx.lineWidth = Math.max(2, unit * 0.022 * frac);
-            ctx.beginPath();
-            ctx.moveTo(a.x * w, a.y * h);
-            ctx.lineTo(b.x * w, b.y * h);
-            ctx.stroke();
-            // Warm starlight golden streak
-            ctx.strokeStyle = '#ffef99';
-            ctx.globalAlpha = sq * 0.70;
-            ctx.lineWidth = Math.max(1.5, unit * 0.010 * frac);
-            ctx.beginPath();
-            ctx.moveTo(a.x * w, a.y * h);
-            ctx.lineTo(b.x * w, b.y * h);
-            ctx.stroke();
-            // Pure white meteor core
-            ctx.strokeStyle = '#ffffff';
-            ctx.globalAlpha = sq * 0.92;
-            ctx.lineWidth = Math.max(1, unit * 0.0045 * frac);
-            ctx.beginPath();
-            ctx.moveTo(a.x * w, a.y * h);
-            ctx.lineTo(b.x * w, b.y * h);
-            ctx.stroke();
-          } else {
-            ctx.strokeStyle = col;
-            ctx.globalAlpha = frac * 0.60;
-            ctx.lineWidth = Math.max(2, unit * 0.015 * frac);
-            ctx.beginPath();
-            ctx.moveTo(a.x * w, a.y * h);
-            ctx.lineTo(b.x * w, b.y * h);
-            ctx.stroke();
-          }
+          // Outer neon meteor aura
+          ctx.strokeStyle = col;
+          ctx.globalAlpha = sq * 0.28;
+          ctx.lineWidth = Math.max(2, unit * 0.022 * frac);
+          ctx.beginPath();
+          ctx.moveTo(a.x * w, a.y * h);
+          ctx.lineTo(b.x * w, b.y * h);
+          ctx.stroke();
+          // Warm starlight golden streak
+          ctx.strokeStyle = '#ffef99';
+          ctx.globalAlpha = sq * 0.70;
+          ctx.lineWidth = Math.max(1.5, unit * 0.010 * frac);
+          ctx.beginPath();
+          ctx.moveTo(a.x * w, a.y * h);
+          ctx.lineTo(b.x * w, b.y * h);
+          ctx.stroke();
+          // Pure white meteor core
+          ctx.strokeStyle = '#ffffff';
+          ctx.globalAlpha = sq * 0.92;
+          ctx.lineWidth = Math.max(1, unit * 0.0045 * frac);
+          ctx.beginPath();
+          ctx.moveTo(a.x * w, a.y * h);
+          ctx.lineTo(b.x * w, b.y * h);
+          ctx.stroke();
         }
       }
     }
@@ -985,13 +999,13 @@ function draw(ctx, {w, h, cameraVisible, players = []}) {
     ctx.restore();
   }
 
-  // Hand-pinned glowing stars (手上定位闪亮小星星)
+  // Limb-pinned glowing stars (手上与4点模式下脚上的定位闪亮小星星)
   for (const st of g.dancers) {
     const col = colors[st.id];
-    for (const key of ['leftHand', 'rightHand']) {
-      const hPt = st.hands[key];
-      if (!hPt) continue;
-      drawHandStar(ctx, hPt.x * w, hPt.y * h, unit, col, g.elapsed, g.beatPulse, st.handSpeed[key]);
+    for (const key of limbKeys) {
+      const pt = st.hands[key];
+      if (!pt) continue;
+      drawHandStar(ctx, pt.x * w, pt.y * h, unit, col, g.elapsed, g.beatPulse, st.handSpeed[key] || 0);
     }
   }
 
@@ -1073,7 +1087,7 @@ function draw(ctx, {w, h, cameraVisible, players = []}) {
     const grade = gradeFor(st.score, Math.max(15, g.elapsed));
     label(ctx, `P${i + 1} · ${grade}`, x + 12, cardY + fz * 1.15, fz * 0.92, col, 'left', 850);
     label(ctx, `${st.score} 分`, x + cardW - 12, cardY + fz * 1.15, fz, '#ffffff', 'right', 850);
-    const status = st.combo >= 2 ? `⭐ ${st.combo} 连击` : '挥动双手 · 流星随舞得分';
+    const status = st.combo >= 2 ? `⭐ ${st.combo} 连击` : (g.points === 4 ? '挥动手脚 · 流星随舞得分' : '挥动双手 · 流星随舞得分');
     label(ctx, status, x + 12, cardY + fz * 2.35, Math.max(10, fz * 0.68), '#e3d5f5', 'left', 650, cardW - 24);
     // Live energy bar
     const bx = x + 12, by = cardY + footH - 16, bw = cardW - 24, bh = 6;
