@@ -221,6 +221,12 @@ h1,h2,h3,p {
   border-color: #b7bbf0;
 }
 
+.hero.adventure {
+  --base: #d4e8ff;
+  --accent: #2e3fa8;
+  border-color: #acc6ee;
+}
+
 .hero-art {
   position: absolute;
   z-index: -3;

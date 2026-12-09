@@ -1,5 +1,5 @@
 import {balloonPalette} from './arcade.js';
-import {gameAudio, nurserySongList} from './sound.js?v=6';
+import {gameAudio, nurserySongList} from './sound.js?v=7';
 import {listSongs, onLibraryChange, onTrimChange} from './song-library.js?v=6';
 import {mountSongListUI} from './song-list-ui.js?v=6';
 
@@ -223,15 +223,16 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
     const balloon = gameId === 'balloon';
     const runner = gameId === 'runner';
     const duel = gameId === 'duel';
+    const adventure = gameId === 'adventure';
     const pairedRun = runner && count === 2;
-    root.hidden = !balloon && !runner && !duel;
+    root.hidden = !balloon && !runner && !duel && !adventure;
     root.querySelector('[data-setting=skin]').hidden = !balloon;
     root.querySelector('[data-setting=colorChallenge]').hidden = !balloon || count < 2;
     root.querySelector('[data-setting=runnerEnv]').hidden = !runner;
     root.querySelector('[data-setting=runnerMode]').hidden = !pairedRun;
     root.querySelector('[data-setting=duelMode]').hidden = !duel;
     root.querySelector('[data-setting=duelDifficulty]').hidden = !duel || preferences.duelMode !== 'cpu';
-    root.querySelector('[data-setting=bgm]').hidden = !balloon && !runner && !duel;
+    root.querySelector('[data-setting=bgm]').hidden = !balloon && !runner && !duel && !adventure;
     assignments.hidden = !values().colorChallenge;
     for (const group of root.querySelectorAll('[data-setting]')) {
       const selected = String(preferences[group.dataset.setting]);

@@ -19,8 +19,8 @@ const cpuProfiles = {
 };
 
 const fighterThemes = [
-  {name: 'P1 雷电法师', main: '#4de8ff', glow: '#9ef5ff', core: '#ffffff', hp: '#5cf28c', bar: '#4de8ff', wood: '#b8824c'},
-  {name: 'P2 烈焰法师', main: '#ff5ea8', glow: '#ffb3d6', core: '#fff5fb', hp: '#ff708d', bar: '#ff5ea8', wood: '#9e5c94'}
+  {name: 'P1 雷电法师', element: 'lightning', icon: '⚡', main: '#4de8ff', glow: '#9ef5ff', core: '#ffffff', hp: '#5cf28c', bar: '#4de8ff', wood: '#b8824c'},
+  {name: 'P2 烈焰法师', element: 'fire', icon: '🔥', main: '#ff5a1f', glow: '#ffb84d', core: '#fff5bf', hp: '#ff6b35', bar: '#ff6a2b', wood: '#7a331d'}
 ];
 
 let game = null;
@@ -290,10 +290,10 @@ function updateHumanCameraFighter(g, f, tracked, dt) {
       f.casting = true;
       f.castSince = g.elapsed;
       f.lowSince = -9;
-      g.onSfx?.('zap', f.side);
+      g.onSfx?.(f.side === 1 ? 'fire' : 'zap', f.side);
     }
   } else {
-    // Keep lightning continuously active as long as hand & wand stay raised!
+    // Keep spell continuously active as long as hand & wand stay raised!
     if (handUp) {
       f.lowSince = -9;
     } else {
@@ -344,7 +344,7 @@ function updateCpuFighter(g, cpu, opp, dt) {
         cpu.casting = true;
         cpu.castSince = t;
         cpu.aiSwitchAt = t + prof.castMin + Math.random() * (prof.castMax - prof.castMin);
-        g.onSfx?.('zap', cpu.side);
+        g.onSfx?.('fire', cpu.side);
       }
     }
     if (t >= cpu.aiSwitchAt) {
@@ -352,7 +352,7 @@ function updateCpuFighter(g, cpu, opp, dt) {
       if (cpu.casting) {
         cpu.castSince = t;
         cpu.aiSwitchAt = t + prof.castMin + Math.random() * (prof.castMax - prof.castMin);
-        g.onSfx?.('zap', cpu.side);
+        g.onSfx?.('fire', cpu.side);
       } else {
         cpu.aiSwitchAt = t + prof.restMin + Math.random() * (prof.restMax - prof.restMin);
       }
@@ -430,6 +430,72 @@ function drawLightningBolt(ctx, x1, y1, x2, y2, color, glowColor, width, jitter,
   ctx.restore();
 }
 
+function drawFireBeam(ctx, x1, y1, x2, y2, width, seed) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 4) return;
+  const ux = dx / dist, uy = dy / dist;
+  const nx = -uy, ny = ux;
+  const segs = Math.max(10, Math.min(26, Math.round(dist / 22)));
+  const buildWave = (amp, freq, phase, lift) => {
+    const pts = [[x1, y1]];
+    for (let i = 1; i < segs; i++) {
+      const f = i / segs;
+      const env = Math.sin(f * Math.PI);
+      const sway = (Math.sin(f * freq - seed * 16 + phase) * 0.65 + Math.cos(f * freq * 1.7 - seed * 24 + phase) * 0.35) * amp * env;
+      pts.push([x1 + dx * f + nx * sway, y1 + dy * f + ny * sway - lift * env]);
+    }
+    pts.push([x2, y2]);
+    return pts;
+  };
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const strokePoly = (pts, strokeStyle, lw, alpha) => {
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = strokeStyle;
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.stroke();
+  };
+
+  // Outer crimson-orange roaring fire plume
+  const outerPts = buildWave(width * 1.35, 11, 0, width * 0.55);
+  strokePoly(outerPts, '#d92600', width * 3.8, 0.36);
+  // Secondary swirling flame ribbon
+  const flamePts = buildWave(width * 1.15, 14, 1.9, width * 0.35);
+  strokePoly(flamePts, '#ff5e00', width * 2.55, 0.68);
+  // Bright golden-amber inner flame
+  const midPts = buildWave(width * 0.72, 16, 3.7, width * 0.15);
+  strokePoly(midPts, '#ffaa1d', width * 1.55, 0.88);
+  // Incandescent white-yellow flame core
+  const corePts = buildWave(width * 0.38, 19, 5.1, 0);
+  strokePoly(corePts, '#fff5b8', Math.max(2, width * 0.72), 0.96);
+
+  // Licking flame tongues rising off the fire stream
+  const tongues = Math.max(4, Math.min(10, Math.floor(dist / 42)));
+  for (let i = 1; i <= tongues; i++) {
+    const f = ((i / (tongues + 1)) + (seed * 0.42)) % 0.88 + 0.06;
+    const fx = x1 + dx * f;
+    const fy = y1 + dy * f;
+    const rise = width * (1.5 + 0.9 * Math.sin(seed * 20 + i * 2.3));
+    const sway = Math.sin(seed * 17 + i * 3.1) * width * 0.75;
+    const r = width * (0.65 + 0.35 * Math.cos(seed * 14 + i));
+    ctx.globalAlpha = 0.78;
+    ctx.fillStyle = i % 2 === 0 ? '#ff6a00' : '#ffae24';
+    ctx.beginPath();
+    ctx.moveTo(fx - r, fy);
+    ctx.quadraticCurveTo(fx + sway * 0.4 - r * 0.5, fy - rise * 0.65, fx + sway, fy - rise);
+    ctx.quadraticCurveTo(fx + sway * 0.4 + r * 0.5, fy - rise * 0.65, fx + r, fy);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawVirtualWizard(ctx, w, h, unit, f, theme, elapsed) {
   const bx = f.bodyPos.x * w;
   const by = f.bodyPos.y * h;
@@ -447,8 +513,8 @@ function drawVirtualWizard(ctx, w, h, unit, f, theme, elapsed) {
   ctx.arc(bx, by, s * 1.65, 0, tau);
   ctx.fill();
 
-  // Flowing wizard cloak silhouette
-  ctx.fillStyle = flashTint ? '#fff3f8' : (f.side === 0 ? '#182b47' : '#351636');
+  // Flowing wizard cloak silhouette (Blue Storm Cloak vs Crimson Flame Cloak)
+  ctx.fillStyle = flashTint ? '#fff3f8' : (f.side === 0 ? '#162b4d' : '#40140f');
   ctx.strokeStyle = theme.main;
   ctx.lineWidth = 2.5;
   ctx.beginPath();
@@ -461,13 +527,13 @@ function drawVirtualWizard(ctx, w, h, unit, f, theme, elapsed) {
   ctx.stroke();
 
   // Wizard head & pointed magic hat
-  ellipse(ctx, bx, by - s * 0.55, s * 0.28, s * 0.28, flashTint ? '#ffffff' : '#241b36', theme.main);
+  ellipse(ctx, bx, by - s * 0.55, s * 0.28, s * 0.28, flashTint ? '#ffffff' : (f.side === 0 ? '#1c243b' : '#331510'), theme.main);
   // Glowing eyes facing opponent
   const eyeDir = f.side === 0 ? 1 : -1;
   ellipse(ctx, bx + eyeDir * s * 0.08, by - s * 0.57, s * 0.045, s * 0.045, theme.glow);
   ellipse(ctx, bx + eyeDir * s * 0.19, by - s * 0.57, s * 0.045, s * 0.045, theme.glow);
   // Pointed wizard hat
-  ctx.fillStyle = f.side === 0 ? '#1e355e' : '#4a1945';
+  ctx.fillStyle = f.side === 0 ? '#1d3661' : '#5e1c11';
   ctx.strokeStyle = theme.main;
   ctx.beginPath();
   ctx.moveTo(bx - s * 0.46, by - s * 0.72);
@@ -495,7 +561,7 @@ function drawWand(ctx, w, h, unit, f, theme, elapsed) {
   ctx.lineCap = 'round';
   // Glowing magic wand shaft aligned with detected rod / hand
   ctx.strokeStyle = theme.main;
-  ctx.globalAlpha = f.casting ? 0.55 : 0.30;
+  ctx.globalAlpha = f.casting ? 0.58 : 0.32;
   ctx.lineWidth = Math.max(10, unit * 0.022);
   ctx.beginPath();
   ctx.moveTo(hx, hy);
@@ -517,17 +583,34 @@ function drawWand(ctx, w, h, unit, f, theme, elapsed) {
   ctx.lineTo(tx, ty);
   ctx.stroke();
 
-  // Glowing magic crystal at wand tip
-  const tipR = clamp(unit * (f.casting ? 0.024 : 0.015), 7, 16) * (1 + Math.sin(elapsed * 18) * 0.14);
-  const grad = ctx.createRadialGradient(tx, ty, 1, tx, ty, tipR * 2.2);
+  // Glowing magic crystal / flame tip at wand end
+  const tipR = clamp(unit * (f.casting ? 0.025 : 0.015), 7, 17) * (1 + Math.sin(elapsed * 18) * 0.14);
+  const grad = ctx.createRadialGradient(tx, ty, 1, tx, ty, tipR * 2.3);
   grad.addColorStop(0, '#ffffff');
-  grad.addColorStop(0.4, theme.glow);
-  grad.addColorStop(0.75, theme.main + '66');
+  grad.addColorStop(0.38, theme.glow);
+  grad.addColorStop(0.74, theme.main + '77');
   grad.addColorStop(1, theme.main + '00');
   ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.arc(tx, ty, tipR * 2.2, 0, tau);
+  ctx.arc(tx, ty, tipR * 2.3, 0, tau);
   ctx.fill();
+
+  if (theme.element === 'fire') {
+    // Flickering fire teardrop dancing on the Fire Mage's wand tip
+    const fh = tipR * (f.casting ? 2.6 : 1.8) * (1 + Math.sin(elapsed * 26) * 0.16);
+    const sway = Math.sin(elapsed * 21) * tipR * 0.35;
+    ctx.fillStyle = '#ff6a1a';
+    ctx.beginPath();
+    ctx.moveTo(tx - tipR * 0.72, ty + tipR * 0.15);
+    ctx.quadraticCurveTo(tx - tipR * 0.7, ty - fh * 0.55, tx + sway, ty - fh);
+    ctx.quadraticCurveTo(tx + tipR * 0.7, ty - fh * 0.55, tx + tipR * 0.72, ty + tipR * 0.15);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fff19c';
+    ctx.beginPath();
+    ctx.arc(tx, ty - tipR * 0.15, tipR * 0.45, 0, tau);
+    ctx.fill();
+  }
 
   // Hand anchor ring
   ctx.lineWidth = 2;
@@ -587,7 +670,9 @@ function drawStreetFighterHud(ctx, w, h, unit, g) {
     ctx.shadowColor = 'rgba(0,0,0,0.85)';
     ctx.shadowBlur = 5;
     ctx.textAlign = alignRight ? 'right' : 'left';
-    const statusTag = f.casting ? '⚡ 施法中' : (f.wandProp ? '🪄 魔杖就绪' : '挥杖施法');
+    const castWord = theme.element === 'fire' ? '🔥 烈焰施法' : '⚡ 雷电施法';
+    const readyWord = theme.element === 'fire' ? '🔥 魔杖就绪' : '⚡ 魔杖就绪';
+    const statusTag = f.casting ? castWord : (f.wandProp ? readyWord : '挥杖施法');
     const nameText = alignRight
       ? `${statusTag} · ${f.name}`
       : `${f.name} · ${statusTag}`;
@@ -629,7 +714,7 @@ function drawClashIndicator(ctx, w, h, unit, g) {
   const barH = 14;
   ctx.save();
   // Flashing tug-of-war prompt
-  const banner = '⚡ 雷电交错！快震动魔杖推过去！';
+  const banner = '⚡🔥 雷火交锋！快震动魔杖推过去！';
   ctx.font = `900 ${fz}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
   const bw = Math.min(w - 24, ctx.measureText(banner).width + 28);
   panel(ctx, cx - bw * 0.5, cy - fz * 1.45, bw, fz * 1.45, fz * 0.7, 'rgba(26, 13, 46, 0.85)', '#ffe96b');
@@ -638,7 +723,7 @@ function drawClashIndicator(ctx, w, h, unit, g) {
   ctx.fillStyle = '#fff59c';
   ctx.fillText(banner, cx, cy - fz * 0.72, bw - 16);
 
-  // Clash orb balance meter
+  // Clash orb balance meter (Lightning Cyan vs Fire Orange)
   panel(ctx, cx - barW * 0.5, cy + 4, barW, barH, barH * 0.5, 'rgba(20, 12, 34, 0.88)', '#ffffff99');
   const splitX = cx - barW * 0.5 + barW * g.clash.pos;
   panel(ctx, cx - barW * 0.5 + 2, cy + 6, Math.max(4, splitX - (cx - barW * 0.5) - 2), barH - 4, 5, fighterThemes[0].main);
@@ -750,28 +835,33 @@ export const duelGame = {
         g.clash.active = true;
         g.clash.pos = 0.5;
         g.onSfx?.('zap', 0);
+        g.onSfx?.('fire', 1);
       }
       // Clash orb moves toward the slower-shaking player's wand!
       const diff = left.shakeSpeed - right.shakeSpeed;
       g.clash.pos = clamp(g.clash.pos + diff * CLASH_PUSH_RATE * step, 0, 1);
 
-      // Periodic electric crackle & sparks around the clash orb
+      // Periodic electric sparks & rising fire embers around the clash orb
       const orbX = lerp(left.wandTip.x, right.wandTip.x, g.clash.pos);
       const orbY = lerp(left.wandTip.y, right.wandTip.y, g.clash.pos);
-      if (Math.random() < step * 28) {
+      if (Math.random() < step * 32) {
+        const isFire = Math.random() < 0.5;
         const a = Math.random() * tau;
         const v = 0.14 + Math.random() * 0.24;
         g.sparks.push({
           x: orbX, y: orbY,
-          vx: Math.cos(a) * v, vy: Math.sin(a) * v,
-          color: Math.random() < 0.5 ? fighterThemes[0].main : fighterThemes[1].main,
-          size: 3 + Math.random() * 3.5,
-          life: 0.28, maxLife: 0.28
+          vx: Math.cos(a) * v,
+          vy: Math.sin(a) * v - (isFire ? 0.18 : 0),
+          color: isFire
+            ? (Math.random() < 0.5 ? '#ff5a1f' : '#ffba3b')
+            : (Math.random() < 0.5 ? '#4de8ff' : '#d6fbff'),
+          size: 3 + Math.random() * 4,
+          life: 0.30, maxLife: 0.30
         });
       }
       if (g.elapsed - g.clash.lastZapAt >= 0.24) {
         g.clash.lastZapAt = g.elapsed;
-        g.onSfx?.('zap', g.clash.pos >= 0.5 ? 0 : 1);
+        g.onSfx?.(g.clash.pos >= 0.5 ? 'zap' : 'fire', g.clash.pos >= 0.5 ? 0 : 1);
       }
 
       // Explosion when clash orb reaches either player's wand!
@@ -796,16 +886,16 @@ export const duelGame = {
       }
     } else {
       g.clash.active = false;
-      // Direct sustained lightning hit: continuously drains opponent HP while wand stays raised!
+      // Direct sustained elemental hit: continuously drains opponent HP while wand stays raised!
       for (const [atk, def] of [[left, right], [right, left]]) {
         if (!atk.casting) continue;
         applyDamage(g, def, BEAM_DPS * step, false, def.bodyPos.x, def.bodyPos.y);
-        if (Math.random() < step * 22) {
+        if (Math.random() < step * 24) {
           addExplosion(g, def.bodyPos.x + (Math.random() - 0.5) * 0.06, def.bodyPos.y + (Math.random() - 0.5) * 0.08, fighterThemes[atk.side].main, false);
         }
         if (g.elapsed - g.lastBeamZap[atk.side] >= 0.28) {
           g.lastBeamZap[atk.side] = g.elapsed;
-          g.onSfx?.('zap', atk.side);
+          g.onSfx?.(atk.side === 1 ? 'fire' : 'zap', atk.side);
         }
       }
     }
@@ -834,15 +924,15 @@ export const duelGame = {
     }
 
     if (!cameraVisible) {
-      // Magical Street Fighter arena backdrop in demo mode
-      const bg = ctx.createLinearGradient(0, 0, w, h);
-      bg.addColorStop(0, '#13122b');
-      bg.addColorStop(0.5, '#2b1548');
-      bg.addColorStop(1, '#361130');
+      // Magical Street Fighter arena backdrop: Storm Blue (left) vs Ember Crimson (right)
+      const bg = ctx.createLinearGradient(0, 0, w, h * 0.4);
+      bg.addColorStop(0, '#0d1a33');
+      bg.addColorStop(0.5, '#241438');
+      bg.addColorStop(1, '#3b120b');
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
       // Perspective arena floor grid
-      ctx.strokeStyle = 'rgba(164, 130, 255, 0.20)';
+      ctx.strokeStyle = 'rgba(180, 150, 255, 0.20)';
       ctx.lineWidth = 1.2;
       const floorY = h * 0.74;
       for (let i = 0; i <= 5; i++) {
@@ -857,7 +947,7 @@ export const duelGame = {
       }
     } else if (g.clash.active) {
       // Dramatic energy edge vignette over camera during beam clash
-      ctx.strokeStyle = `rgba(255, 232, 108, ${(0.35 + Math.sin(g.elapsed * 20) * 0.15).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(255, 210, 96, ${(0.35 + Math.sin(g.elapsed * 20) * 0.15).toFixed(3)})`;
       ctx.lineWidth = Math.max(5, unit * 0.018);
       ctx.strokeRect(0, 0, w, h);
     }
@@ -872,53 +962,89 @@ export const duelGame = {
     drawWand(ctx, w, h, unit, left, fighterThemes[0], g.elapsed);
     drawWand(ctx, w, h, unit, right, fighterThemes[1], g.elapsed);
 
-    // Draw active lightning beams & central clash orb!
+    // Draw active elemental beams (Left = Lightning ⚡, Right = Fire 🔥) & central clash orb!
     const lx = left.wandTip.x * w, ly = left.wandTip.y * h;
     const rx = right.wandTip.x * w, ry = right.wandTip.y * h;
     if (g.clash.active) {
       const orbX = lerp(lx, rx, g.clash.pos);
       const orbY = lerp(ly, ry, g.clash.pos);
       const jitter = clamp(unit * 0.036, 12, 26);
+      // Left fires crackling Lightning, Right fires roaring Fire!
       drawLightningBolt(ctx, lx, ly, orbX, orbY, fighterThemes[0].main, fighterThemes[0].glow, clamp(unit * 0.012, 4, 8), jitter, g.elapsed, 2);
-      drawLightningBolt(ctx, rx, ry, orbX, orbY, fighterThemes[1].main, fighterThemes[1].glow, clamp(unit * 0.012, 4, 8), jitter, g.elapsed + 3.1, 2);
+      drawFireBeam(ctx, rx, ry, orbX, orbY, clamp(unit * 0.016, 6, 11), g.elapsed + 3.1);
 
-      // Roaring central clash lightning orb
+      // Dual-element Fire-vs-Lightning Clash Orb
       const danger = Math.max(0, 1 - Math.min(g.clash.pos, 1 - g.clash.pos) * 4);
       const orbR = clamp(unit * (0.068 + danger * 0.032), 26, 58) * (1 + Math.sin(g.elapsed * 32) * 0.12);
-      const grad = ctx.createRadialGradient(orbX, orbY, orbR * 0.1, orbX, orbY, orbR * 2.1);
+      const grad = ctx.createRadialGradient(orbX, orbY, orbR * 0.1, orbX, orbY, orbR * 2.2);
       grad.addColorStop(0, '#ffffff');
       grad.addColorStop(0.28, '#fff294');
-      grad.addColorStop(0.62, g.clash.pos >= 0.5 ? fighterThemes[0].main + 'bb' : fighterThemes[1].main + 'bb');
+      grad.addColorStop(0.62, g.clash.pos >= 0.5 ? fighterThemes[0].main + 'cc' : fighterThemes[1].main + 'cc');
       grad.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(orbX, orbY, orbR * 2.1, 0, tau);
+      ctx.arc(orbX, orbY, orbR * 2.2, 0, tau);
       ctx.fill();
+      // Left cyan storm crescent + Right blazing fire crescent
+      ctx.save();
+      ctx.lineWidth = Math.max(4, orbR * 0.14);
+      ctx.strokeStyle = fighterThemes[0].main;
+      ctx.beginPath();
+      ctx.arc(orbX, orbY, orbR * 0.85, Math.PI * 0.5, Math.PI * 1.5);
+      ctx.stroke();
+      ctx.strokeStyle = fighterThemes[1].main;
+      ctx.beginPath();
+      ctx.arc(orbX, orbY, orbR * 0.85, -Math.PI * 0.5, Math.PI * 0.5);
+      ctx.stroke();
+      ctx.restore();
       ellipse(ctx, orbX, orbY, orbR * 0.48, orbR * 0.48, '#ffffff');
-      // Crackling arcs radiating off the clash orb
-      for (let i = 0; i < 6; i++) {
-        const a = g.elapsed * 9 + (tau * i) / 6;
-        const r1 = orbR * 0.45, r2 = orbR * (1.25 + (i % 2) * 0.35);
+      // Crackling lightning arcs on left half + swirling fire tongues on right half
+      for (let i = 0; i < 4; i++) {
+        const a = Math.PI * 0.55 + (Math.PI * 0.9 * i) / 3 + Math.sin(g.elapsed * 14 + i) * 0.25;
+        const r1 = orbR * 0.45, r2 = orbR * (1.28 + (i % 2) * 0.35);
         drawLightningBolt(
           ctx,
           orbX + Math.cos(a) * r1, orbY + Math.sin(a) * r1,
           orbX + Math.cos(a) * r2, orbY + Math.sin(a) * r2,
-          i % 2 ? fighterThemes[0].main : fighterThemes[1].main,
-          '#fff7b3', 2, 7, g.elapsed + i, 0
+          fighterThemes[0].main, '#d9fcff', 2, 7, g.elapsed + i, 0
         );
       }
+      ctx.save();
+      for (let i = 0; i < 4; i++) {
+        const a = -Math.PI * 0.45 + (Math.PI * 0.9 * i) / 3 + Math.cos(g.elapsed * 12 + i) * 0.22;
+        const px = orbX + Math.cos(a) * orbR * 0.72;
+        const py = orbY + Math.sin(a) * orbR * 0.72;
+        const tx = orbX + Math.cos(a) * orbR * 1.55;
+        const ty = orbY + Math.sin(a) * orbR * 1.55 - orbR * 0.32;
+        ctx.fillStyle = i % 2 === 0 ? '#ff5a1f' : '#ffae24';
+        ctx.globalAlpha = 0.88;
+        ctx.beginPath();
+        ctx.arc(px, py, orbR * 0.24, 0, tau);
+        ctx.lineTo(tx, ty);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
     } else {
       const jitter = clamp(unit * 0.032, 10, 22);
       if (left.casting) {
         const tx = right.bodyPos.x * w, ty = right.bodyPos.y * h;
         drawLightningBolt(ctx, lx, ly, tx, ty, fighterThemes[0].main, fighterThemes[0].glow, clamp(unit * 0.011, 4, 7), jitter, g.elapsed, 2);
         // Electric shock impact on target
-        ellipse(ctx, tx, ty, unit * 0.04, unit * 0.04, 'rgba(158, 245, 255, 0.55)');
+        ellipse(ctx, tx, ty, unit * 0.045, unit * 0.045, 'rgba(158, 245, 255, 0.58)');
       }
       if (right.casting) {
         const tx = left.bodyPos.x * w, ty = left.bodyPos.y * h;
-        drawLightningBolt(ctx, rx, ry, tx, ty, fighterThemes[1].main, fighterThemes[1].glow, clamp(unit * 0.011, 4, 7), jitter, g.elapsed + 2.4, 2);
-        ellipse(ctx, tx, ty, unit * 0.04, unit * 0.04, 'rgba(255, 179, 214, 0.55)');
+        drawFireBeam(ctx, rx, ry, tx, ty, clamp(unit * 0.015, 6, 10), g.elapsed + 2.4);
+        // Blazing fire impact glow on target
+        const impact = ctx.createRadialGradient(tx, ty, 2, tx, ty, unit * 0.085);
+        impact.addColorStop(0, '#fff4b3dd');
+        impact.addColorStop(0.45, '#ff731abb');
+        impact.addColorStop(1, 'rgba(255, 60, 0, 0)');
+        ctx.fillStyle = impact;
+        ctx.beginPath();
+        ctx.arc(tx, ty, unit * 0.085, 0, tau);
+        ctx.fill();
       }
     }
 
@@ -1018,7 +1144,7 @@ export const duelGame = {
     if (!f.casting) {
       f.casting = true;
       f.castSince = g.elapsed;
-      g.onSfx?.('zap', f.side);
+      g.onSfx?.(f.side === 1 ? 'fire' : 'zap', f.side);
     }
     f.demoShake = Math.min(4.8, f.demoShake + 1.35);
   },

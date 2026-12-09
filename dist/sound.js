@@ -258,6 +258,18 @@ function play(name, playerId) {
         tone(start, .09, 920 + Math.random() * 240, 340, .14, 'sawtooth');
         break;
       }
+      case 'fire': {
+        const roar = context.createBufferSource();
+        roar.buffer = popNoise;
+        const lp = context.createBiquadFilter();
+        lp.type = 'bandpass';
+        lp.Q.value = 1.1;
+        lp.frequency.setValueAtTime(620 + Math.random() * 180, start);
+        lp.frequency.exponentialRampToValueAtTime(240, start + .16);
+        playSource(roar, start, .16, .42, lp);
+        tone(start, .14, 240 + Math.random() * 40, 115, .16, 'triangle');
+        break;
+      }
       case 'boom': {
         const blast = context.createBufferSource();
         blast.buffer = popNoise;
