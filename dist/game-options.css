@@ -64,6 +64,34 @@
   line-height: 1.25;
 }
 
+.go-cloud-wrap {
+  margin: 10px 0 8px;
+  display: grid;
+  gap: 6px;
+}
+
+.go-cloud-wrap[hidden] {
+  display: none !important;
+}
+
+.go-cloud-title,
+.go-nursery-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  margin: 6px 0 4px;
+}
+
+.go-cloud-notice {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: #5e35be;
+}
+
+.go-cloud-notice:empty {
+  display: none;
+}
+
 @media (max-width: 360px) {
   .go-bgm-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

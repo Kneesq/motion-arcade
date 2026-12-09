@@ -170,11 +170,27 @@ async function listCloudSongs() {
   }));
 }
 
+const nameOverrideKey = 'motion-party.song-names.v1';
+
+function readNameMap() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(nameOverrideKey));
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch { return {}; }
+}
+
+function writeNameMap(map) {
+  try { localStorage.setItem(nameOverrideKey, JSON.stringify(map)); } catch {}
+}
+
+let cachedSongList = [];
+
 export async function listSongs() {
   const [cloudResult, localItems] = await Promise.all([
     listCloudSongs().catch(() => null),
     listLocalSongs()
   ]);
+  const nameMap = readNameMap();
   const localById = new Map(localItems.map(item => [item.id, item]));
   const merged = [];
   const seen = new Set();
@@ -182,15 +198,29 @@ export async function listSongs() {
     for (const c of cloudResult) {
       const cached = localById.get(c.id);
       if (cached?.bytes instanceof ArrayBuffer) c.bytes = cached.bytes;
+      if (nameMap[c.id]) c.name = nameMap[c.id];
       merged.push(c);
       seen.add(c.id);
     }
   }
   // Keep locally cached songs when offline, or local-only songs uploaded offline
   for (const loc of localItems) {
-    if (!seen.has(loc.id) && (!cloudResult || !loc.cloud)) merged.push(loc);
+    if (!seen.has(loc.id) && (!cloudResult || !loc.cloud)) {
+      if (nameMap[loc.id]) loc.name = nameMap[loc.id];
+      merged.push(loc);
+    }
   }
-  return merged.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+  merged.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+  cachedSongList = merged;
+  return merged;
+}
+
+export async function getSongById(id) {
+  if (!id) return null;
+  let found = cachedSongList.find(s => s.id === id);
+  if (found) return found;
+  const list = await listSongs();
+  return list.find(s => s.id === id) || null;
 }
 
 export async function addSongFile(file) {
@@ -262,9 +292,50 @@ export async function addSongFile(file) {
   return {record, persisted: record.persisted, cloud, cloudError};
 }
 
+export async function renameSong(id, newName) {
+  const cleanName = String(newName || '').trim().slice(0, 140);
+  if (!id || !cleanName) return {ok: false, cloud: false};
+  let cloud = false;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/songs?id=eq.${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: {
+        apikey: SUPABASE_KEY,
+        'Content-Type': 'application/json',
+        Prefer: 'return=representation'
+      },
+      body: JSON.stringify({name: cleanName})
+    });
+    if (res.ok) {
+      const rows = await res.json().catch(() => []);
+      if (Array.isArray(rows) && rows.length > 0) cloud = true;
+    }
+  } catch {}
+  // Update local IndexedDB record if cached locally
+  try {
+    const localItems = await listLocalSongs();
+    const loc = localItems.find(it => it.id === id);
+    if (loc) await saveLocalRecord({...loc, name: cleanName});
+  } catch {}
+  const map = readNameMap();
+  if (cloud) delete map[id];
+  else map[id] = cleanName;
+  writeNameMap(map);
+  for (const item of cachedSongList) {
+    if (item.id === id) item.name = cleanName;
+  }
+  notifyLibraryChange();
+  return {ok: true, cloud, name: cleanName};
+}
+
 export async function removeSong(id, storagePath) {
   await deleteLocalSong(id);
   clearSongTrim(id);
+  const map = readNameMap();
+  if (id in map) {
+    delete map[id];
+    writeNameMap(map);
+  }
   try {
     await fetch(`${SUPABASE_URL}/rest/v1/songs?id=eq.${encodeURIComponent(id)}`, {
       method: 'DELETE',

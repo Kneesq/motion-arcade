@@ -52,12 +52,131 @@
 .dance-editor .de-preview { display: block; width: 100%; max-width: 480px; height: 40px; margin-top: 10px; }
 .dance-editor .de-saved-wrap { margin-top: 10px; display: grid; gap: 6px; }
 .dance-editor .de-saved-title { font-size: .84rem; font-weight: 700; color: var(--de-muted); }
-.dance-editor .de-saved { display: flex; flex-wrap: wrap; gap: 6px; }
-.dance-editor .de-saved-item { display: inline-flex; align-items: stretch; max-width: 100%; }
-.dance-editor .de-saved-pick { display: block; text-align: left; border-top-right-radius: 0; border-bottom-right-radius: 0; min-height: 34px; padding: 5px 10px; font-size: .86rem; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dance-editor .de-saved-pick[aria-pressed="true"] { background: var(--de-accent); border-color: var(--de-ink); color: var(--de-ink); }
-.dance-editor .de-saved-del { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 0; min-height: 34px; padding: 4px 9px; font-size: .9rem; color: var(--de-muted); }
-.dance-editor .de-saved-del:hover { color: #b42336; background: #fff0f2; }
+.sl-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  min-width: 0;
+}
+.sl-item {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.sl-item.is-open {
+  grid-column: 1 / -1;
+}
+.sl-row {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  width: 100%;
+}
+.sl-pick {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: block;
+  text-align: left;
+  border: 1px solid #cbd0c0;
+  border-radius: 9px 0 0 9px;
+  background: #fffdf5;
+  color: #22312b;
+  min-height: 36px;
+  padding: 6px 9px;
+  font: inherit;
+  font-size: .84rem;
+  font-weight: 620;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sl-pick[aria-pressed="true"] {
+  background: #eee7fc;
+  border-color: #8963d8;
+  color: #4f2ca8;
+  font-weight: 750;
+}
+.dance-editor .sl-pick[aria-pressed="true"] {
+  background: var(--de-accent);
+  border-color: var(--de-ink);
+  color: var(--de-ink);
+}
+.sl-more {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 1px solid #cbd0c0;
+  border-left: 0;
+  border-radius: 0 9px 9px 0;
+  background: #f6f4f0;
+  color: #565e50;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+.sl-more:hover, .sl-more[aria-expanded="true"] {
+  background: #e9e4f5;
+  color: #4f2ca8;
+}
+.sl-drawer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 9px;
+  background: #f7f4fc;
+  border: 1px solid #d9cff0;
+  border-radius: 9px;
+}
+.sl-rename-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+.sl-rename-input {
+  flex: 1 1 120px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid #b9add8;
+  border-radius: 7px;
+  background: #fff;
+  color: #22312b;
+  font: inherit;
+  font-size: .86rem;
+}
+.sl-confirm-msg {
+  flex: 1 1 auto;
+  font-size: .84rem;
+  font-weight: 700;
+  color: #b42336;
+}
+.sl-act {
+  min-height: 32px;
+  padding: 4px 11px;
+  border: 1px solid #cbd0c0;
+  border-radius: 7px;
+  background: #fff;
+  color: #22312b;
+  font: inherit;
+  font-size: .82rem;
+  font-weight: 680;
+  cursor: pointer;
+}
+.sl-act-rename { border-color: #8963d8; color: #5e35be; background: #fff; }
+.sl-act-save { border-color: #5e35be; background: #5e35be; color: #fff; }
+.sl-act-del { border-color: #eab3bc; color: #b42336; background: #fff7f8; }
+.sl-act-danger { border-color: #c82333; background: #c82333; color: #fff; }
+.sl-act-cancel { color: #565e50; background: #f3f1f6; }
 .dance-editor .de-notice, .dance-editor .de-hint { margin: 0; color: var(--de-muted); font-size: .9rem; line-height: 1.5; }
 .dance-editor .de-notice:not(:empty) { margin-top: 6px; }
 .dance-editor .de-timing { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 9px; padding-block: 12px; border-block: 1px solid var(--de-line); }

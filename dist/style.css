@@ -215,6 +215,12 @@ h1,h2,h3,p {
   border-color: #e6b4cf;
 }
 
+.hero.duel {
+  --base: #d9dcff;
+  --accent: #4c2db3;
+  border-color: #b7bbf0;
+}
+
 .hero-art {
   position: absolute;
   z-index: -3;
@@ -888,11 +894,23 @@ dialog::backdrop {
   inset: 46px 0 0;
   display: grid;
   place-items: center;
-  background: #201b3080;
+  background: #201b3088;
   padding: 16px;
+  overflow: hidden;
+}
+
+#celebration-fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
 }
 
 .overlay-card {
+  position: relative;
+  z-index: 2;
   max-height: 100%;
   overflow-y: auto;
   width: min(410px,100%);
@@ -902,6 +920,33 @@ dialog::backdrop {
   background: #fbf9ff;
   text-align: center;
   box-shadow: 0 15px 60px #17112744;
+}
+
+.overlay-card.celebrating {
+  border: 2px solid #ffd452;
+  box-shadow: 0 0 0 5px #ffd45238, 0 18px 65px #17112777;
+  animation: celebrate-pop .42s cubic-bezier(.22, 1.35, .36, 1);
+}
+
+@keyframes celebrate-pop {
+  0% { transform: scale(.86); opacity: .2; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.celebrate-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 14px;
+  margin-bottom: 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ffe26a, #ff9bd2);
+  color: #3a194a;
+  font-size: 13px;
+  font-weight: 850;
+  letter-spacing: .5px;
+  box-shadow: 0 4px 14px #ffb55c55;
 }
 
 .overlay-card p {

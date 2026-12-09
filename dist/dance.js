@@ -6,9 +6,10 @@ import {
   listSongs, addSongFile, removeSong, getSongPreviewUrl, getSongBuffer,
   getSelectedSongId, setSelectedSongId, onLibraryChange, formatSongTime,
   getSongTrim, onTrimChange
-} from './song-library.js?v=5';
-import {mountSongTrimmer} from './song-trimmer.js?v=5';
-import {enablePlaybackAudioSession} from './sound.js?v=5';
+} from './song-library.js?v=6';
+import {mountSongTrimmer} from './song-trimmer.js?v=6';
+import {mountSongListUI} from './song-list-ui.js?v=6';
+import {enablePlaybackAudioSession} from './sound.js?v=6';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const colors = ['#c6fa69', '#74d8ff', '#ff9dc6', '#ffcc72'];
@@ -149,31 +150,33 @@ export function mountDanceEditor(container) {
     onNotify: notify,
     onSaved: () => refreshSong(false)
   });
+  const songListUI = mountSongListUI(savedList, {
+    onNotify: notify,
+    onSelect(found) {
+      song = found;
+      decoded = null;
+      setSelectedSongId('dance', found.id);
+      refreshSong();
+      notify('已选择「' + found.name + '」。');
+    },
+    onRenamed(id, newName) {
+      if (song?.id === id) song.name = newName;
+      syncSongs();
+    },
+    onDeleted(id) {
+      if (song?.id === id) {
+        song = null;
+        decoded = null;
+        setSelectedSongId('dance', '');
+      }
+      syncSongs();
+    }
+  });
   function refreshSong(syncTrimmer = true) {
     songLabel.textContent = song ? song.name + ' · ' + describeSongTiming(song) : '内置电子节拍';
     defaultBtn.hidden = !song;
     savedWrap.hidden = savedSongs.length === 0;
-    savedList.replaceChildren(...savedSongs.map(item => {
-      const wrap = document.createElement('span');
-      wrap.className = 'de-saved-item';
-      const pick = document.createElement('button');
-      pick.type = 'button';
-      pick.className = 'de-saved-pick';
-      pick.dataset.pick = item.id;
-      pick.setAttribute('aria-pressed', String(song?.id === item.id));
-      const itemTrim = getSongTrim(item);
-      const timeTag = itemTrim.trimmed ? `${formatTime(itemTrim.start)}–${formatTime(itemTrim.end)}` : formatTime(item.duration);
-      pick.textContent = (item.cloud ? '☁ ' : '♪ ') + item.name + ' (' + timeTag + ')';
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'de-saved-del';
-      del.dataset.del = item.id;
-      del.dataset.path = item.storagePath || '';
-      del.setAttribute('aria-label', '删除 ' + item.name);
-      del.textContent = '×';
-      wrap.append(pick, del);
-      return wrap;
-    }));
+    songListUI.update(savedSongs, song?.id || '');
     const nextId = song?.id || '';
     if (nextId !== previewSongId) {
       preview.pause();
@@ -268,33 +271,6 @@ export function mountDanceEditor(container) {
     refreshSteps();
     saveSettings();
   });
-  listen(savedList, 'click', async e => {
-    const pickBtn = e.target.closest('[data-pick]');
-    if (pickBtn) {
-      const found = savedSongs.find(s => s.id === pickBtn.dataset.pick);
-      if (found) {
-        song = found;
-        decoded = null;
-        setSelectedSongId('dance', found.id);
-        refreshSong();
-        notify('已选择「' + found.name + '」。');
-      }
-      return;
-    }
-    const delBtn = e.target.closest('[data-del]');
-    if (delBtn) {
-      const id = delBtn.dataset.del;
-      const path = delBtn.dataset.path || '';
-      if (song?.id === id) {
-        song = null;
-        decoded = null;
-        setSelectedSongId('dance', '');
-      }
-      await removeSong(id, path).catch(() => {});
-      await syncSongs();
-      notify('已从云端歌单中移除该歌曲。');
-    }
-  });
   listen(input, 'change', async () => {
     const files = Array.from(input.files || []);
     if (!files.length) return;
@@ -337,6 +313,7 @@ export function mountDanceEditor(container) {
     trimmer.unmount();
     preview.pause();
     if (previewUrl && previewRevoke) URL.revokeObjectURL(previewUrl);
+    songListUI.unmount();
     container.replaceChildren();
     editor = null;
   }
