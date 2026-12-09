@@ -4,7 +4,7 @@ import {runnerGame} from './runner.js?v=5';
 import {mountGameOptions} from './game-options.js?v=5';
 import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=5';
 import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=6';
-import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=7';
+import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=8';
 
 const $ = id => document.getElementById(id);
 const icon = name => '<svg aria-hidden="true"><use href="#i-' + name + '"/></svg>';
@@ -12,7 +12,7 @@ const games = [
   {id:'balloon', title:'气球爆破', en:'BALLOON POP', tag:'反应挑战', detail:'挥动双手，戳破从天而降的气球、泡泡与小黄人！', short:'戳破气球、泡泡与小黄人，多人还可挑战专属颜色。', meta:'动作捕捉', game:balloonGame},
   {id:'dance', title:'节拍舞台', en:'BEAT STUDIO', tag:'音乐节奏', detail:'上传喜欢的歌，用 18 种动作编排自己的舞步。', short:'跟拍横划、摆手、跳跃、深蹲，自由组合舞步。', meta:'自由编舞', game:danceGame},
   {id:'runner', title:'冒险跑酷', en:'RUSH RUN', tag:'冒险闯关', detail:'第一视角跑过天空、森林、海洋或小黄人乐园，跳起与下蹲越障！', short:'第一视角跑酷，支持天空、森林、海洋与小黄人乐园。', meta:'第一视角', game:runnerGame},
-  {id:'freestyle', title:'自由热舞', en:'FREE DANCE', tag:'自由舞动', detail:'上传喜欢的歌曲，双手自带闪亮流星星星，随音乐挥舞并在节拍节点停住即可得分！', short:'双手定位闪亮流星星星，跟节拍停在节奏节点即可得分。', meta:'流星踩点', game:freestyleGame, art:'assets/freestyle.svg'}
+  {id:'freestyle', title:'自由热舞', en:'FREE DANCE', tag:'自由舞动', detail:'上传喜欢的歌曲，双手自带闪亮小星星与流星拖尾，随音乐自由热舞即可实时打分！', short:'双手定位闪亮小星星，挥手画流星随音乐自由热舞得分。', meta:'自由热舞', game:freestyleGame, art:'assets/freestyle.svg'}
 ];
 const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动'};
 const palette = ['#d5f75a','#ffb094','#9adfff','#dabaff'];
