@@ -362,25 +362,13 @@ function discoBeat(g, at, step) {
   }
 }
 
-const BEAT_LEAD = 1.08;
-const BEAT_WINDOW_PERFECT = 0.11;
-const BEAT_WINDOW_GREAT = 0.24;
-const NODE_VISUAL_R = 0.068;
-const NODE_HIT_R = 0.098;
 const MAX_STAR_PARTICLES = 180;
-
-// Choreographed dance arc offsets around the player's zone so waving both hands feels natural
-const nodeOffsets = [
-  {dx: -0.30, y: 0.30}, {dx: 0.30, y: 0.30},
-  {dx: -0.34, y: 0.48}, {dx: 0.34, y: 0.48},
-  {dx: -0.20, y: 0.23}, {dx: 0.20, y: 0.23},
-  {dx: -0.28, y: 0.54}, {dx: 0.28, y: 0.54}
-];
+const praises = ['炫酷舞姿!', '超燃律动!', '节奏满分!', '自由舞王!', '活力爆表!', '帅气连击!'];
 
 function extractSongBeats(buffer, clipStart, duration) {
   const beats = [];
   if (!buffer) {
-    // Built-in 124 BPM disco beat: spawn a rhythm node every 2 beats (strong downbeats)
+    // Built-in 124 BPM disco beat: strong downbeats every 2 beats
     const twoBeats = (60 / 124) * 2;
     for (let t = twoBeats * 1.5; t < duration - 0.35; t += twoBeats) {
       beats.push(Number(t.toFixed(3)));
@@ -413,7 +401,6 @@ function extractSongBeats(buffer, clipStart, duration) {
     }
     energy[w] = Math.sqrt(sum / Math.max(1, n));
   }
-  // Onset flux = positive energy increase over short trailing average
   const flux = new Float32Array(totalWins);
   for (let w = 1; w < totalWins; w++) {
     let prevSum = 0;
@@ -421,7 +408,6 @@ function extractSongBeats(buffer, clipStart, duration) {
     for (let k = 1; k <= look; k++) prevSum += energy[w - k];
     flux[w] = Math.max(0, energy[w] - prevSum / look);
   }
-  // Adaptive peak picking with danceable minimum beat spacing (~0.82s)
   const minGap = 0.82;
   let lastBeat = -1;
   for (let w = 2; w < totalWins - 2; w++) {
@@ -446,7 +432,6 @@ function extractSongBeats(buffer, clipStart, duration) {
       lastBeat = t;
     }
   }
-  // Fill quiet gaps (> 1.85s) so every section of the song stays engaging and rhythmic
   const filled = [];
   let cursor = 1.05;
   for (const b of beats) {
@@ -467,13 +452,12 @@ function extractSongBeats(buffer, clipStart, duration) {
 function makeDancerState(id, count) {
   const cx = (id + 0.5) / count;
   return {
-    id, score: 0, energy: 0, combo: 0, maxCombo: 0,
-    moves: 0, beatHits: 0, lastMoveAt: -9,
+    id, score: 0, energy: 0, groove: 0, combo: 0, maxCombo: 0,
+    moves: 0, lastMoveAt: -9,
     prev: null,
     hands: {leftHand: null, rightHand: null},
     handSpeed: {leftHand: 0, rightHand: 0},
     trails: {leftHand: [], rightHand: [], leftFoot: [], rightFoot: []},
-    anchor: {x: cx, y: 0.46, span: 0.28},
     demoTarget: null, demoActiveUntil: -9,
     demoHands: {
       leftHand: {x: clamp(cx - 0.14, 0.12, 0.88), y: 0.44},
@@ -496,14 +480,14 @@ function emitMeteorStars(g, x0, y0, x1, y1, color, speed, count) {
   const dx = x1 - x0, dy = y1 - y0;
   for (let i = 0; i < count; i++) {
     const f = Math.random();
-    const jitter = (Math.random() - 0.5) * 0.018;
-    const life = 0.48 + Math.random() * 0.42;
+    const jitter = (Math.random() - 0.5) * 0.014;
+    const life = 0.44 + Math.random() * 0.38;
     g.starParticles.push({
       x: x0 + dx * f + jitter,
-      y: y0 + dy * f + (Math.random() - 0.5) * 0.018,
-      vx: -dx * (0.4 + Math.random() * 0.8) + (Math.random() - 0.5) * 0.09,
-      vy: -dy * (0.4 + Math.random() * 0.8) + 0.04 + Math.random() * 0.08,
-      size: 0.008 + Math.random() * 0.012 + Math.min(0.008, speed * 0.006),
+      y: y0 + dy * f + (Math.random() - 0.5) * 0.014,
+      vx: -dx * (0.4 + Math.random() * 0.8) + (Math.random() - 0.5) * 0.08,
+      vy: -dy * (0.4 + Math.random() * 0.8) + 0.03 + Math.random() * 0.07,
+      size: 0.0055 + Math.random() * 0.0085 + Math.min(0.005, speed * 0.004),
       rot: Math.random() * Math.PI * 2,
       vrot: (Math.random() - 0.5) * 6,
       points: i % 2 === 0 ? 4 : 5,
@@ -518,89 +502,37 @@ function emitMeteorStars(g, x0, y0, x1, y1, color, speed, count) {
   }
 }
 
-function spawnBeatExplosion(g, x, y, color, perfect) {
-  g.rings.push({
-    x, y, color: perfect ? '#fff29c' : color,
-    life: 0.52, maxLife: 0.52,
-    r0: NODE_VISUAL_R * 0.85, r1: NODE_VISUAL_R * (perfect ? 2.8 : 2.2)
-  });
-  const burstCount = perfect ? 20 : 14;
-  for (let i = 0; i < burstCount; i++) {
-    const a = (Math.PI * 2 * i) / burstCount + (Math.random() - 0.5) * 0.25;
-    const v = 0.16 + Math.random() * 0.26;
-    const life = 0.55 + Math.random() * 0.35;
+function awardDanceBurst(g, st, basePts, labelText, px, py) {
+  const mult = st.combo >= 20 ? 4 : st.combo >= 12 ? 3 : st.combo >= 5 ? 2 : 1;
+  const pts = Math.round(basePts * mult);
+  st.score += pts;
+  st.moves++;
+  st.combo++;
+  if (st.combo > st.maxCombo) st.maxCombo = st.combo;
+  st.lastMoveAt = g.elapsed;
+  st.praise = labelText + (mult > 1 ? ` ×${mult}` : '') + ` +${pts}`;
+  st.praiseAt = g.elapsed;
+  st.praisePos = {x: clamp(px, 0.15, 0.85), y: clamp(py, 0.18, 0.72)};
+  for (let i = 0; i < 10; i++) {
+    const a = (Math.PI * 2 * i) / 10 + (Math.random() - 0.5) * 0.3;
+    const v = 0.12 + Math.random() * 0.18;
+    const life = 0.45 + Math.random() * 0.3;
     g.starParticles.push({
-      x, y,
+      x: px, y: py,
       vx: Math.cos(a) * v,
       vy: Math.sin(a) * v,
-      size: 0.011 + Math.random() * 0.014,
+      size: 0.007 + Math.random() * 0.009,
       rot: Math.random() * Math.PI * 2,
-      vrot: (Math.random() - 0.5) * 9,
+      vrot: (Math.random() - 0.5) * 8,
       points: i % 2 === 0 ? 5 : 4,
-      color: i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#ffe875' : color,
+      color: i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#ffe875' : colors[st.id],
       life, maxLife: life,
-      twinkle: 14 + Math.random() * 12,
+      twinkle: 12 + Math.random() * 12,
       phase: Math.random() * Math.PI * 2
     });
   }
   if (g.starParticles.length > MAX_STAR_PARTICLES) {
     g.starParticles.splice(0, g.starParticles.length - MAX_STAR_PARTICLES);
-  }
-}
-
-function awardBeatHit(g, st, node, perfect) {
-  const mult = st.combo >= 20 ? 4 : st.combo >= 12 ? 3 : st.combo >= 5 ? 2 : 1;
-  const basePts = perfect ? 50 : 30;
-  const pts = Math.round(basePts * mult);
-  st.score += pts;
-  st.moves++;
-  st.beatHits++;
-  st.combo++;
-  if (st.combo > st.maxCombo) st.maxCombo = st.combo;
-  st.lastMoveAt = g.elapsed;
-  st.energy = clamp(st.energy + (perfect ? 0.55 : 0.38), 0, 1.5);
-  node.hit = true;
-  node.hitAtActual = g.elapsed;
-  node.hitQuality = perfect ? 'perfect' : 'great';
-  const title = perfect ? '✨ 完美节拍!' : '⭐ 踩中节拍!';
-  st.praise = title + (mult > 1 ? ` ×${mult}` : '') + ` +${pts}`;
-  st.praiseAt = g.elapsed;
-  st.praisePos = {x: clamp(node.x, 0.15, 0.85), y: clamp(node.y - 0.08, 0.18, 0.72)};
-  spawnBeatExplosion(g, node.x, node.y, colors[st.id], perfect);
-  g.onSfx?.('star', st.id);
-}
-
-function spawnBeatNodesForTime(g, hitAt, beatIndex) {
-  const count = g.dancers.length;
-  for (let id = 0; id < count; id++) {
-    const st = g.dancers[id];
-    const zoneMin = id / count;
-    const zoneMax = (id + 1) / count;
-    const zoneW = zoneMax - zoneMin;
-    const pattern = nodeOffsets[(beatIndex + id * 3) % nodeOffsets.length];
-    const padX = Math.min(0.11, zoneW * 0.18);
-    // Anchor around the player's tracked position if available, staying cleanly inside their lane
-    const baseCenter = clamp(st.anchor.x, zoneMin + padX, zoneMax - padX);
-    const spreadX = Math.min(zoneW * 0.42, Math.max(0.16, st.anchor.span * 1.15));
-    const jitterX = (Math.random() - 0.5) * 0.04;
-    const jitterY = (Math.random() - 0.5) * 0.04;
-    const x = clamp(baseCenter + pattern.dx * (spreadX / 0.32) + jitterX, zoneMin + padX, zoneMax - padX);
-    const y = clamp(pattern.y + jitterY, 0.20, 0.64);
-    g.beatNodes.push({
-      id: g.nextNodeId++,
-      playerId: id,
-      x, y,
-      r: NODE_VISUAL_R * (count === 1 ? 1 : count === 2 ? 0.88 : 0.76),
-      spawnAt: hitAt - BEAT_LEAD,
-      hitAt,
-      hover: false,
-      hoverSince: -9,
-      hit: false,
-      hitAtActual: -9,
-      hitQuality: null,
-      missed: false,
-      missAt: -9
-    });
   }
 }
 
@@ -652,12 +584,10 @@ async function start(options = {}) {
     hasSong: Boolean(selected), source: null,
     clipStart, duration, points: Number(options.points) === 4 ? 4 : 2,
     elapsed: 0, origin: clock(), paused: false, nextStep: 0,
-    audioEnergy: 0, beatPulse: 0, aspect: 1.6,
-    beatSchedule, nextBeatIdx: 0, nextNodeId: 1,
-    beatNodes: [],
+    audioEnergy: 0, beatPulse: 0,
+    beatSchedule, nextBeatIdx: 0,
     dancers: Array.from({length: count}, (_, id) => makeDancerState(id, count)),
     starParticles: [],
-    rings: [],
     onSfx: options.onSfx,
     onFinish: options.onFinish
   };
@@ -693,7 +623,6 @@ function update(frame) {
   const g = game;
   if (!g || g.paused) return;
   const dt = Math.max(0, Math.min(0.2, frame.dt || 0));
-  if (frame.w > 0 && frame.h > 0) g.aspect = frame.w / frame.h;
   g.elapsed = tickTime(g);
 
   // Built-in upbeat groove if user didn't upload a song
@@ -706,9 +635,9 @@ function update(frame) {
     }
   }
 
-  // Spawn upcoming beat nodes ahead of each song beat
-  while (g.nextBeatIdx < g.beatSchedule.length && g.beatSchedule[g.nextBeatIdx] - BEAT_LEAD <= g.elapsed) {
-    spawnBeatNodesForTime(g, g.beatSchedule[g.nextBeatIdx], g.nextBeatIdx);
+  // Trigger subtle beat pulse right on extracted song beats
+  while (g.nextBeatIdx < g.beatSchedule.length && g.beatSchedule[g.nextBeatIdx] <= g.elapsed) {
+    g.beatPulse = 1;
     g.nextBeatIdx++;
   }
 
@@ -725,11 +654,6 @@ function update(frame) {
     if (beatPhase < 0.12) g.beatPulse = Math.max(g.beatPulse, 0.9);
     g.audioEnergy = 0.42 + 0.36 * Math.abs(Math.sin(g.elapsed * 6.5));
   }
-  for (const node of g.beatNodes) {
-    if (!node.hit && !node.missed && Math.abs(g.elapsed - node.hitAt) < 0.04) {
-      g.beatPulse = Math.max(g.beatPulse, 1);
-    }
-  }
   g.beatPulse = Math.max(0, g.beatPulse - dt * 3.6);
 
   const limbKeys = g.points === 4 ? ['leftHand', 'rightHand', 'leftFoot', 'rightFoot'] : ['leftHand', 'rightHand'];
@@ -741,16 +665,8 @@ function update(frame) {
       const st = g.dancers[p.id];
       if (!st) continue;
       seen.add(p.id);
-      if (p.center) {
-        st.anchor.x += (p.center.x - st.anchor.x) * Math.min(1, dt * 3);
-        st.anchor.y += (p.center.y - st.anchor.y) * Math.min(1, dt * 3);
-      }
-      if (p.leftShoulder?.score >= 0.35 && p.rightShoulder?.score >= 0.35) {
-        const span = Math.hypot(p.leftShoulder.x - p.rightShoulder.x, p.leftShoulder.y - p.rightShoulder.y);
-        st.anchor.span += (clamp(span * 1.4, 0.18, 0.36) - st.anchor.span) * Math.min(1, dt * 3);
-      }
       const currPts = {};
-      let handEnergy = 0;
+      let handMotion = 0;
       for (const key of limbKeys) {
         const pt = p[key];
         if (!pt || pt.score < 0.35 || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) {
@@ -759,14 +675,27 @@ function update(frame) {
         }
         currPts[key] = {x: pt.x, y: pt.y};
         if (key === 'leftHand' || key === 'rightHand') {
-          handEnergy += updateHandTrail(g, st, key, pt, dt);
+          handMotion += updateHandTrail(g, st, key, pt, dt) * dt;
         } else {
           st.trails[key].push({x: pt.x, y: pt.y, t: g.elapsed, speed: 0});
           if (st.trails[key].length > 14) st.trails[key].shift();
         }
       }
       st.prev = currPts;
-      st.energy = clamp(st.energy * Math.exp(-dt * 1.8) + handEnergy * dt * 0.45, 0, 1.5);
+      const boost = 1 + g.beatPulse * 0.55;
+      st.energy = clamp(st.energy * Math.exp(-dt * 1.8) + handMotion * 2.2 * boost, 0, 1.5);
+      st.groove += handMotion * 2.6 * boost;
+      if (handMotion > 0.012) {
+        st.score += Math.max(1, Math.round(handMotion * 18 * boost));
+      }
+      if (st.groove >= 1.15 && g.elapsed - st.lastMoveAt >= 0.55) {
+        const onBeat = g.beatPulse > 0.25;
+        const pts = Math.min(45, Math.round(16 + st.groove * 8 + (onBeat ? 10 : 0)));
+        st.groove = 0;
+        const labelText = onBeat ? '✨ 踩中节拍!' : praises[(st.moves + st.id) % praises.length];
+        const anchor = st.hands.rightHand || st.hands.leftHand || p.center || {x: (st.id + 0.5) / g.dancers.length, y: 0.36};
+        awardDanceBurst(g, st, pts, labelText, anchor.x, anchor.y - 0.06);
+      }
     }
     for (const st of g.dancers) {
       if (!seen.has(st.id)) {
@@ -814,50 +743,7 @@ function update(frame) {
     }
   }
 
-  // Evaluate beat nodes: score when player's hand lands/holds on the node right on the song's beat!
-  const aspectX = Math.max(1, g.aspect);
-  const aspectY = Math.max(1, 1 / g.aspect);
-  for (const node of g.beatNodes) {
-    if (node.hit || node.missed) continue;
-    const st = g.dancers[node.playerId];
-    if (!st) continue;
-    const hitR = (node.r / NODE_VISUAL_R) * NODE_HIT_R;
-    let inside = false;
-    for (const key of ['leftHand', 'rightHand']) {
-      const h = st.hands[key];
-      if (!h) continue;
-      const d = Math.hypot((h.x - node.x) * aspectX, (h.y - node.y) * aspectY);
-      if (d <= hitR) {
-        inside = true;
-        break;
-      }
-    }
-    const wasHover = node.hover;
-    node.hover = inside;
-    if (inside && !wasHover) node.hoverSince = g.elapsed;
-    if (!inside) node.hoverSince = -9;
-
-    const delta = g.elapsed - node.hitAt;
-    if (inside) {
-      // If hand was already parked/waiting on the node, trigger right on the beat!
-      const parked = node.hoverSince >= 0 && node.hoverSince < node.hitAt - 0.14;
-      if (parked && delta >= -0.05 && delta <= BEAT_WINDOW_GREAT) {
-        awardBeatHit(g, st, node, true);
-      } else if (!parked && Math.abs(delta) <= BEAT_WINDOW_GREAT) {
-        awardBeatHit(g, st, node, Math.abs(delta) <= BEAT_WINDOW_PERFECT);
-      }
-    } else if (delta > BEAT_WINDOW_GREAT) {
-      node.missed = true;
-      node.missAt = g.elapsed;
-    }
-  }
-  g.beatNodes = g.beatNodes.filter(n => {
-    if (n.hit) return g.elapsed - n.hitAtActual < 0.45;
-    if (n.missed) return g.elapsed - n.missAt < 0.28;
-    return true;
-  });
-
-  // Decay trails, combos, star particles & shockwave rings
+  // Decay trails, combos & star particles
   for (const st of g.dancers) {
     if (g.elapsed - st.lastMoveAt > 4.2) st.combo = 0;
     for (const key of limbKeys) {
@@ -874,9 +760,6 @@ function update(frame) {
     sp.life -= dt;
   }
   g.starParticles = g.starParticles.filter(sp => sp.life > 0);
-
-  for (const rg of g.rings) rg.life -= dt;
-  g.rings = g.rings.filter(rg => rg.life > 0);
 
   if (g.elapsed >= g.duration) {
     const scores = g.dancers.map(d => d.score);
@@ -905,25 +788,14 @@ function pointer(x, y, id = 0, tap = false) {
   st.demoTarget = {x: nx, y: ny};
   st.demoActiveUntil = g.elapsed + 3.5;
   if (tap) {
-    // Immediate snap + meteor flare on direct tap/click
     const prev = st.demoHands.rightHand;
-    emitMeteorStars(g, prev.x, prev.y, nx, ny, colors[st.id], 2.2, 10);
+    emitMeteorStars(g, prev.x, prev.y, nx, ny, colors[st.id], 2.0, 8);
     st.demoHands.rightHand.x = nx;
     st.demoHands.rightHand.y = ny;
     st.hands.rightHand = {x: nx, y: ny};
-    // Check if tapping a beat node inside its beat window
-    const aspectX = Math.max(1, g.aspect);
-    const aspectY = Math.max(1, 1 / g.aspect);
-    for (const node of g.beatNodes) {
-      if (node.hit || node.missed || node.playerId !== id) continue;
-      const hitR = (node.r / NODE_VISUAL_R) * NODE_HIT_R * 1.15;
-      const d = Math.hypot((nx - node.x) * aspectX, (ny - node.y) * aspectY);
-      const delta = Math.abs(g.elapsed - node.hitAt);
-      if (d <= hitR && delta <= BEAT_WINDOW_GREAT + 0.08) {
-        awardBeatHit(g, st, node, delta <= BEAT_WINDOW_PERFECT + 0.03);
-        break;
-      }
-    }
+    st.energy = Math.min(1.4, st.energy + 0.45);
+    awardDanceBurst(g, st, 24 + Math.floor(Math.random() * 14), praises[st.moves % praises.length], nx, ny - 0.05);
+    g.onSfx?.('star', st.id);
   }
 }
 
@@ -932,24 +804,9 @@ function action(id) {
   if (!g || g.paused) return;
   const st = g.dancers[id];
   if (!st) return;
-  // Find the nearest upcoming/active beat node for this player and sweep the star hand to it!
-  let target = null;
-  let bestDelta = Infinity;
-  for (const node of g.beatNodes) {
-    if (node.hit || node.missed || node.playerId !== id) continue;
-    const d = Math.abs(node.hitAt - g.elapsed);
-    if (d < bestDelta) {
-      bestDelta = d;
-      target = node;
-    }
-  }
-  if (target) {
-    pointer(target.x, target.y, id, bestDelta <= BEAT_WINDOW_GREAT + 0.10);
-  } else {
-    const px = (st.id + 0.5) / g.dancers.length + (Math.random() - 0.5) * 0.24;
-    const py = 0.34 + (Math.random() - 0.5) * 0.16;
-    pointer(px, py, id, true);
-  }
+  const px = (st.id + 0.5) / g.dancers.length + (Math.random() - 0.5) * 0.28;
+  const py = 0.34 + (Math.random() - 0.5) * 0.16;
+  pointer(px, py, id, true);
 }
 
 function pause() {
@@ -1005,114 +862,30 @@ function drawStar(ctx, x, y, outerR, innerR, points, rot, fill, strokeColor, lin
 }
 
 function drawHandStar(ctx, x, y, unit, color, elapsed, beatPulse, speed) {
-  const boost = 1 + beatPulse * 0.22 + Math.min(0.32, speed * 0.22);
-  const outerR = clamp(unit * 0.036, 14, 26) * boost;
+  const boost = 1 + beatPulse * 0.14 + Math.min(0.20, speed * 0.15);
+  const outerR = clamp(unit * 0.019, 8, 14) * boost;
   const innerR = outerR * 0.44;
   ctx.save();
-  // Soft radial starlight aura
-  const halo = ctx.createRadialGradient(x, y, outerR * 0.1, x, y, outerR * 2.5);
+  // Compact radial starlight aura
+  const halo = ctx.createRadialGradient(x, y, outerR * 0.1, x, y, outerR * 1.9);
   halo.addColorStop(0, '#ffffffdd');
-  halo.addColorStop(0.35, '#fff099aa');
-  halo.addColorStop(0.7, color + '55');
+  halo.addColorStop(0.4, '#fff09999');
+  halo.addColorStop(0.75, color + '44');
   halo.addColorStop(1, color + '00');
   ctx.fillStyle = halo;
   ctx.beginPath();
-  ctx.arc(x, y, outerR * 2.5, 0, Math.PI * 2);
+  ctx.arc(x, y, outerR * 1.9, 0, Math.PI * 2);
   ctx.fill();
 
   // Twinkling 4-point cross flare rays behind main star
   const flareRot = elapsed * 1.8;
-  drawStar(ctx, x, y, outerR * 1.48, outerR * 0.14, 4, flareRot, 'rgba(255, 250, 210, 0.72)');
+  drawStar(ctx, x, y, outerR * 1.38, outerR * 0.13, 4, flareRot, 'rgba(255, 250, 210, 0.72)');
   // Main rotating 5-point golden-white star pinned onto the hand
   const rot = elapsed * 2.4;
-  drawStar(ctx, x, y, outerR, innerR, 5, rot, '#fff5a8', color, Math.max(1.8, outerR * 0.12));
+  drawStar(ctx, x, y, outerR, innerR, 5, rot, '#fff5a8', color, Math.max(1.2, outerR * 0.11));
   // Bright white inner star core
-  drawStar(ctx, x, y, outerR * 0.56, innerR * 0.52, 5, rot, '#ffffff');
+  drawStar(ctx, x, y, outerR * 0.54, innerR * 0.50, 5, rot, '#ffffff');
   ctx.restore();
-}
-
-function drawBeatNodes(ctx, w, h, unit, g) {
-  const count = g.dancers.length;
-  for (const node of g.beatNodes) {
-    const col = colors[node.playerId];
-    const cx = node.x * w;
-    const cy = node.y * h;
-    const baseR = node.r * unit;
-
-    if (node.hit) continue;
-
-    if (node.missed) {
-      const mt = clamp((g.elapsed - node.missAt) / 0.28, 0, 1);
-      ctx.save();
-      ctx.globalAlpha = (1 - mt) * 0.45;
-      ctx.strokeStyle = '#ff9cb5';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(cx, cy, baseR * (1 + mt * 0.2), 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-      continue;
-    }
-
-    const timeLeft = node.hitAt - g.elapsed;
-    const progress = clamp(1 - timeLeft / BEAT_LEAD, 0, 1.18);
-    const fadeIn = clamp(progress * 4.5, 0, 1);
-    const nearBeat = Math.abs(timeLeft) <= BEAT_WINDOW_GREAT;
-    const ringScale = Math.max(0.92, 2.35 - Math.min(1, progress) * 1.35);
-
-    ctx.save();
-    ctx.globalAlpha = fadeIn;
-
-    // Soft target disc backdrop
-    const disc = ctx.createRadialGradient(cx, cy, baseR * 0.1, cx, cy, baseR * 1.15);
-    if (node.hover) {
-      disc.addColorStop(0, 'rgba(255, 245, 160, 0.62)');
-      disc.addColorStop(0.65, col + '55');
-      disc.addColorStop(1, col + '00');
-    } else {
-      disc.addColorStop(0, 'rgba(28, 16, 48, 0.46)');
-      disc.addColorStop(0.75, col + '33');
-      disc.addColorStop(1, col + '00');
-    }
-    ctx.fillStyle = disc;
-    ctx.beginPath();
-    ctx.arc(cx, cy, baseR * 1.15, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Target circle border
-    ctx.lineWidth = node.hover ? 3.5 : 2.4;
-    ctx.strokeStyle = node.hover ? '#fff59c' : col;
-    ctx.beginPath();
-    ctx.arc(cx, cy, baseR, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Shrinking beat approach ring that snaps onto baseR right on the song's beat!
-    const ringR = baseR * ringScale;
-    ctx.lineWidth = nearBeat ? 4.2 : 3;
-    ctx.strokeStyle = nearBeat ? '#ffe970' : '#ffffff';
-    ctx.globalAlpha = fadeIn * (nearBeat ? 0.96 : 0.72);
-    ctx.beginPath();
-    ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Center rotating target star (glows solid gold when player's hand is parked on it)
-    const starR = baseR * (nearBeat ? 0.56 : 0.48);
-    drawStar(
-      ctx, cx, cy, starR, starR * 0.44, 5,
-      g.elapsed * 1.6 + node.id,
-      node.hover ? '#fff5a2' : (nearBeat ? 'rgba(255, 238, 130, 0.75)' : 'rgba(255, 255, 255, 0.30)'),
-      node.hover ? '#ffffff' : col,
-      2
-    );
-
-    // Subtle label: show player tag in multiplayer, or "停住!" / "BEAT" cue
-    const tagText = node.hover
-      ? '✨ 停住!'
-      : count > 1 ? `P${node.playerId + 1} BEAT` : (nearBeat ? 'BEAT!' : '节拍点');
-    const tagSize = clamp(baseR * 0.28, 10, 15);
-    label(ctx, tagText, cx, cy + baseR + tagSize * 0.95, tagSize, node.hover ? '#fff59c' : '#ffffff', 'center', 800);
-    ctx.restore();
-  }
 }
 
 function draw(ctx, {w, h, cameraVisible, players = []}) {
@@ -1142,8 +915,8 @@ function draw(ctx, {w, h, cameraVisible, players = []}) {
     }
   } else if (g.beatPulse > 0.05) {
     // Subtle neon stage border pulse over live camera on beats
-    ctx.strokeStyle = `rgba(255, 224, 130, ${(g.beatPulse * 0.48).toFixed(3)})`;
-    ctx.lineWidth = Math.max(4, unit * 0.018);
+    ctx.strokeStyle = `rgba(255, 224, 130, ${(g.beatPulse * 0.42).toFixed(3)})`;
+    ctx.lineWidth = Math.max(3, unit * 0.014);
     ctx.strokeRect(0, 0, w, h);
   }
 
@@ -1157,8 +930,8 @@ function draw(ctx, {w, h, cameraVisible, players = []}) {
     ];
     if (g.points === 4) pairs.push([p.leftHip, p.leftFoot], [p.rightHip, p.rightFoot]);
     ctx.strokeStyle = col;
-    ctx.globalAlpha = 0.38;
-    ctx.lineWidth = Math.max(2, unit * 0.007);
+    ctx.globalAlpha = 0.32;
+    ctx.lineWidth = Math.max(2, unit * 0.006);
     ctx.lineCap = 'round';
     for (const [a, b] of pairs) {
       if (!a || !b || a.score < 0.4 || b.score < 0.4) continue;
@@ -1169,23 +942,6 @@ function draw(ctx, {w, h, cameraVisible, players = []}) {
     }
   }
   ctx.globalAlpha = 1;
-
-  // Rhythm beat nodes (targets synced to the song's beat!)
-  drawBeatNodes(ctx, w, h, unit, g);
-
-  // Expanding beat-hit supernova shockwave rings
-  for (const rg of g.rings) {
-    const t = 1 - clamp(rg.life / rg.maxLife, 0, 1);
-    const r = (rg.r0 + (rg.r1 - rg.r0) * (1 - (1 - t) * (1 - t))) * unit;
-    ctx.save();
-    ctx.globalAlpha = (1 - t) * 0.9;
-    ctx.strokeStyle = rg.color;
-    ctx.lineWidth = Math.max(2, (1 - t) * 7);
-    ctx.beginPath();
-    ctx.arc(rg.x * w, rg.y * h, r, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
 
   // Shooting-star meteor tails (流星拖尾) following both hands!
   const limbKeys = g.points === 4 ? ['leftHand', 'rightHand', 'leftFoot', 'rightFoot'] : ['leftHand', 'rightHand'];
@@ -1204,32 +960,32 @@ function draw(ctx, {w, h, cameraVisible, players = []}) {
           if (isHand) {
             // Outer neon meteor aura
             ctx.strokeStyle = col;
-            ctx.globalAlpha = sq * 0.30;
-            ctx.lineWidth = Math.max(3, unit * 0.036 * frac);
+            ctx.globalAlpha = sq * 0.28;
+            ctx.lineWidth = Math.max(2, unit * 0.022 * frac);
             ctx.beginPath();
             ctx.moveTo(a.x * w, a.y * h);
             ctx.lineTo(b.x * w, b.y * h);
             ctx.stroke();
             // Warm starlight golden streak
             ctx.strokeStyle = '#ffef99';
-            ctx.globalAlpha = sq * 0.72;
-            ctx.lineWidth = Math.max(2, unit * 0.017 * frac);
+            ctx.globalAlpha = sq * 0.70;
+            ctx.lineWidth = Math.max(1.5, unit * 0.010 * frac);
             ctx.beginPath();
             ctx.moveTo(a.x * w, a.y * h);
             ctx.lineTo(b.x * w, b.y * h);
             ctx.stroke();
             // Pure white meteor core
             ctx.strokeStyle = '#ffffff';
-            ctx.globalAlpha = sq * 0.95;
-            ctx.lineWidth = Math.max(1.2, unit * 0.007 * frac);
+            ctx.globalAlpha = sq * 0.92;
+            ctx.lineWidth = Math.max(1, unit * 0.0045 * frac);
             ctx.beginPath();
             ctx.moveTo(a.x * w, a.y * h);
             ctx.lineTo(b.x * w, b.y * h);
             ctx.stroke();
           } else {
             ctx.strokeStyle = col;
-            ctx.globalAlpha = frac * 0.65;
-            ctx.lineWidth = Math.max(2.5, unit * 0.018 * frac);
+            ctx.globalAlpha = frac * 0.60;
+            ctx.lineWidth = Math.max(2, unit * 0.015 * frac);
             ctx.beginPath();
             ctx.moveTo(a.x * w, a.y * h);
             ctx.lineTo(b.x * w, b.y * h);
@@ -1245,7 +1001,7 @@ function draw(ctx, {w, h, cameraVisible, players = []}) {
   for (const sp of g.starParticles) {
     const lifeFrac = clamp(sp.life / sp.maxLife, 0, 1);
     const twinkle = 0.58 + 0.42 * Math.sin(g.elapsed * sp.twinkle + sp.phase);
-    const outerR = Math.max(2.5, sp.size * unit * (0.45 + 0.55 * lifeFrac) * twinkle);
+    const outerR = Math.max(2, sp.size * unit * (0.45 + 0.55 * lifeFrac) * twinkle);
     const innerR = outerR * (sp.points === 4 ? 0.28 : 0.45);
     ctx.save();
     ctx.globalAlpha = lifeFrac * twinkle;
@@ -1253,7 +1009,7 @@ function draw(ctx, {w, h, cameraVisible, players = []}) {
     ctx.restore();
   }
 
-  // Hand-pinned glowing stars (手上定位闪亮星星)
+  // Hand-pinned glowing stars (手上定位闪亮小星星)
   for (const st of g.dancers) {
     const col = colors[st.id];
     for (const key of ['leftHand', 'rightHand']) {
@@ -1341,7 +1097,7 @@ function draw(ctx, {w, h, cameraVisible, players = []}) {
     const grade = gradeFor(st.score, Math.max(15, g.elapsed));
     label(ctx, `P${i + 1} · ${grade}`, x + 12, cardY + fz * 1.15, fz * 0.92, col, 'left', 850);
     label(ctx, `${st.score} 分`, x + cardW - 12, cardY + fz * 1.15, fz, '#ffffff', 'right', 850);
-    const status = st.combo >= 2 ? `⭐ ${st.combo} 连击 · 踩点 ${st.beatHits}` : '挥手画流星 · 节拍停在节点得分';
+    const status = st.combo >= 2 ? `⭐ ${st.combo} 连击` : '挥动双手 · 流星随舞得分';
     label(ctx, status, x + 12, cardY + fz * 2.35, Math.max(10, fz * 0.68), '#e3d5f5', 'left', 650, cardW - 24);
     // Live energy bar
     const bx = x + 12, by = cardY + footH - 16, bw = cardW - 24, bh = 6;
