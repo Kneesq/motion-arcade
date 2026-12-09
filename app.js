@@ -1,11 +1,12 @@
 import {MotionTracker} from './tracker.js?v=9';
 import {balloonGame, balloonPalette} from './arcade.js';
 import {runnerGame} from './runner.js?v=5';
-import {mountGameOptions} from './game-options.js?v=6';
-import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=6';
-import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=7';
-import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=10';
-import {duelGame} from './duel.js?v=1';
+import {mountGameOptions} from './game-options.js?v=7';
+import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=7';
+import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=8';
+import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=11';
+import {duelGame} from './duel.js?v=2';
+import {adventureGame} from './adventure.js?v=1';
 import {startCelebration, stopCelebration} from './celebration.js?v=1';
 
 const $ = id => document.getElementById(id);
@@ -14,10 +15,11 @@ const games = [
   {id:'balloon', title:'气球爆破', en:'BALLOON POP', tag:'反应挑战', detail:'挥动双手，戳破从天而降的气球、泡泡与小黄人！', short:'戳破气球、泡泡与小黄人，多人还可挑战专属颜色。', meta:'动作捕捉', game:balloonGame},
   {id:'dance', title:'节拍舞台', en:'BEAT STUDIO', tag:'音乐节奏', detail:'上传喜欢的歌，用 18 种动作编排自己的舞步。', short:'跟拍横划、摆手、跳跃、深蹲，自由组合舞步。', meta:'自由编舞', game:danceGame},
   {id:'runner', title:'冒险跑酷', en:'RUSH RUN', tag:'冒险闯关', detail:'第一视角跑过天空、森林、海洋或小黄人乐园，跳起与下蹲越障！', short:'第一视角跑酷，支持天空、森林、海洋与小黄人乐园。', meta:'第一视角', game:runnerGame},
-  {id:'freestyle', title:'自由热舞', en:'FREE DANCE', tag:'自由舞动', detail:'上传喜欢的歌曲，双手自带闪亮小星星与流星拖尾，随音乐自由热舞即可实时打分！', short:'双手定位闪亮小星星，挥手画流星随音乐自由热舞得分。', meta:'自由热舞', game:freestyleGame, art:'assets/freestyle.svg'},
-  {id:'duel', title:'魔法对决', en:'MAGIC DUEL', tag:'魔法对战', detail:'手持魔杖或棒状道具挥出魔法雷电！双方同时施法时进入雷球对波，震动越快越能把雷球推向对手引爆！', short:'街霸风血条魔法对战，支持人机三难度与双人对决。', meta:'魔杖对决', playersLabel:'1–2 人', game:duelGame, art:'assets/duel.svg'}
+  {id:'freestyle', title:'自由热舞', en:'FREE DANCE', tag:'自由舞动', detail:'上传喜欢的歌曲，手脚自带闪亮小星星与流星拖尾，随音乐自由热舞即可实时打分！', short:'手脚定位闪亮小星星，挥舞画流星随音乐自由热舞得分。', meta:'自由热舞', game:freestyleGame, art:'assets/freestyle.svg'},
+  {id:'duel', title:'魔法对决', en:'MAGIC DUEL', tag:'雷火对战', detail:'左边雷电法师 vs 右边烈焰法师！手持魔杖挥出持续雷电或烈焰，双方同时施法时进入雷火交锋对波，震动越快越能把能量球推向对手引爆！', short:'街霸风血条雷火魔法对战，支持人机三难度与双人对决。', meta:'雷火对决', playersLabel:'1–2 人', game:duelGame, art:'assets/duel.svg'},
+  {id:'adventure', title:'魔法冒险', en:'MAGIC ADVENTURE', tag:'魔杖绘阵', detail:'挥动魔法棒画出屏幕上随机出现的魔法图案（正方形、三角形、圆形、五角星、爱心、闪电等），点亮法阵释放魔法闯关！', short:'手持魔法棒画出随机魔法图案（方、圆、三角、星星等）施法闯关。', meta:'魔杖画图', game:adventureGame, art:'assets/adventure.svg'}
 ];
-const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动',cast:'挥杖 / 震动',drop:'放下魔杖'};
+const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动',cast:'挥杖 / 震动',drop:'放下魔杖',trace:'魔杖描线',skip:'换一个图案'};
 const palette = ['#d5f75a','#ffb094','#9adfff','#dabaff'];
 const prefs = {players:1,points:2,camera:'user',rearMirror:'mirror'};
 try {
@@ -113,11 +115,12 @@ panel.addEventListener('close',() => {
 });
 function renderPrefs() {
   const isDuel = games[chosen].id === 'duel';
+  const isAdventure = games[chosen].id === 'adventure';
   gameOptions.render(games[chosen].id, prefs.players);
   const playersField = $('players-field');
   if (playersField) playersField.hidden = isDuel;
   const pointsField = $('points-field');
-  if (pointsField) pointsField.hidden = isDuel;
+  if (pointsField) pointsField.hidden = isDuel || isAdventure;
   const rearField = $('rear-mirror-field');
   if (rearField) rearField.hidden = prefs.camera === 'user';
   document.querySelectorAll('[data-opt]').forEach(group => {
@@ -148,13 +151,13 @@ function openSetup(index) {
     if (!freestyleMounted) { mountFreestyleEditor($('freestyle-editor')); freestyleMounted = true; }
     else refreshFreestyleSongs();
   }
-  if (g.id === 'balloon' || g.id === 'runner' || g.id === 'duel') {
+  if (g.id === 'balloon' || g.id === 'runner' || g.id === 'duel' || g.id === 'adventure') {
     gameOptions.refreshCloudSongs();
   }
   $('chosen-game').innerHTML = '<img alt="" src="' + img(g) + '"><span>' + g.title + '<small>' + g.en + '</small></span>';
   renderPrefs(); showPanel('游玩设置', true); panel.scrollTop = 0;
 }
-const guide = '<p class="intro">把手机放稳，让镜头同时看到所有玩家。横屏游玩时，左右移动的空间更大。</p><section class="info-block"><h3>选择人数和镜头</h3><p>可选 1 至 4 人、前置或后置镜头。面向镜头并肩站好，保持双手、双脚可见，站直片刻完成定位。</p></section><section class="info-block"><h3>选择侦测点</h3><p>双手模式用左右手玩游戏，四点模式加入两只脚。跑酷会同时参考身体中心，识别跳跃、下蹲和侧移。</p></section><section class="info-block"><h3>开始游玩</h3><p>气球或透明泡泡会从上方落下。多人可选「指定颜色」，碰对加 10 分，碰错扣 5 分。舞蹈可选歌编舞，跟随自己的小舞者做动作。跑酷可以躲障碍、收集金币和星星，双人各有一条跑道，可合作闯关或对战。魔法对决支持 1P 对决电脑（容易/中等/困难）或双人对决，手持魔杖挥出持续雷电，双方同时施法时比拼震动速度把雷球推向对手引爆！</p></section><section class="info-block"><h3>相机权限</h3><p>用 Safari 或 Chrome 打开 HTTPS 游戏网址，并在浏览器提示时允许相机。画面在手机本机分析，返回大厅后镜头会关闭。</p></section>';
+const guide = '<p class="intro">把手机放稳，让镜头同时看到所有玩家。横屏游玩时，左右移动的空间更大。</p><section class="info-block"><h3>选择人数和镜头</h3><p>可选 1 至 4 人、前置或后置镜头。面向镜头并肩站好，保持双手、双脚可见，站直片刻完成定位。</p></section><section class="info-block"><h3>选择侦测点</h3><p>双手模式用左右手玩游戏，四点模式加入两只脚。跑酷会同时参考身体中心，识别跳跃、下蹲和侧移。</p></section><section class="info-block"><h3>开始游玩</h3><p>气球或透明泡泡会从上方落下。多人可选「指定颜色」，碰对加 10 分，碰错扣 5 分。舞蹈可选歌编舞，跟随自己的小舞者做动作。跑酷可以躲障碍、收集金币和星星，双人各有一条跑道，可合作闯关或对战。魔法对决左边是雷电法师、右边是烈焰法师，支持 1P 对决电脑（容易/中等/困难）或双人对决，手持魔杖挥出持续雷电或烈焰，双方同时施法时进入雷火交锋比拼震动速度！魔法冒险则需要用魔法棒画出屏幕上随机出现的正方形、三角形、圆形、五角星、爱心、闪电等魔法图案施法闯关。</p></section><section class="info-block"><h3>相机权限</h3><p>用 Safari 或 Chrome 打开 HTTPS 游戏网址，并在浏览器提示时允许相机。画面在手机本机分析，返回大厅后镜头会关闭。</p></section>';
 const cast = '<p class="intro">手机负责识别动作，电视同步显示整场游戏。先让手机和电视连接同一个 Wi-Fi。</p><section class="info-block"><h3>iPhone · AirPlay</h3><p>打开控制中心，点「屏幕镜像」，选择 Apple TV 或支持 AirPlay 的电视，再回到游戏横屏游玩。</p><a href="https://support.apple.com/zh-cn/102661" target="_blank" rel="noopener">Apple 屏幕镜像说明</a></section><section class="info-block"><h3>Android · Google Cast</h3><p>打开 Google Home，长按支持 Google Cast 的电视或 Chromecast，选择投放屏幕。若系统询问分享范围，选择整个屏幕或正在玩的浏览器，再回到 Chrome。</p><a href="https://support.google.com/googlecast/answer/6059461?hl=zh-Hans" target="_blank" rel="noopener">Google 投屏说明</a></section>';
 document.querySelectorAll('[data-dialog]').forEach(b => b.onclick = () => {
   if (phase === 'playing') pause('游戏已暂停');
@@ -247,10 +250,12 @@ async function begin(requestMode) {
     fitCamera();
     phase = 'calibrate';
     const calibrateDesc = game === duelGame
-      ? '请手持魔杖或棒状道具入镜（' + (requiredPlayers() === 2 ? '两位玩家分站左右两侧' : '站在画面左侧') + '），识别齐全后自动开战！'
-      : game === runnerGame
-        ? '请让头 (A) 和左右肩 (B、C) 入镜并站直，识别齐全后自动开始。'
-        : '所有玩家并肩站直，保持手脚入镜。识别齐全后自动开始。';
+      ? '请手持魔杖或棒状道具入镜（' + (requiredPlayers() === 2 ? '左侧雷电法师、右侧烈焰法师分站两侧' : '站在画面左侧迎战电脑烈焰法师') + '），识别齐全后自动开战！'
+      : game === adventureGame
+        ? '请手持魔法棒（或抬起手）入镜，挥动魔法棒描出屏幕上的随机魔法图案即可施法闯关！'
+        : game === runnerGame
+          ? '请让头 (A) 和左右肩 (B、C) 入镜并站直，识别齐全后自动开始。'
+          : '所有玩家并肩站直，保持手脚入镜。识别齐全后自动开始。';
     overlay('请玩家站好', calibrateDesc, [button('返回设置',setupAgain)]);
     raf = requestAnimationFrame(function calibrate(t) {
       if (token !== revision || phase !== 'calibrate') return;
@@ -319,19 +324,28 @@ function finish(scores,details) {
   if (details?.duel) {
     if (details.tie) {
       title = '双方平局！';
-      result = details.duelMode === 'cpu' ? '人机魔法对决 · 难度：' + details.difficultyLabel : '双人魔法对决平局';
+      result = details.duelMode === 'cpu' ? '人机雷火魔法对决 · 难度：' + details.difficultyLabel : '双人雷火魔法对决平局';
     } else if (details.duelMode === 'cpu') {
-      title = details.winner === 0 ? '你赢了！K.O. 电脑！' : '电脑获胜！';
-      result = '人机魔法对决 · 难度：' + details.difficultyLabel;
+      title = details.winner === 0 ? '你赢了！K.O. 烈焰电脑！' : '烈焰电脑获胜！';
+      result = '人机雷火魔法对决 · 难度：' + details.difficultyLabel;
     } else {
-      title = '玩家 ' + (details.winner + 1) + ' 获胜！';
-      result = '双人魔法对决结束';
+      title = (details.winner === 0 ? 'P1 雷电法师' : 'P2 烈焰法师') + ' 获胜！';
+      result = '双人雷火魔法对决结束';
     }
+  }
+  if (details?.adventure) {
+    title = details.cleared > 0 ? '魔法冒险完成！' : '冒险时间到！';
+    const drawn = details.shapesDrawn?.length
+      ? '（' + details.shapesDrawn.slice(0, 6).join('、') + (details.shapesDrawn.length > 6 ? ' 等' : '') + '）'
+      : '';
+    result = '共施法完成 ' + details.cleared + ' 个魔法图案' + drawn;
   }
   const victory = details?.completed !== false && !(details?.duel && details.duelMode === 'cpu' && details.winner === 1);
   let celebrateBadge = '🎉 恭喜完成！';
   if (details?.duel) {
-    celebrateBadge = details.tie ? '⚡ 势均力敌！' : (victory ? '🎉 恭喜获胜！' : '✨ 再接再厉！');
+    celebrateBadge = details.tie ? '⚡🔥 势均力敌！' : (victory ? '🎉 恭喜获胜！' : '✨ 再接再厉！');
+  } else if (details?.adventure) {
+    celebrateBadge = details.cleared > 0 ? '🎉 恭喜完成魔法冒险！' : '✨ 再试一次！';
   } else if (details?.completed === true) {
     celebrateBadge = '🎉 恭喜通关！';
   } else if (details?.completed === false) {
@@ -492,7 +506,7 @@ function buildControls() {
     for (let i = 0; i < prefs.players; i++) picker.add(new Option('玩家 ' + (i+1),String(i)));
     picker.onchange = () => {demoPlayer = Number(picker.value);}; root.append(picker);
   }
-  const names = game === runnerGame ? ['jump','duck'] : game === danceGame ? ['hit'] : game === freestyleGame ? ['groove'] : game === duelGame ? ['cast','drop'] : [];
+  const names = game === runnerGame ? ['jump','duck'] : game === danceGame ? ['hit'] : game === freestyleGame ? ['groove'] : game === duelGame ? ['cast','drop'] : game === adventureGame ? ['trace','skip'] : [];
   for (const a of names) root.append(button(actions[a],() => input(a)));
 }
 function input(a, player = demoPlayer) {
@@ -505,9 +519,12 @@ canvas.addEventListener('pointerdown',e => {
   else if (game === danceGame) input('hit');
   else if (game === freestyleGame) game.pointer?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer,true);
   else if (game === duelGame) game.tap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer);
+  else if (game === adventureGame) game.pointer?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer,true);
 });
 canvas.addEventListener('pointermove',e => {
-  if (phase !== 'playing' || mode !== 'demo' || game !== freestyleGame) return;
+  if (phase !== 'playing' || mode !== 'demo') return;
+  if (game !== freestyleGame && game !== adventureGame) return;
+  if (game === adventureGame && e.buttons === 0 && e.pointerType === 'mouse') return;
   const r = canvas.getBoundingClientRect();
   if (!r.width || !r.height) return;
   game.pointer?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer,false);
@@ -530,7 +547,7 @@ window.addEventListener('keydown',e => {
       if (a) { e.preventDefault(); input(a, 0); return; }
     }
   }
-  const a = {ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',ArrowDown:'duck',' ':game === danceGame ? 'hit' : game === freestyleGame ? 'groove' : 'jump'}[e.key];
+  const a = {ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',ArrowDown:'duck',' ':game === danceGame ? 'hit' : game === freestyleGame ? 'groove' : game === adventureGame ? 'trace' : 'jump'}[e.key];
   if (a && mode === 'demo') {e.preventDefault(); input(a);}
   if (e.key === 'Escape') pause('游戏已暂停');
 });

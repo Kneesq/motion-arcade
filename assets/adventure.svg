@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
+  <defs>
+    <linearGradient id="advBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#141136"/>
+      <stop offset="55%" stop-color="#2a1654"/>
+      <stop offset="100%" stop-color="#15324a"/>
+    </linearGradient>
+    <radialGradient id="runeGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffe97088"/>
+      <stop offset="55%" stop-color="#7c5cff33"/>
+      <stop offset="100%" stop-color="#7c5cff00"/>
+    </radialGradient>
+    <radialGradient id="tipStar" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="45%" stop-color="#ffe970cc"/>
+      <stop offset="100%" stop-color="#ffaa2200"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="400" fill="url(#advBg)"/>
+  <circle cx="320" cy="195" r="185" fill="url(#runeGlow)"/>
+
+  <!-- Enchanted starry sky dots -->
+  <circle cx="72" cy="64" r="3" fill="#fff3b0" opacity="0.8"/>
+  <circle cx="145" cy="96" r="2.2" fill="#8df0ff" opacity="0.75"/>
+  <circle cx="520" cy="70" r="3.2" fill="#ffd970" opacity="0.85"/>
+  <circle cx="572" cy="138" r="2.5" fill="#c79dff" opacity="0.8"/>
+  <circle cx="96" cy="312" r="2.5" fill="#8df0ff" opacity="0.7"/>
+  <circle cx="548" cy="306" r="3" fill="#ffe970" opacity="0.75"/>
+
+  <!-- Outer mystical circle rune -->
+  <circle cx="320" cy="195" r="126" fill="none" stroke="#8df0ff" stroke-width="3" stroke-dasharray="10 9" opacity="0.48"/>
+
+  <!-- Floating random shapes: Square (left), Triangle (center lit gold), Circle (right) -->
+  <rect x="94" y="138" width="84" height="84" rx="6" fill="none" stroke="#a68cff" stroke-width="5" stroke-dasharray="9 7" opacity="0.72"/>
+  <circle cx="508" cy="180" r="44" fill="none" stroke="#74e4ff" stroke-width="5" stroke-dasharray="9 7" opacity="0.72"/>
+
+  <!-- Main glowing Golden Star / Triangle rune being traced -->
+  <polygon points="320,86 416,252 224,252" fill="none" stroke="#ffe45e" stroke-width="14" stroke-linejoin="round" opacity="0.28"/>
+  <polygon points="320,86 416,252 224,252" fill="none" stroke="#ffe875" stroke-width="6" stroke-linejoin="round"/>
+  <polygon points="320,86 416,252 224,252" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round"/>
+
+  <!-- Glowing checkpoints along triangle -->
+  <circle cx="320" cy="86" r="8" fill="#ffffff" stroke="#ffe45e" stroke-width="3"/>
+  <circle cx="368" cy="169" r="7" fill="#fff4a8" stroke="#74e4ff" stroke-width="2.5"/>
+  <circle cx="416" cy="252" r="8" fill="#ffffff" stroke="#ffe45e" stroke-width="3"/>
+  <circle cx="320" cy="252" r="7" fill="#fff4a8" stroke="#74e4ff" stroke-width="2.5"/>
+  <circle cx="224" cy="252" r="8" fill="#ffffff" stroke="#ffe45e" stroke-width="3"/>
+  <circle cx="272" cy="169" r="7" fill="#fff4a8" stroke="#74e4ff" stroke-width="2.5"/>
+
+  <!-- Magic ink swoosh trail -->
+  <path d="M224,252 Q252,188 320,86 Q372,148 416,252" fill="none" stroke="#74e4ff" stroke-width="10" stroke-linecap="round" opacity="0.32"/>
+
+  <!-- Magic wand tracing the apex -->
+  <line x1="478" y1="336" x2="342" y2="118" stroke="#5b341d" stroke-width="15" stroke-linecap="round"/>
+  <line x1="478" y1="336" x2="342" y2="118" stroke="#d89b5e" stroke-width="6.5" stroke-linecap="round"/>
+  <circle cx="336" cy="108" r="36" fill="url(#tipStar)"/>
+  <polygon points="336,86 342,102 358,108 342,114 336,130 330,114 314,108 330,102" fill="#ffffff"/>
+</svg>
