@@ -6,7 +6,7 @@ import {
 } from './song-library.js?v=7';
 import {mountSongTrimmer} from './song-trimmer.js?v=7';
 import {mountSongListUI} from './song-list-ui.js?v=7';
-import {enablePlaybackAudioSession, getSharedAudioContext, gameAudio} from './sound.js?v=9';
+import {enablePlaybackAudioSession, getSharedAudioContext, gameAudio} from './sound.js?v=10';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const colors = ['#d5f75a', '#74e4ff', '#ff92c8', '#ffd26a'];

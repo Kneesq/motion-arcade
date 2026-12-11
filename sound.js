@@ -2,7 +2,7 @@
 import {getSongById, getSongBuffer, getSongTrim} from './song-library.js?v=7';
 
 const preferenceKey = 'motion-arcade-sound-v1';
-const effects = new Set(['balloon', 'bubble', 'minion', 'wrong', 'coin', 'star', 'clear', 'miss', 'finish', 'zap', 'fire', 'boom']);
+const effects = new Set(['balloon', 'bubble', 'minion', 'wrong', 'coin', 'star', 'clear', 'miss', 'finish', 'zap', 'fire', 'boom', 'cleave', 'singularity', 'tornado', 'frost', 'growth']);
 let enabled = true;
 try { enabled = localStorage.getItem(preferenceKey) !== '0'; } catch {}
 
@@ -346,6 +346,57 @@ function play(name, playerId) {
         playSource(blast, start, .34, .62, lp);
         tone(start, .32, 180, 42, .42, 'sawtooth');
         tone(start + .03, .22, 520, 140, .20, 'triangle');
+        break;
+      }
+      case 'cleave': {
+        // Crisp anime blade flash + sub-bass reality slice
+        const slash = context.createBufferSource();
+        slash.buffer = popNoise;
+        const hp = context.createBiquadFilter();
+        hp.type = 'bandpass';
+        hp.Q.value = 3.6;
+        hp.frequency.setValueAtTime(4200, start);
+        hp.frequency.exponentialRampToValueAtTime(900, start + .16);
+        playSource(slash, start, .16, .42, hp);
+        tone(start, .14, 2400, 1180, .18, 'triangle');
+        tone(start + .04, .22, 170, 55, .28, 'sine');
+        break;
+      }
+      case 'singularity': {
+        // Deep resonant gravitational void hum
+        tone(start, .42, 130, 48, .36, 'sawtooth');
+        tone(start + .02, .38, 260, 96, .22, 'sine');
+        tone(start + .06, .30, 520, 210, .12, 'triangle');
+        break;
+      }
+      case 'tornado': {
+        // Swirling filtered wind vortex
+        const wind = context.createBufferSource();
+        wind.buffer = popNoise;
+        const bp = context.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.value = 2.4;
+        bp.frequency.setValueAtTime(340, start);
+        bp.frequency.exponentialRampToValueAtTime(1450, start + .18);
+        bp.frequency.exponentialRampToValueAtTime(420, start + .34);
+        playSource(wind, start, .36, .44, bp);
+        tone(start, .28, 220, 390, .14, 'triangle');
+        break;
+      }
+      case 'frost': {
+        // Crystalline ice chimes sweeping across the meadow
+        for (const [i, hz] of [1318.5, 1760, 2093, 2637].entries()) {
+          tone(start + i * .045, .24, hz, hz * 1.01, .16, 'sine');
+          tone(start + i * .045, .14, hz * 1.5, hz * 1.5, .06, 'triangle');
+        }
+        break;
+      }
+      case 'growth': {
+        // Warm ascending life-magic & time-rewind harp arpeggio
+        for (const [i, hz] of [392, 493.88, 587.33, 783.99, 987.77, 1174.66].entries()) {
+          tone(start + i * .055, .30, hz, hz, .17, 'triangle');
+          tone(start + i * .055, .22, hz * 2, hz * 2, .05, 'sine');
+        }
         break;
       }
     }
