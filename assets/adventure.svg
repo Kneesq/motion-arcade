@@ -1,58 +1,110 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="魔法冒险 Magic Adventure">
   <defs>
-    <linearGradient id="advBg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#141136"/>
-      <stop offset="55%" stop-color="#2a1654"/>
-      <stop offset="100%" stop-color="#15324a"/>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2a5bb8"/>
+      <stop offset="52%" stop-color="#699de0"/>
+      <stop offset="100%" stop-color="#c8e0f7"/>
     </linearGradient>
-    <radialGradient id="runeGlow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#ffe97088"/>
-      <stop offset="55%" stop-color="#7c5cff33"/>
-      <stop offset="100%" stop-color="#7c5cff00"/>
+    <linearGradient id="hillFar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4ea147"/>
+      <stop offset="100%" stop-color="#27612f"/>
+    </linearGradient>
+    <linearGradient id="hillNear" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#74ca3f"/>
+      <stop offset="100%" stop-color="#1e5a26"/>
+    </linearGradient>
+    <radialGradient id="runeHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#19213c" stop-opacity="0.62"/>
+      <stop offset="72%" stop-color="#19213c" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#19213c" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="tipStar" cx="50%" cy="50%" r="50%">
+    <radialGradient id="tipGlow" cx="50%" cy="50%" r="50%">
       <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="45%" stop-color="#ffe970cc"/>
-      <stop offset="100%" stop-color="#ffaa2200"/>
+      <stop offset="42%" stop-color="#ffdb74" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#ff8c24" stop-opacity="0"/>
     </radialGradient>
   </defs>
-  <rect width="640" height="400" fill="url(#advBg)"/>
-  <circle cx="320" cy="195" r="185" fill="url(#runeGlow)"/>
 
-  <!-- Enchanted starry sky dots -->
-  <circle cx="72" cy="64" r="3" fill="#fff3b0" opacity="0.8"/>
-  <circle cx="145" cy="96" r="2.2" fill="#8df0ff" opacity="0.75"/>
-  <circle cx="520" cy="70" r="3.2" fill="#ffd970" opacity="0.85"/>
-  <circle cx="572" cy="138" r="2.5" fill="#c79dff" opacity="0.8"/>
-  <circle cx="96" cy="312" r="2.5" fill="#8df0ff" opacity="0.7"/>
-  <circle cx="548" cy="306" r="3" fill="#ffe970" opacity="0.75"/>
+  <!-- Small Magic Painted Sky -->
+  <rect width="800" height="450" fill="url(#sky)"/>
+  <g fill="#ffffff" fill-opacity="0.24">
+    <ellipse cx="145" cy="76" rx="95" ry="22"/>
+    <ellipse cx="645" cy="72" rx="102" ry="24"/>
+  </g>
+  <!-- Distant Misty Mountain Peak -->
+  <path d="M270 300 L445 92 L620 300 Z" fill="#9bbbe2" opacity="0.72"/>
+  <path d="M445 92 L494 152 L462 142 L445 158 L424 140 L398 152 Z" fill="#edf5ff" opacity="0.65"/>
 
-  <!-- Outer mystical circle rune -->
-  <circle cx="320" cy="195" r="126" fill="none" stroke="#8df0ff" stroke-width="3" stroke-dasharray="10 9" opacity="0.48"/>
+  <!-- Painted Rolling Hills -->
+  <path d="M0 300 Q210 242 430 278 T800 264 L800 450 L0 450 Z" fill="url(#hillFar)"/>
 
-  <!-- Floating random shapes: Square (left), Triangle (center lit gold), Circle (right) -->
-  <rect x="94" y="138" width="84" height="84" rx="6" fill="none" stroke="#a68cff" stroke-width="5" stroke-dasharray="9 7" opacity="0.72"/>
-  <circle cx="508" cy="180" r="44" fill="none" stroke="#74e4ff" stroke-width="5" stroke-dasharray="9 7" opacity="0.72"/>
+  <!-- Left Stone Keep & Right Windmill Silhouettes -->
+  <g transform="translate(56,204) scale(0.75)">
+    <rect x="12" y="32" width="68" height="58" fill="#8b95a1" stroke="#4f5965" stroke-width="2"/>
+    <rect x="4" y="18" width="22" height="72" fill="#9ca6b2" stroke="#4f5965" stroke-width="2"/>
+    <rect x="66" y="22" width="22" height="68" fill="#9ca6b2" stroke="#4f5965" stroke-width="2"/>
+    <polygon points="2,20 15,0 28,20" fill="#cb4c38"/>
+    <polygon points="64,24 77,4 90,24" fill="#cb4c38"/>
+  </g>
+  <g transform="translate(684,196) scale(0.78)">
+    <polygon points="16,90 24,28 48,28 56,90" fill="#cfc5b2" stroke="#6c6252" stroke-width="2"/>
+    <polygon points="20,30 36,8 52,30" fill="#c24e38"/>
+    <g stroke="#6b4422" stroke-width="4" stroke-linecap="round">
+      <line x1="36" y1="34" x2="6" y2="8"/>
+      <line x1="36" y1="34" x2="66" y2="60"/>
+      <line x1="36" y1="34" x2="62" y2="6"/>
+      <line x1="36" y1="34" x2="10" y2="62"/>
+    </g>
+  </g>
 
-  <!-- Main glowing Golden Star / Triangle rune being traced -->
-  <polygon points="320,86 416,252 224,252" fill="none" stroke="#ffe45e" stroke-width="14" stroke-linejoin="round" opacity="0.28"/>
-  <polygon points="320,86 416,252 224,252" fill="none" stroke="#ffe875" stroke-width="6" stroke-linejoin="round"/>
-  <polygon points="320,86 416,252 224,252" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- Near Painted Meadow & Wildflowers -->
+  <path d="M0 340 Q260 306 500 342 T800 332 L800 450 L0 450 Z" fill="url(#hillNear)"/>
+  <g>
+    <circle cx="72" cy="390" r="5" fill="#2d68ff"/><circle cx="116" cy="408" r="5.5" fill="#2d68ff"/>
+    <circle cx="164" cy="386" r="4.5" fill="#ffffff"/><circle cx="212" cy="414" r="5.5" fill="#e85bc8"/>
+    <circle cx="275" cy="396" r="5" fill="#2d68ff"/><circle cx="332" cy="418" r="5" fill="#ff4c4c"/>
+    <circle cx="468" cy="394" r="5.5" fill="#2d68ff"/><circle cx="526" cy="412" r="4.5" fill="#ffffff"/>
+    <circle cx="585" cy="392" r="5" fill="#e85bc8"/><circle cx="642" cy="416" r="5.5" fill="#2d68ff"/>
+    <circle cx="710" cy="398" r="5" fill="#ff4c4c"/><circle cx="752" cy="418" r="4.5" fill="#ffffff"/>
+  </g>
 
-  <!-- Glowing checkpoints along triangle -->
-  <circle cx="320" cy="86" r="8" fill="#ffffff" stroke="#ffe45e" stroke-width="3"/>
-  <circle cx="368" cy="169" r="7" fill="#fff4a8" stroke="#74e4ff" stroke-width="2.5"/>
-  <circle cx="416" cy="252" r="8" fill="#ffffff" stroke="#ffe45e" stroke-width="3"/>
-  <circle cx="320" cy="252" r="7" fill="#fff4a8" stroke="#74e4ff" stroke-width="2.5"/>
-  <circle cx="224" cy="252" r="8" fill="#ffffff" stroke="#ffe45e" stroke-width="3"/>
-  <circle cx="272" cy="169" r="7" fill="#fff4a8" stroke="#74e4ff" stroke-width="2.5"/>
+  <!-- Two Side-by-Side Glowing Arcane Rune Patterns (Left P1 Star & Right P2 Heart/Star Race!) -->
+  <line x1="400" y1="68" x2="400" y2="338" stroke="#ffe98a" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="8 9"/>
 
-  <!-- Magic ink swoosh trail -->
-  <path d="M224,252 Q252,188 320,86 Q372,148 416,252" fill="none" stroke="#74e4ff" stroke-width="10" stroke-linecap="round" opacity="0.32"/>
+  <!-- Left Glowing Gold Star Rune -->
+  <g transform="translate(226,204)">
+    <circle cx="0" cy="0" r="118" fill="url(#runeHalo)"/>
+    <circle cx="0" cy="0" r="98" fill="none" stroke="#ffe975" stroke-opacity="0.55" stroke-width="2.2" stroke-dasharray="8 8"/>
+    <polygon points="0,-78 46,64 -74,-24 74,-24 -46,64" fill="none" stroke="#ffd84d" stroke-width="11" stroke-linejoin="round" opacity="0.38"/>
+    <polygon points="0,-78 46,64 -74,-24 74,-24 -46,64" fill="none" stroke="#fff7bf" stroke-width="4.5" stroke-linejoin="round"/>
+    <circle cx="0" cy="-78" r="6" fill="#ffffff"/><circle cx="46" cy="64" r="6" fill="#ffffff"/>
+    <circle cx="-74" cy="-24" r="6" fill="#ffffff"/><circle cx="74" cy="-24" r="6" fill="#ffffff"/>
+    <circle cx="-46" cy="64" r="6" fill="#ffffff"/>
+  </g>
 
-  <!-- Magic wand tracing the apex -->
-  <line x1="478" y1="336" x2="342" y2="118" stroke="#5b341d" stroke-width="15" stroke-linecap="round"/>
-  <line x1="478" y1="336" x2="342" y2="118" stroke="#d89b5e" stroke-width="6.5" stroke-linecap="round"/>
-  <circle cx="336" cy="108" r="36" fill="url(#tipStar)"/>
-  <polygon points="336,86 342,102 358,108 342,114 336,130 330,114 314,108 330,102" fill="#ffffff"/>
+  <!-- Right Glowing Cyan Star Rune -->
+  <g transform="translate(574,204)">
+    <circle cx="0" cy="0" r="118" fill="url(#runeHalo)"/>
+    <circle cx="0" cy="0" r="98" fill="none" stroke="#74e4ff" stroke-opacity="0.55" stroke-width="2.2" stroke-dasharray="8 8"/>
+    <polygon points="0,-78 46,64 -74,-24 74,-24 -46,64" fill="none" stroke="#53dcff" stroke-width="10" stroke-linejoin="round" opacity="0.34"/>
+    <polygon points="0,-78 46,64 -74,-24 74,-24 -46,64" fill="none" stroke="#dffbff" stroke-width="4" stroke-linejoin="round" stroke-dasharray="14 8"/>
+    <circle cx="0" cy="-78" r="6" fill="#ffffff"/>
+  </g>
+
+  <!-- Crooked Wooden Magic Staff Tracing -->
+  <g>
+    <path d="M484 440 Q522 344 552 254 Q560 226 574 204" fill="none" stroke="#5c361a" stroke-width="11" stroke-linecap="round"/>
+    <path d="M486 440 Q524 344 554 254 Q562 226 574 204" fill="none" stroke="#b87c44" stroke-width="3.5" stroke-linecap="round"/>
+    <circle cx="574" cy="204" r="34" fill="url(#tipGlow)"/>
+    <circle cx="574" cy="204" r="8" fill="#ffffff"/>
+  </g>
+
+  <!-- Golden Floating Motes -->
+  <g fill="#ffe98a">
+    <circle cx="340" cy="116" r="3.2" opacity="0.88"/>
+    <circle cx="430" cy="148" r="2.6" opacity="0.8"/>
+    <circle cx="490" cy="108" r="3.4" opacity="0.9"/>
+    <circle cx="122" cy="134" r="2.8" opacity="0.78"/>
+    <circle cx="678" cy="140" r="3" opacity="0.82"/>
+  </g>
 </svg>

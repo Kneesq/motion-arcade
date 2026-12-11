@@ -8,7 +8,9 @@ export const scenes = [
   {name:'珊瑚海底', road:['#efcf9c','#f6dbaa'], edge:['#96ceb8','#bce7cd'], line:'#d8b988', wood:'#8a7574', accent:'#e6a2ac',
     animals:['clownfish','turtle','jellyfish'], props:['coral','kelp']},
   {name:'小黄人乐园', road:['#ffe885','#fff3b5'], edge:['#3b74bc','#5c96de'], line:'#f2cb4d', wood:'#3d5f8c', accent:'#ffd43b',
-    animals:['minion-one','minion-two','minion-bob'], props:['banana','hydrant']}
+    animals:['minion-one','minion-two','minion-bob'], props:['banana','hydrant']},
+  {name:'奇幻草原', road:['#d7a872','#e3ba88'], edge:['#56b03a','#75cc42'], line:'#f2d4a7', wood:'#754926', accent:'#ffb63d',
+    animals:['wizard-wisp','meadow-sprite','arcane-owl'], props:['meadow-tree','keep','windmill','monolith']}
 ];
 
 // Each roadside pair has one animal and one prop. Make their identities and
@@ -19,7 +21,7 @@ export function createScenery() {
     return [0, 1].map(side => {
       const animal = side === animalSide;
       return {
-        animal, kind: Math.floor(Math.random() * (animal ? 3 : 2)),
+        animal, kind: Math.floor(Math.random() * (animal ? 3 : 4)),
         offset: 1.17 + Math.random() * .31,
         size: .66 + Math.random() * .24,
         phase: Math.random() * Math.PI * 2
@@ -179,7 +181,74 @@ function minionWorld(ctx,w,h,horizon,age) {
   }
 }
 
-const backgrounds = [skyWorld, forestWorld, oceanWorld, minionWorld];
+function meadowWorld(ctx, w, h, horizon, age) {
+  const unit = Math.min(w, h);
+  // Signature Small Magic cobalt-to-pale sunlit sky
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, horizon * 1.12);
+  skyGrad.addColorStop(0, '#2a5bb8');
+  skyGrad.addColorStop(0.55, '#699de0');
+  skyGrad.addColorStop(1, '#c8e0f7');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, w, horizon + 4);
+
+  // Soft sunlit clouds drifting gently
+  for (let i = 0; i < 4; i++) {
+    const x = (((i * 0.31 + age * 0.004) % 1.36) - 0.16) * w;
+    cloud(ctx, x, horizon * (0.24 + 0.10 * (i % 2)), unit * (0.075 + 0.014 * (i % 3)), 'rgba(255,255,255,0.28)');
+  }
+
+  // Distant misty snow-capped mountain peak (Small Magic landmark!)
+  const peakX = w * 0.62, peakY = horizon * 0.20;
+  polygon(ctx, [[w * 0.30, horizon + 2], [peakX, peakY], [w * 0.94, horizon + 2]], 'rgba(155,186,226,0.74)');
+  polygon(ctx, [
+    [peakX, peakY],
+    [peakX + w * 0.068, peakY + horizon * 0.25],
+    [peakX + w * 0.022, peakY + horizon * 0.21],
+    [peakX, peakY + horizon * 0.27],
+    [peakX - w * 0.030, peakY + horizon * 0.20],
+    [peakX - w * 0.064, peakY + horizon * 0.25]
+  ], 'rgba(238,246,255,0.68)');
+
+  // Rolling painted emerald hills along horizon
+  for (let i = -1; i < 7; i++) {
+    const x = w * (i * 0.22 + 0.06);
+    const ry = horizon * (0.14 + 0.07 * Math.abs(Math.sin(i * 1.9 + 0.4)));
+    ellipse(ctx, x, horizon + h * 0.02, w * 0.22, ry, i % 2 === 0 ? '#4da146' : '#65ba40');
+  }
+
+  // Sunlit painted meadow ground gradient
+  const ground = ctx.createLinearGradient(0, horizon, 0, h);
+  ground.addColorStop(0, '#72c93f');
+  ground.addColorStop(0.55, '#3f9932');
+  ground.addColorStop(1, '#1e5925');
+  ctx.fillStyle = ground;
+  ctx.fillRect(0, horizon, w, h - horizon);
+
+  // Foreground cobalt-blue, white daisy, magenta & crimson wildflowers beside the dirt track
+  const flowerColors = ['#2d68ff', '#3c7cff', '#ffffff', '#e85bc8', '#ff4d4d'];
+  for (let i = 0; i < 42; i++) {
+    const side = i % 2 === 0 ? 0 : 1;
+    const laneOffset = 0.04 + ((i * 0.371) % 0.33);
+    const fx = (side === 0 ? laneOffset : 1 - laneOffset) * w;
+    const fy = horizon + (h - horizon) * (0.12 + ((i * 0.618) % 0.84));
+    const sway = Math.sin(age * 2.4 + i) * 2;
+    const r = Math.max(2, unit * (0.004 + (fy - horizon) / Math.max(1, h - horizon) * 0.006));
+    const col = flowerColors[i % flowerColors.length];
+    ellipse(ctx, fx + sway, fy, r, r, col);
+    if (col === '#ffffff') ellipse(ctx, fx + sway, fy, r * 0.42, r * 0.42, '#ffd84a');
+  }
+
+  // Ambient floating golden Small Magic fireflies / arcane motes
+  for (let i = 0; i < 16; i++) {
+    const x = ((i * 0.618 + age * 0.009 + Math.sin(age * 0.6 + i) * 0.015) % 1) * w;
+    const y = horizon * (0.28 + 0.68 * ((i * 0.713) % 1)) + Math.sin(age * 1.8 + i) * 3.5;
+    const pulse = 0.45 + 0.55 * Math.sin(age * 2.8 + i);
+    ellipse(ctx, x, y, unit * 0.009 * pulse, unit * 0.009 * pulse, 'rgba(255,233,138,0.34)');
+    ellipse(ctx, x, y, unit * 0.0035, unit * 0.0035, '#fff4ad');
+  }
+}
+
+const backgrounds = [skyWorld, forestWorld, oceanWorld, minionWorld, meadowWorld];
 export function horizonScene(ctx,w,h,c,age,horizon) {
   backgrounds[c.scene](ctx,w,h,horizon,age);
 }
@@ -322,8 +391,69 @@ function drawMinionCreature(ctx, kind) {
   shape(ctx, `M-8 ${bodyTop + 37} Q0 ${bodyTop + 46} 8 ${bodyTop + 37}`, null, edge, 2.2);
 }
 
+function drawMeadowCreature(ctx, kind) {
+  if (kind === 'wizard-wisp') {
+    // Glowing golden-cyan arcane spirit orb with fluttering starlight wings
+    ellipse(ctx, 0, -44, 24, 24, 'rgba(120, 234, 255, 0.28)');
+    shape(ctx, 'M-14 -46 Q-34 -64 -26 -42 Q-22 -34 -12 -40 M14 -46 Q34 -64 26 -42 Q22 -34 12 -40', '#c7f6ff', '#4ea8db', 1.8);
+    ellipse(ctx, 0, -44, 15, 15, '#fff6c4', '#ffaa2e');
+    eye(ctx, -5, -45, 2.2);
+    eye(ctx, 5, -45, 2.2);
+    ellipse(ctx, -8, -40, 2.6, 1.4, '#ff9898');
+    ellipse(ctx, 8, -40, 2.6, 1.4, '#ff9898');
+  } else if (kind === 'meadow-sprite') {
+    // Little purple-hooded apprentice wizard sprite with glowing crooked mini-staff
+    shape(ctx, 'M-16 -2 L-12 -36 L12 -36 L16 -2 Z', '#4c3080', '#261745', 2);
+    ellipse(ctx, 0, -46, 14, 13, '#f2c7a5', '#6e4733');
+    // Pointed wizard hat
+    shape(ctx, 'M-22 -52 L22 -52 L-2 -84 Z', '#5b3999', '#261745', 2);
+    eye(ctx, -4.5, -47, 2);
+    eye(ctx, 4.5, -47, 2);
+    // Tiny crooked staff with glowing amber tip
+    shape(ctx, 'M18 -4 L22 -52 Q24 -64 30 -60', null, '#754926', 4);
+    ellipse(ctx, 29, -60, 7, 7, '#fff4b3', '#ff8e24');
+  } else {
+    // Painted meadow owl with golden eyes
+    ellipse(ctx, 0, -34, 22, 26, '#8f6b4a', '#4a3320');
+    ellipse(ctx, 0, -28, 14, 17, '#e8d7bc');
+    shape(ctx, 'M-22 -38 Q-34 -28 -24 -16 M22 -38 Q34 -28 24 -16', '#755336', '#4a3320', 2);
+    shape(ctx, 'M-16 -56 L-22 -68 L-8 -58 M16 -56 L22 -68 L8 -58', '#8f6b4a', '#4a3320', 1.8);
+    ellipse(ctx, -7, -46, 6.5, 6.5, '#ffe26a', '#4a3320');
+    ellipse(ctx, 7, -46, 6.5, 6.5, '#ffe26a', '#4a3320');
+    eye(ctx, -7, -46, 2.5);
+    eye(ctx, 7, -46, 2.5);
+    polygon(ctx, [[-4, -40], [4, -40], [0, -33]], '#e89635');
+  }
+}
+
 function drawProp(ctx,kind) {
-  if(kind==='banana') {
+  if(kind==='meadow-tree') {
+    // Lush Small Magic layered painterly emerald tree
+    shape(ctx,'M-8 -48 L8 -48 L10 -1 L-10 -1Z','#664328','#3b2413',1.8);
+    ellipse(ctx,0,-74,36,34,'#3e8f33','#265c21');
+    ellipse(ctx,-18,-66,24,22,'#5ab53b','#2b6923');
+    ellipse(ctx,18,-68,24,22,'#77cc42','#2b6923');
+    ellipse(ctx,0,-86,20,18,'#8be04c');
+  } else if(kind==='keep') {
+    // Painted stone castle keep with twin terracotta turret roofs
+    shape(ctx,'M-30 -52 L30 -52 L30 -1 L-30 -1Z','#8c96a2','#4c5560',2);
+    shape(ctx,'M-36 -66 L-16 -66 L-16 -1 L-36 -1Z M16 -66 L36 -66 L36 -1 L16 -1Z','#9da7b3','#4c5560',2);
+    polygon(ctx,[[-38,-65],[-26,-92],[-14,-65]],'#cc4c38');
+    polygon(ctx,[[14,-65],[26,-92],[38,-65]],'#cc4c38');
+    shape(ctx,'M-9 -1 L-9 -24 Q0 -34 9 -24 L9 -1Z','#382e2a');
+  } else if(kind==='windmill') {
+    // Painted stone windmill tower with red roof & wooden sails
+    shape(ctx,'M-22 -1 L-14 -68 L14 -68 L22 -1Z','#cfc5b2','#6d6251',2);
+    polygon(ctx,[[-18,-67],[0,-90],[18,-67]],'#c24e38');
+    shape(ctx,'M0 -62 L-34 -92 M0 -62 L34 -32 M0 -62 L30 -94 M0 -62 L-30 -30',null,'#6e4422',4.5);
+    ellipse(ctx,0,-62,5.5,5.5,'#452812');
+  } else if(kind==='monolith') {
+    // Ancient stone-circle monolith with glowing cyan Small Magic rune
+    ellipse(ctx,0,-40,30,36,'rgba(116,232,255,0.24)');
+    shape(ctx,'M-16 -1 L-13 -76 L13 -76 L16 -1Z','#95a0af','#4e5a68',2);
+    shape(ctx,'M-24 -74 L24 -74 L22 -88 L-22 -88Z','#acb7c6','#4e5a68',2);
+    shape(ctx,'M-3 -60 L3 -60 L3 -20 L-3 -20Z','#8bf4ff');
+  } else if(kind==='banana') {
     shape(ctx,'M-26 -14 Q-12 -52 24 -70 Q32 -74 34 -66 Q16 -38 22 -14 Q24 -2 4 -4 Q-22 -5 -26 -14Z','#ffe047','#a87f24',2.2);
     shape(ctx,'M-12 -18 Q-2 -42 22 -61',null,'#fff7b8',3);
     shape(ctx,'M25 -70 L32 -76 L35 -70 L28 -65Z','#6b4d2a','#4d371e',1.6);
@@ -371,6 +501,7 @@ function sprite(kind) {
   else if(scenes[1].animals.includes(kind)) drawGroundAnimal(ctx,kind);
   else if(scenes[2].animals.includes(kind)) drawSeaAnimal(ctx,kind);
   else if(scenes[3].animals.includes(kind)) drawMinionCreature(ctx,kind);
+  else if(scenes[4].animals.includes(kind)) drawMeadowCreature(ctx,kind);
   else drawProp(ctx,kind);
   sprites.set(kind,tile);
   return tile;
@@ -448,10 +579,11 @@ export function drawAmbientAnimals(ctx, w, h, c, age, view) {
   const sorted = [...c.passers].sort((a, b) => b.z - a.z);
   for (const a of sorted) {
     if (a.z < -0.35) continue;
-    const groundMode = c.scene === 1 || c.scene === 3;
+    const groundMode = c.scene === 1 || c.scene === 3 || (c.scene === 4 && a.kind === 'meadow-sprite');
     const hop = Math.abs(Math.sin(age * (groundMode ? 8.5 : 4.2) + a.phase));
     const worldY = c.scene === 0 ? .55 + Math.sin(age * 3.5 + a.phase) * .22
       : c.scene === 2 ? .32 + Math.sin(age * 2.6 + a.phase) * .16
+      : (c.scene === 4 && !groundMode) ? .42 + Math.sin(age * 3.2 + a.phase) * .18
       : hop * .16;
     const point = view.project(a.z, a.offset, worldY);
     const size = unit * point.scale * a.size;
@@ -464,7 +596,7 @@ export function drawAmbientAnimals(ctx, w, h, c, age, view) {
     ctx.translate(point.x, point.y);
     ctx.rotate(Math.sin(age * 6 + a.phase) * (groundMode ? .06 : .08));
     const movingRight = a.cross ? a.vx > 0 : a.side < 0;
-    const mirror = a.kind !== 'jellyfish' && c.scene !== 3 && (c.scene === 1 ? movingRight : !movingRight);
+    const mirror = a.kind !== 'jellyfish' && c.scene !== 3 && c.scene !== 4 && (c.scene === 1 ? movingRight : !movingRight);
     if (mirror) ctx.scale(-1, 1);
     ctx.drawImage(sprite(a.kind), -size * 87 / 176, -size * 164 / 176, size, size);
     ctx.restore();

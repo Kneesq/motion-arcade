@@ -1,25 +1,28 @@
 import {panel, ellipse} from './canvas-shapes.js';
 
-// Magic Adventure (魔法冒险): wave a magic wand / stick prop (or hand) to trace
-// randomized glowing magic rune patterns (square, triangle, circle, star, heart, etc.).
+// Magic Adventure (魔法冒险): Small Magic painted-meadow rune-drawing adventure!
+// - Supports 1 to 4 players: displays one glowing magic pattern per player side-by-side
+//   (e.g., 2 players -> Left P1 & Right P2)
+// - In multiplayer (2+ players), when one player finishes first they earn the round score
+//   and wait until EVERY player finishes before advancing together to the next stage!
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const tau = Math.PI * 2;
 const ROUND_SECONDS = 75;
 const COMPLETE_RATIO = 0.80;
+const MULTI_WIN_POINTS = 100;
 const wandColors = ['#74e4ff', '#ff92c8', '#d5f75a', '#ffd26a'];
 
 const encounters = [
-  {icon: '🔮', title: '解封水晶之门'},
-  {icon: '💎', title: '开启魔法宝箱'},
-  {icon: '👻', title: '驱散调皮影怪'},
-  {icon: '🐉', title: '唤醒星辰幼龙'},
-  {icon: '🏰', title: '点亮浮空城堡'},
-  {icon: '🌈', title: '召唤彩虹传送门'},
+  {icon: '🏰', title: '点亮草原城堡'},
+  {icon: '🌀', title: '激活远古巨石阵'},
+  {icon: '🌸', title: '唤醒草原花灵'},
+  {icon: '⚡', title: '驱动风车风灵'},
+  {icon: '🐉', title: '唤醒山谷幼龙'},
+  {icon: '🔥', title: '点燃魔法篝火'},
   {icon: '🛡️', title: '凝聚星光护盾'},
   {icon: '👑', title: '收集星辉皇冠'}
 ];
 
-// Resample a list of 2D polyline vertices (in unit coordinates [-1, 1]) into N evenly spaced checkpoints.
 function resamplePolyline(verts, count) {
   const segLens = [];
   let total = 0;
@@ -71,7 +74,6 @@ function makePolygonVerts(sides, startAngle = -Math.PI / 2, radius = 0.95) {
 }
 
 function makeStarVerts() {
-  // Classic 1-stroke 5-point magic star (order: 0 -> 2 -> 4 -> 1 -> 3 -> 0)
   const corners = [];
   for (let i = 0; i < 5; i++) {
     const a = -Math.PI / 2 + (tau * i) / 5;
@@ -92,16 +94,16 @@ function makeHeartVerts(steps = 44) {
 }
 
 const patternCatalog = [
-  {id: 'circle', name: '圆形', closed: true, color: '#74e4ff', verts: makeCircleVerts(), dots: 28},
-  {id: 'square', name: '正方形', closed: true, color: '#ffe45e', verts: [[-0.82, -0.82], [0.82, -0.82], [0.82, 0.82], [-0.82, 0.82], [-0.82, -0.82]], dots: 28},
-  {id: 'triangle', name: '三角形', closed: true, color: '#a8ff60', verts: [[0, -0.92], [0.92, 0.78], [-0.92, 0.78], [0, -0.92]], dots: 24},
-  {id: 'diamond', name: '菱形', closed: true, color: '#c78dff', verts: [[0, -0.95], [0.84, 0], [0, 0.95], [-0.84, 0], [0, -0.95]], dots: 24},
-  {id: 'star', name: '五角星', closed: true, color: '#ffd84d', verts: makeStarVerts(), dots: 32},
-  {id: 'heart', name: '爱心', closed: true, color: '#ff7db8', verts: makeHeartVerts(), dots: 28},
-  {id: 'lightning', name: '闪电', closed: false, color: '#5ef2ff', verts: [[0.32, -0.95], [-0.48, -0.02], [0.22, -0.02], [-0.36, 0.95]], dots: 22},
-  {id: 'hexagon', name: '六边形', closed: true, color: '#7bffc4', verts: makePolygonVerts(6, -Math.PI / 2, 0.92), dots: 28},
-  {id: 'hourglass', name: '沙漏', closed: true, color: '#ffae5c', verts: [[-0.78, -0.85], [0.78, -0.85], [-0.78, 0.85], [0.78, 0.85], [-0.78, -0.85]], dots: 28},
-  {id: 'house', name: '魔法屋', closed: true, color: '#ff96d5', verts: [[0, -0.95], [0.84, -0.22], [0.64, 0.86], [-0.64, 0.86], [-0.84, -0.22], [0, -0.95]], dots: 28}
+  {id: 'circle', name: '圆形', closed: true, color: '#74e4ff', verts: makeCircleVerts(), dots: 26},
+  {id: 'square', name: '正方形', closed: true, color: '#ffe45e', verts: [[-0.82, -0.82], [0.82, -0.82], [0.82, 0.82], [-0.82, 0.82], [-0.82, -0.82]], dots: 26},
+  {id: 'triangle', name: '三角形', closed: true, color: '#8eff6b', verts: [[0, -0.92], [0.92, 0.78], [-0.92, 0.78], [0, -0.92]], dots: 22},
+  {id: 'diamond', name: '菱形', closed: true, color: '#d094ff', verts: [[0, -0.95], [0.84, 0], [0, 0.95], [-0.84, 0], [0, -0.95]], dots: 22},
+  {id: 'star', name: '五角星', closed: true, color: '#ffd84d', verts: makeStarVerts(), dots: 30},
+  {id: 'heart', name: '爱心', closed: true, color: '#ff7db8', verts: makeHeartVerts(), dots: 26},
+  {id: 'lightning', name: '闪电', closed: false, color: '#5ef2ff', verts: [[0.32, -0.95], [-0.48, -0.02], [0.22, -0.02], [-0.36, 0.95]], dots: 20},
+  {id: 'hexagon', name: '六边形', closed: true, color: '#7bffc4', verts: makePolygonVerts(6, -Math.PI / 2, 0.92), dots: 26},
+  {id: 'hourglass', name: '沙漏', closed: true, color: '#ffae5c', verts: [[-0.78, -0.85], [0.78, -0.85], [-0.78, 0.85], [0.78, 0.85], [-0.78, -0.85]], dots: 26},
+  {id: 'house', name: '魔法屋', closed: true, color: '#ff96d5', verts: [[0, -0.95], [0.84, -0.22], [0.64, 0.86], [-0.64, 0.86], [-0.84, -0.22], [0, -0.95]], dots: 26}
 ];
 
 let game = null;
@@ -119,7 +121,6 @@ function ensureProbeCanvas() {
 }
 
 // Lightweight 48x48 Sobel structure-tensor wand/stick prop detector around the player's hand
-// with smooth forearm-extrapolation fallback when playing bare-handed.
 function detectWandTip(video, hand, wrist, elbow) {
   const dirX = wrist?.score >= 0.35
     ? hand.x - wrist.x
@@ -221,42 +222,69 @@ function nextShuffledPattern(g) {
       const j = Math.floor(Math.random() * (i + 1));
       [g.bag[i], g.bag[j]] = [g.bag[j], g.bag[i]];
     }
-    // Avoid immediate repeat across bag boundary
-    if (g.pattern && patternCatalog[g.bag[g.bag.length - 1]].id === g.pattern.id && g.bag.length > 1) {
+    if (g.stage && patternCatalog[g.bag[g.bag.length - 1]].id === g.stage.tpl.id && g.bag.length > 1) {
       [g.bag[0], g.bag[g.bag.length - 1]] = [g.bag[g.bag.length - 1], g.bag[0]];
     }
   }
   const tpl = patternCatalog[g.bag.pop()];
-  const checkpoints = resamplePolyline(tpl.verts, tpl.dots).map(p => ({x: p.x, y: p.y, hit: false, hitAt: -9}));
+  const basePts = resamplePolyline(tpl.verts, tpl.dots);
   const enc = encounters[g.cleared % encounters.length];
-  g.pattern = {
-    ...tpl,
-    checkpoints,
-    encounter: enc,
-    startedAt: g.elapsed,
+  const slots = Array.from({length: g.playersCount}, (_, i) => ({
+    playerId: i,
+    checkpoints: basePts.map(p => ({x: p.x, y: p.y, hit: false, hitAt: -9})),
     solved: false,
     solvedAt: -9,
-    guidePhase: 0
+    rank: 0,
+    guidePhase: (i * 0.25) % 1
+  }));
+  g.stage = {
+    tpl,
+    encounter: enc,
+    slots,
+    startedAt: g.elapsed,
+    firstWinnerId: null,
+    finishedOrder: [],
+    allSolved: false,
+    allSolvedAt: -9
   };
-  // Clear old trails slightly on new rune
   for (const w of g.wands) w.trail = [];
 }
 
-function makeWandState(id) {
+function makeWandState(id, count) {
+  const cx = (id + 0.5) / count;
   return {
     id,
     active: false,
     propDetected: false,
     propUntil: -9,
     lastProbeAt: -9,
-    hand: {x: 0.5, y: 0.72},
-    tip: {x: 0.5, y: 0.58},
+    hand: {x: cx, y: 0.72},
+    tip: {x: cx, y: 0.54},
     prevTip: null,
     targetTip: null,
     activeSide: 'right',
     trail: [],
     color: wandColors[id % wandColors.length]
   };
+}
+
+function makeMeadowProps() {
+  const flowerPalette = ['#2d68ff', '#3c7cff', '#2b5ee6', '#ffffff', '#e85bc8', '#ff4c4c'];
+  const flowers = Array.from({length: 76}, (_, i) => ({
+    x: 0.02 + ((i * 0.6180339) % 0.96),
+    y: 0.78 + ((i * 0.371) % 0.19),
+    r: 2.6 + (i % 4) * 1.1,
+    color: flowerPalette[i % flowerPalette.length],
+    phase: (i * 1.37) % tau
+  }));
+  const motes = Array.from({length: 24}, (_, i) => ({
+    x: (i * 0.417) % 1,
+    y: 0.12 + ((i * 0.531) % 0.62),
+    r: 1.8 + (i % 3) * 0.9,
+    phase: i * 1.1,
+    speed: 0.007 + (i % 4) * 0.004
+  }));
+  return {flowers, motes};
 }
 
 function spawnSparkles(g, x, y, color, count = 8, speed = 0.22) {
@@ -275,21 +303,34 @@ function spawnSparkles(g, x, y, color, count = 8, speed = 0.22) {
       life, maxLife: life
     });
   }
-  if (g.particles.length > 220) g.particles.splice(0, g.particles.length - 220);
+  if (g.particles.length > 260) g.particles.splice(0, g.particles.length - 260);
 }
 
-// Convert pattern unit coord [-1, 1] into pixel space centered on stage
-function patternLayout(w, h) {
+// Per-player rune center & radius: 1P centered; 2P left & right; 3-4P side-by-side columns!
+export function patternLayoutForPlayer(playerIndex, count, w, h) {
   const unit = Math.min(w, h);
+  if (count <= 1) {
+    return {
+      cx: w * 0.5,
+      cy: h * 0.49,
+      radius: clamp(unit * 0.255, 74, 200),
+      unit
+    };
+  }
+  const colW = w / count;
+  const cx = count === 2
+    ? (playerIndex === 0 ? w * 0.26 : w * 0.74)
+    : colW * (playerIndex + 0.5);
+  const maxByCol = colW * (count === 2 ? 0.37 : 0.39);
+  const maxByHeight = h * (count === 2 ? 0.245 : 0.215);
   return {
-    cx: w * 0.5,
-    cy: h * 0.51,
-    radius: clamp(unit * 0.265, 76, 210),
+    cx,
+    cy: h * 0.49,
+    radius: clamp(Math.min(maxByCol, maxByHeight), count === 2 ? 56 : 42, count === 2 ? 168 : 132),
     unit
   };
 }
 
-// Minimum distance from point (px, py) to segment (ax, ay)-(bx, by)
 function distPointToSeg(px, py, ax, ay, bx, by) {
   const dx = bx - ax, dy = by - ay;
   const lenSq = dx * dx + dy * dy;
@@ -299,17 +340,21 @@ function distPointToSeg(px, py, ax, ay, bx, by) {
 }
 
 function traceCheckpoints(g, wand, w, h) {
-  const pat = g.pattern;
-  if (!pat || pat.solved || !w || !h) return;
-  const {cx, cy, radius, unit} = patternLayout(w, h);
+  const st = g.stage;
+  if (!st || st.allSolved || !w || !h) return;
+  const slot = st.slots[wand.id];
+  if (!slot || slot.solved) return;
+
+  const {cx, cy, radius} = patternLayoutForPlayer(wand.id, g.playersCount, w, h);
   const ax = (wand.prevTip?.x ?? wand.tip.x) * w;
   const ay = (wand.prevTip?.y ?? wand.tip.y) * h;
   const bx = wand.tip.x * w;
   const by = wand.tip.y * h;
-  const hitR = clamp(unit * 0.088, 30, 62);
+  // Forgiving proportional hit radius scaled to each player's rune size
+  const hitR = clamp(radius * 0.34, 22, 58);
 
   let newlyLit = 0;
-  for (const cp of pat.checkpoints) {
+  for (const cp of slot.checkpoints) {
     if (cp.hit) continue;
     const px = cx + cp.x * radius;
     const py = cy + cp.y * radius;
@@ -317,37 +362,76 @@ function traceCheckpoints(g, wand, w, h) {
       cp.hit = true;
       cp.hitAt = g.elapsed;
       newlyLit++;
-      spawnSparkles(g, px / w, py / h, pat.color, 6, 0.16);
+      spawnSparkles(g, px / w, py / h, st.tpl.color, 5, 0.15);
     }
   }
   if (newlyLit > 0) {
-    g.scores[wand.id] = (g.scores[wand.id] || 0) + newlyLit * 3;
+    // Solo mode awards gentle checkpoint trickle points; Multiplayer strictly scores ONLY the first finisher!
+    if (g.playersCount === 1) {
+      g.scores[wand.id] = (g.scores[wand.id] || 0) + newlyLit * 3;
+    }
     if (g.elapsed - g.lastTickSfx > 0.11) {
       g.lastTickSfx = g.elapsed;
       g.onSfx?.('coin', wand.id);
     }
-    const litCount = pat.checkpoints.filter(c => c.hit).length;
-    if (litCount / pat.checkpoints.length >= COMPLETE_RATIO) {
-      // Complete! Light all remaining checkpoints for full golden flash!
-      for (const cp of pat.checkpoints) {
+    const litCount = slot.checkpoints.filter(c => c.hit).length;
+    if (litCount / slot.checkpoints.length >= COMPLETE_RATIO) {
+      // Complete this player's rune!
+      for (const cp of slot.checkpoints) {
         if (!cp.hit) { cp.hit = true; cp.hitAt = g.elapsed; }
       }
-      pat.solved = true;
-      pat.solvedAt = g.elapsed;
-      g.cleared++;
-      g.combo++;
-      g.shapesDrawn.push(pat.name);
-      const bonus = 100 + Math.min(100, (g.combo - 1) * 20);
-      g.scores[wand.id] = (g.scores[wand.id] || 0) + bonus;
-      g.banner = {
-        text: `✨ ${pat.name} 施法成功！+${bonus}`,
-        sub: `${pat.encounter.icon} ${pat.encounter.title} 完成！`,
-        at: g.elapsed,
-        color: pat.color
-      };
-      g.rings.push({x: cx / w, y: cy / h, color: pat.color, life: 0.72, maxLife: 0.72});
-      spawnSparkles(g, cx / w, cy / h, pat.color, 36, 0.36);
-      g.onSfx?.('star', wand.id);
+      slot.solved = true;
+      slot.solvedAt = g.elapsed;
+      st.finishedOrder.push(wand.id);
+      slot.rank = st.finishedOrder.length;
+
+      const isFirst = st.firstWinnerId === null;
+      if (isFirst) {
+        st.firstWinnerId = wand.id;
+        g.wins[wand.id] = (g.wins[wand.id] || 0) + 1;
+        if (g.playersCount === 1) {
+          g.combo++;
+          const bonus = 100 + Math.min(100, (g.combo - 1) * 20);
+          g.scores[wand.id] = (g.scores[wand.id] || 0) + bonus;
+          g.banner = {
+            text: `✨ ${st.tpl.name} 施法成功！+${bonus}`,
+            at: g.elapsed,
+            color: st.tpl.color
+          };
+        } else {
+          // Multiplayer: ONLY the first player to finish gets the score!
+          g.scores[wand.id] = (g.scores[wand.id] || 0) + MULTI_WIN_POINTS;
+          const sideLabel = g.playersCount === 2 ? (wand.id === 0 ? '左侧 P1' : '右侧 P2') : `P${wand.id + 1}`;
+          g.banner = {
+            text: `👑 ${sideLabel} 率先完成！+${MULTI_WIN_POINTS} 分！等待其他玩家…`,
+            at: g.elapsed,
+            color: '#ffe970'
+          };
+        }
+        g.onSfx?.('star', wand.id);
+      } else {
+        g.onSfx?.('clear', wand.id);
+      }
+
+      g.rings.push({x: cx / w, y: cy / h, radius, color: isFirst ? '#ffe970' : st.tpl.color, life: 0.75, maxLife: 0.75});
+      spawnSparkles(g, cx / w, cy / h, isFirst ? '#ffe970' : st.tpl.color, isFirst ? 34 : 22, 0.34);
+
+      // Advance to the next stage ONLY when ALL players have finished!
+      if (st.slots.every(s => s.solved)) {
+        st.allSolved = true;
+        st.allSolvedAt = g.elapsed;
+        g.cleared++;
+        g.shapesDrawn.push(st.tpl.name);
+        if (g.playersCount > 1) {
+          const wId = st.firstWinnerId;
+          const winnerLabel = g.playersCount === 2 ? (wId === 0 ? '左侧 P1' : '右侧 P2') : `P${wId + 1}`;
+          g.banner = {
+            text: `✨ 全员完成「${st.tpl.name}」！${winnerLabel} 得分，进入下一关！`,
+            at: g.elapsed,
+            color: '#9bffa8'
+          };
+        }
+      }
     }
   }
 }
@@ -367,12 +451,154 @@ function drawMiniStar(ctx, x, y, r, rot, color, points = 4) {
   ctx.fill();
 }
 
+// Small Magic painted-meadow backdrop (full painterly world in demo mode; subtle meadow frame over camera!)
+function drawSmallMagicBackdrop(ctx, w, h, g, cameraVisible) {
+  if (!cameraVisible) {
+    // Full Small Magic sunlit cobalt sky
+    const sky = ctx.createLinearGradient(0, 0, 0, h * 0.72);
+    sky.addColorStop(0, '#2a5bb8');
+    sky.addColorStop(0.52, '#699de0');
+    sky.addColorStop(1, '#c8e0f7');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    // Drifting sunlit clouds
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+    for (let i = 0; i < 4; i++) {
+      const cx = ((w * (0.12 + i * 0.27) + g.elapsed * (5 + i * 1.8)) % (w * 1.25)) - w * 0.12;
+      const cy = h * (0.14 + (i % 2) * 0.06);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, w * 0.10, h * 0.032, 0, 0, tau);
+      ctx.ellipse(cx + w * 0.055, cy + h * 0.01, w * 0.065, h * 0.024, 0, 0, tau);
+      ctx.fill();
+    }
+
+    // Distant misty snow-capped mountain peak
+    const peakX = w * 0.58, peakY = h * 0.22;
+    ctx.fillStyle = 'rgba(155, 186, 226, 0.72)';
+    ctx.beginPath();
+    ctx.moveTo(w * 0.30, h * 0.72);
+    ctx.lineTo(peakX, peakY);
+    ctx.lineTo(w * 0.88, h * 0.72);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(238, 246, 255, 0.62)';
+    ctx.beginPath();
+    ctx.moveTo(peakX, peakY);
+    ctx.lineTo(peakX + w * 0.062, peakY + h * 0.12);
+    ctx.lineTo(peakX + w * 0.02, peakY + h * 0.10);
+    ctx.lineTo(peakX, peakY + h * 0.13);
+    ctx.lineTo(peakX - w * 0.028, peakY + h * 0.095);
+    ctx.lineTo(peakX - w * 0.058, peakY + h * 0.12);
+    ctx.closePath();
+    ctx.fill();
+
+    // Far painted emerald hills
+    const farG = ctx.createLinearGradient(0, h * 0.60, 0, h * 0.88);
+    farG.addColorStop(0, '#4fa148');
+    farG.addColorStop(1, '#265c2e');
+    ctx.fillStyle = farG;
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.70);
+    ctx.quadraticCurveTo(w * 0.24, h * 0.60, w * 0.50, h * 0.66);
+    ctx.quadraticCurveTo(w * 0.76, h * 0.72, w, h * 0.64);
+    ctx.lineTo(w, h); ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Left painted stone keep silhouette
+    const kx = w * 0.10, ky = h * 0.67;
+    const ks = Math.min(w, h) * 0.11;
+    ctx.fillStyle = '#8b95a1'; ctx.strokeStyle = '#4e5864'; ctx.lineWidth = 1.6;
+    ctx.fillRect(kx - ks * 0.5, ky - ks * 0.6, ks, ks * 0.65);
+    ctx.fillRect(kx - ks * 0.65, ky - ks * 0.85, ks * 0.3, ks * 0.9);
+    ctx.fillRect(kx + ks * 0.35, ky - ks * 0.82, ks * 0.3, ks * 0.87);
+    ctx.fillStyle = '#c94c38';
+    ctx.beginPath(); ctx.moveTo(kx - ks * 0.7, ky - ks * 0.84); ctx.lineTo(kx - ks * 0.5, ky - ks * 1.15); ctx.lineTo(kx - ks * 0.3, ky - ks * 0.84); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(kx + ks * 0.3, ky - ks * 0.81); ctx.lineTo(kx + ks * 0.5, ky - ks * 1.10); ctx.lineTo(kx + ks * 0.7, ky - ks * 0.81); ctx.fill();
+
+    // Right painted windmill with spinning sails
+    const mx = w * 0.88, my = h * 0.68;
+    ctx.fillStyle = '#cfc5b2'; ctx.strokeStyle = '#6c6252'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(mx - ks * 0.28, my + ks * 0.05); ctx.lineTo(mx - ks * 0.16, my - ks * 0.82); ctx.lineTo(mx + ks * 0.16, my - ks * 0.82); ctx.lineTo(mx + ks * 0.28, my + ks * 0.05); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#c24e38';
+    ctx.beginPath(); ctx.moveTo(mx - ks * 0.22, my - ks * 0.80); ctx.lineTo(mx, my - ks * 1.08); ctx.lineTo(mx + ks * 0.22, my - ks * 0.80); ctx.closePath(); ctx.fill();
+    ctx.save();
+    ctx.translate(mx, my - ks * 0.72);
+    ctx.rotate(g.elapsed * 0.65);
+    ctx.strokeStyle = '#6e4422'; ctx.lineWidth = Math.max(2.5, ks * 0.06);
+    for (let s = 0; s < 4; s++) {
+      ctx.rotate(Math.PI * 0.5);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -ks * 0.52); ctx.stroke();
+    }
+    ctx.restore();
+
+    // Near painted emerald meadow ground
+    const nearG = ctx.createLinearGradient(0, h * 0.72, 0, h);
+    nearG.addColorStop(0, '#73c93f');
+    nearG.addColorStop(0.55, '#3d9932');
+    nearG.addColorStop(1, '#1d5724');
+    ctx.fillStyle = nearG;
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.76);
+    ctx.quadraticCurveTo(w * 0.5, h * 0.70, w, h * 0.77);
+    ctx.lineTo(w, h); ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Winding warm tan dirt path
+    const pathG = ctx.createLinearGradient(0, h * 0.72, 0, h);
+    pathG.addColorStop(0, '#d7a872');
+    pathG.addColorStop(1, '#8c6240');
+    ctx.fillStyle = pathG;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.485, h * 0.725);
+    ctx.bezierCurveTo(w * 0.46, h * 0.82, w * 0.56, h * 0.89, w * 0.62, h);
+    ctx.lineTo(w * 0.44, h);
+    ctx.bezierCurveTo(w * 0.43, h * 0.89, w * 0.42, h * 0.81, w * 0.515, h * 0.725);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    // Camera mode: preserve clear live camera with subtle Small Magic painterly meadow border at bottom!
+    const botTint = ctx.createLinearGradient(0, h * 0.82, 0, h);
+    botTint.addColorStop(0, 'rgba(34, 96, 40, 0)');
+    botTint.addColorStop(1, 'rgba(26, 74, 34, 0.52)');
+    ctx.fillStyle = botTint;
+    ctx.fillRect(0, h * 0.82, w, h * 0.18);
+  }
+
+  // Painted swaying wildflowers along foreground meadow edge (in both demo & subtle bottom edge in camera mode)
+  const flowers = g.meadow.flowers;
+  for (const fl of flowers) {
+    if (cameraVisible && fl.y < 0.89) continue;
+    const sway = Math.sin(g.elapsed * 2.5 + fl.phase) * 2.2;
+    const fx = fl.x * w + sway;
+    const fy = fl.y * h;
+    ctx.fillStyle = fl.color;
+    ctx.beginPath(); ctx.arc(fx, fy, fl.r, 0, tau); ctx.fill();
+    if (fl.color === '#ffffff') {
+      ctx.fillStyle = '#ffd94a';
+      ctx.beginPath(); ctx.arc(fx, fy, fl.r * 0.42, 0, tau); ctx.fill();
+    }
+  }
+
+  // Floating golden Small Magic fireflies / motes
+  ctx.fillStyle = '#ffe98a';
+  for (const mt of g.meadow.motes) {
+    const mx = ((mt.x + g.elapsed * mt.speed) % 1) * w;
+    const my = (mt.y + Math.sin(g.elapsed * 1.4 + mt.phase) * 0.02) * h;
+    ctx.globalAlpha = (cameraVisible ? 0.38 : 0.65) * (0.5 + 0.5 * Math.sin(g.elapsed * 2.4 + mt.phase));
+    ctx.beginPath(); ctx.arc(mx, my, mt.r, 0, tau); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
 function drawWandVisual(ctx, w, h, unit, wand, elapsed) {
   if (!wand.active) return;
   const hx = wand.hand.x * w, hy = wand.hand.y * h;
   const tx = wand.tip.x * w, ty = wand.tip.y * h;
 
-  // Shimmering magic ink ribbon trail
+  // Shimmering Small Magic golden-arcane ink ribbon trail
   if (wand.trail.length >= 2) {
     ctx.save();
     ctx.lineCap = 'round';
@@ -382,42 +608,44 @@ function drawWandVisual(ctx, w, h, unit, wand, elapsed) {
       const f = i / wand.trail.length;
       const sq = f * f;
       ctx.strokeStyle = wand.color;
-      ctx.globalAlpha = sq * 0.34;
-      ctx.lineWidth = Math.max(4, unit * 0.024 * f);
+      ctx.globalAlpha = sq * 0.36;
+      ctx.lineWidth = Math.max(4, unit * 0.022 * f);
       ctx.beginPath(); ctx.moveTo(a.x * w, a.y * h); ctx.lineTo(b.x * w, b.y * h); ctx.stroke();
 
       ctx.strokeStyle = '#ffef99';
-      ctx.globalAlpha = sq * 0.75;
-      ctx.lineWidth = Math.max(2, unit * 0.011 * f);
+      ctx.globalAlpha = sq * 0.78;
+      ctx.lineWidth = Math.max(2, unit * 0.010 * f);
       ctx.beginPath(); ctx.moveTo(a.x * w, a.y * h); ctx.lineTo(b.x * w, b.y * h); ctx.stroke();
 
       ctx.strokeStyle = '#ffffff';
       ctx.globalAlpha = sq * 0.94;
-      ctx.lineWidth = Math.max(1.2, unit * 0.005 * f);
+      ctx.lineWidth = Math.max(1.2, unit * 0.0045 * f);
       ctx.beginPath(); ctx.moveTo(a.x * w, a.y * h); ctx.lineTo(b.x * w, b.y * h); ctx.stroke();
     }
     ctx.restore();
   }
 
-  // Wand wooden shaft + glowing crystal tip star
+  // Small Magic crooked wooden staff tip + glowing amber-gold & player-color crystal
   ctx.save();
   ctx.lineCap = 'round';
-  ctx.strokeStyle = '#6c3f22';
+  const midX = (hx + tx) * 0.5 + (ty - hy) * 0.10;
+  const midY = (hy + ty) * 0.5 - (tx - hx) * 0.10;
+  ctx.strokeStyle = '#5c361a';
   ctx.lineWidth = Math.max(6, unit * 0.012);
-  ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(tx, ty); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(hx, hy); ctx.quadraticCurveTo(midX, midY, tx, ty); ctx.stroke();
 
-  ctx.strokeStyle = '#f2c17e';
+  ctx.strokeStyle = '#b87c44';
   ctx.lineWidth = Math.max(2.5, unit * 0.0045);
-  ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(tx, ty); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(hx, hy); ctx.quadraticCurveTo(midX, midY, tx, ty); ctx.stroke();
 
-  const tipR = clamp(unit * 0.022, 8, 16) * (1 + Math.sin(elapsed * 14) * 0.14);
-  const grad = ctx.createRadialGradient(tx, ty, 1, tx, ty, tipR * 2.2);
+  const tipR = clamp(unit * 0.020, 8, 15) * (1 + Math.sin(elapsed * 14) * 0.14);
+  const grad = ctx.createRadialGradient(tx, ty, 1, tx, ty, tipR * 2.3);
   grad.addColorStop(0, '#ffffff');
-  grad.addColorStop(0.45, '#fff099cc');
-  grad.addColorStop(0.78, wand.color + '66');
+  grad.addColorStop(0.42, '#ffdb78dd');
+  grad.addColorStop(0.76, wand.color + '66');
   grad.addColorStop(1, wand.color + '00');
   ctx.fillStyle = grad;
-  ctx.beginPath(); ctx.arc(tx, ty, tipR * 2.2, 0, tau); ctx.fill();
+  ctx.beginPath(); ctx.arc(tx, ty, tipR * 2.3, 0, tau); ctx.fill();
   drawMiniStar(ctx, tx, ty, tipR * 1.15, elapsed * 3.5, '#ffffff', 4);
   ctx.restore();
 }
@@ -433,9 +661,11 @@ export const adventureGame = {
       combo: 0,
       shapesDrawn: [],
       bag: [],
-      pattern: null,
+      stage: null,
       scores: Array(count).fill(0),
-      wands: Array.from({length: count}, (_, i) => makeWandState(i)),
+      wins: Array(count).fill(0),
+      wands: Array.from({length: count}, (_, i) => makeWandState(i, count)),
+      meadow: makeMeadowProps(),
       particles: [],
       rings: [],
       banner: null,
@@ -455,14 +685,17 @@ export const adventureGame = {
     const step = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 0));
     g.elapsed += step;
 
-    if (g.pattern) {
-      g.pattern.guidePhase = (g.pattern.guidePhase + step * 0.34) % 1;
-      if (g.pattern.solved && g.elapsed - g.pattern.solvedAt >= 0.85) {
+    if (g.stage) {
+      for (const slot of g.stage.slots) {
+        if (!slot.solved) slot.guidePhase = (slot.guidePhase + step * 0.34) % 1;
+      }
+      const nextDelay = g.playersCount > 1 ? 0.95 : 0.85;
+      if (g.stage.allSolved && g.elapsed - g.stage.allSolvedAt >= nextDelay) {
         nextShuffledPattern(g);
       }
     }
 
-    // Update particles & magic shockwaves
+    // Update particles & shockwave rings
     for (let i = g.particles.length - 1; i >= 0; i--) {
       const p = g.particles[i];
       p.x += p.vx * step;
@@ -479,23 +712,27 @@ export const adventureGame = {
     }
 
     if (cameraVisible) {
+      // Map tracked players left-to-right so physical left player controls left rune, right controls right rune!
+      const ordered = g.playersCount > 1
+        ? [...players].sort((a, b) => (a.center?.x ?? 0.5) - (b.center?.x ?? 0.5))
+        : players;
       const seen = new Set();
       const video = typeof document !== 'undefined' ? document.getElementById('camera') : null;
       const smooth = 1 - Math.exp(-step * 20);
-      for (const p of players) {
-        const wand = g.wands[p.id];
-        if (!wand) continue;
-        seen.add(p.id);
+      ordered.forEach((p, idx) => {
+        const slotId = g.playersCount > 1 ? idx : p.id;
+        const wand = g.wands[slotId];
+        if (!wand) return;
+        seen.add(slotId);
         const candidates = [];
         if (p.leftHand?.score >= 0.35) candidates.push({key: 'left', hand: p.leftHand, wrist: p.leftWrist, elbow: p.leftElbow});
         if (p.rightHand?.score >= 0.35) candidates.push({key: 'right', hand: p.rightHand, wrist: p.rightWrist, elbow: p.rightElbow});
         if (!candidates.length) {
           wand.active = false;
-          continue;
+          return;
         }
         let chosen = candidates[0];
         if (candidates.length === 2) {
-          // Prefer whichever hand is raised higher (smaller y), with small hysteresis to prevent flickering
           const scoreH = c => -c.hand.y + (c.key === wand.activeSide ? 0.045 : 0);
           chosen = scoreH(candidates[1]) > scoreH(candidates[0]) ? candidates[1] : candidates[0];
         }
@@ -527,13 +764,12 @@ export const adventureGame = {
           if (Math.random() < 0.45) spawnSparkles(g, wand.tip.x, wand.tip.y, wand.color, 1, 0.08);
         }
         traceCheckpoints(g, wand, g.lastW, g.lastH);
-      }
+      });
       for (const wand of g.wands) {
         if (!seen.has(wand.id)) wand.active = false;
       }
     }
 
-    // Expire old ink trail segments
     for (const wand of g.wands) {
       wand.trail = wand.trail.filter(pt => g.elapsed - pt.t < 0.65);
     }
@@ -542,11 +778,20 @@ export const adventureGame = {
       g.finished = true;
       const finishCb = g.onFinish;
       const scores = g.scores.slice();
+      let winner = null;
+      if (g.playersCount > 1) {
+        const best = Math.max(...scores);
+        const topPlayers = scores.map((s, i) => (s === best ? i : -1)).filter(i => i >= 0);
+        if (topPlayers.length === 1 && best > 0) winner = topPlayers[0];
+      }
       const details = {
         adventure: true,
+        multiplayer: g.playersCount > 1,
+        winner,
+        wins: g.wins.slice(),
         cleared: g.cleared,
         shapesDrawn: g.shapesDrawn.slice(),
-        completed: g.cleared >= 2
+        completed: g.cleared >= 1 || Math.max(...scores) > 0
       };
       finishCb?.(scores, details);
     }
@@ -557,136 +802,172 @@ export const adventureGame = {
     if (!g || !w || !h) return;
     g.lastW = w;
     g.lastH = h;
-    const {cx, cy, radius, unit} = patternLayout(w, h);
+    const unit = Math.min(w, h);
     ctx.save();
 
-    // Enchanted adventure backdrop in demo mode, or subtle magical vignette over live camera
-    if (!cameraVisible) {
-      const bg = ctx.createLinearGradient(0, 0, w, h);
-      bg.addColorStop(0, '#131033');
-      bg.addColorStop(0.52, '#27154f');
-      bg.addColorStop(1, '#122c45');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, w, h);
-      // Twinkling enchanted starfield
-      for (let i = 0; i < 28; i++) {
-        const sx = ((i * 197.3) % 100) / 100 * w;
-        const sy = ((i * 89.7 + 17) % 100) / 100 * h;
-        const tw = 0.35 + 0.65 * Math.abs(Math.sin(g.elapsed * (1.2 + (i % 5) * 0.4) + i));
-        ctx.fillStyle = i % 3 === 0 ? '#ffe970' : '#b7e8ff';
-        ctx.globalAlpha = tw * 0.6;
-        ctx.beginPath(); ctx.arc(sx, sy, 1.5 + (i % 3), 0, tau); ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-    } else {
-      // Gentle dark halo behind the rune so glowing lines stay super legible over live camera
-      const halo = ctx.createRadialGradient(cx, cy, radius * 0.25, cx, cy, radius * 1.55);
-      halo.addColorStop(0, 'rgba(20, 12, 42, 0.36)');
-      halo.addColorStop(0.7, 'rgba(20, 12, 42, 0.16)');
-      halo.addColorStop(1, 'rgba(20, 12, 42, 0)');
-      ctx.fillStyle = halo;
-      ctx.beginPath(); ctx.arc(cx, cy, radius * 1.55, 0, tau); ctx.fill();
-    }
+    // Small Magic painted-meadow backdrop / camera frame
+    drawSmallMagicBackdrop(ctx, w, h, g, cameraVisible);
 
-    // Outer subtle magic circle around the target pattern
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(g.elapsed * 0.16);
-    ctx.strokeStyle = 'rgba(180, 165, 255, 0.28)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([8, 10]);
-    ctx.beginPath();
-    ctx.arc(0, 0, radius * 1.18, 0, tau);
-    ctx.stroke();
-    ctx.restore();
-
-    // Target Magic Pattern Rune!
-    const pat = g.pattern;
-    if (pat) {
-      const solvedAge = pat.solved ? Math.min(1, (g.elapsed - pat.solvedAt) / 0.85) : 0;
-      const scaleBoost = pat.solved ? 1 + Math.sin(solvedAge * Math.PI) * 0.12 : 1;
-      const r = radius * scaleBoost;
-
+    // Subtle vertical golden rune dividers when 2+ players are racing side-by-side
+    if (g.playersCount > 1) {
       ctx.save();
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-
-      // Base translucent dashed pattern outline
-      ctx.beginPath();
-      pat.verts.forEach(([vx, vy], idx) => {
-        const px = cx + vx * r, py = cy + vy * r;
-        if (idx === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      });
-      ctx.strokeStyle = pat.solved ? '#ffe970' : 'rgba(255, 255, 255, 0.32)';
-      ctx.lineWidth = pat.solved ? Math.max(8, unit * 0.022) : Math.max(5, unit * 0.014);
-      if (!pat.solved) ctx.setLineDash([12, 10]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Illuminated golden magic lines connecting adjacent lit checkpoints
-      const cps = pat.checkpoints;
-      for (let i = 1; i < cps.length; i++) {
-        if (!cps[i - 1].hit || !cps[i].hit) continue;
-        const ax = cx + cps[i - 1].x * r, ay = cy + cps[i - 1].y * r;
-        const bx = cx + cps[i].x * r, by = cy + cps[i].y * r;
-        ctx.strokeStyle = pat.color;
-        ctx.globalAlpha = 0.45;
-        ctx.lineWidth = Math.max(12, unit * 0.028);
-        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
-
-        ctx.strokeStyle = '#fff5ad';
-        ctx.globalAlpha = 0.92;
-        ctx.lineWidth = Math.max(5, unit * 0.011);
-        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-
-      // Glowing checkpoint pearls along the pattern
-      const dotR = clamp(unit * 0.013, 5, 10);
-      for (const cp of cps) {
-        const px = cx + cp.x * r, py = cy + cp.y * r;
-        if (cp.hit) {
-          ellipse(ctx, px, py, dotR * 1.35, dotR * 1.35, '#ffffff', pat.color);
-        } else {
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
-          ctx.beginPath(); ctx.arc(px, py, dotR * 0.72, 0, tau); ctx.fill();
-        }
-      }
-
-      // Animated guide fairy comet orbiting the pattern to show how to draw it
-      if (!pat.solved && cps.length >= 2) {
-        const idxF = pat.guidePhase * (cps.length - 1);
-        const i0 = Math.floor(idxF);
-        const i1 = Math.min(cps.length - 1, i0 + 1);
-        const t = idxF - i0;
-        const gx = cx + (cps[i0].x + (cps[i1].x - cps[i0].x) * t) * r;
-        const gy = cy + (cps[i0].y + (cps[i1].y - cps[i0].y) * t) * r;
-        const gr = clamp(unit * 0.022, 8, 15);
-        const gg = ctx.createRadialGradient(gx, gy, 1, gx, gy, gr * 2.1);
-        gg.addColorStop(0, '#ffffff');
-        gg.addColorStop(0.5, pat.color + 'bb');
-        gg.addColorStop(1, pat.color + '00');
-        ctx.fillStyle = gg;
-        ctx.beginPath(); ctx.arc(gx, gy, gr * 2.1, 0, tau); ctx.fill();
-        drawMiniStar(ctx, gx, gy, gr, g.elapsed * 4, '#ffffff', 4);
+      ctx.strokeStyle = 'rgba(255, 233, 138, 0.34)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 10]);
+      for (let i = 1; i < g.playersCount; i++) {
+        const x = (w * i) / g.playersCount;
+        ctx.beginPath();
+        ctx.moveTo(x, h * 0.14);
+        ctx.lineTo(x, h * 0.84);
+        ctx.stroke();
       }
       ctx.restore();
     }
 
-    // Expanding spell completion rings
+    // Draw each player's magic rune slot!
+    const st = g.stage;
+    if (st) {
+      const tpl = st.tpl;
+      for (let i = 0; i < st.slots.length; i++) {
+        const slot = st.slots[i];
+        const {cx, cy, radius} = patternLayoutForPlayer(i, g.playersCount, w, h);
+        const pColor = wandColors[i % wandColors.length];
+
+        // Soft arcane slate-indigo halo behind each rune so glowing gold/cyan lines pop cleanly!
+        const halo = ctx.createRadialGradient(cx, cy, radius * 0.18, cx, cy, radius * 1.48);
+        halo.addColorStop(0, cameraVisible ? 'rgba(18, 22, 42, 0.42)' : 'rgba(18, 26, 48, 0.48)');
+        halo.addColorStop(0.7, cameraVisible ? 'rgba(18, 22, 42, 0.18)' : 'rgba(18, 26, 48, 0.22)');
+        halo.addColorStop(1, 'rgba(18, 22, 42, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath(); ctx.arc(cx, cy, radius * 1.48, 0, tau); ctx.fill();
+
+        // Rotating ancient stone-circle arcane ring
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(g.elapsed * (i % 2 === 0 ? 0.18 : -0.18));
+        ctx.strokeStyle = slot.solved ? 'rgba(255, 233, 117, 0.72)' : 'rgba(255, 238, 175, 0.34)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 9]);
+        ctx.beginPath(); ctx.arc(0, 0, radius * 1.16, 0, tau); ctx.stroke();
+        ctx.restore();
+
+        // Per-player zone label above rune in multiplayer
+        if (g.playersCount > 1) {
+          const lit = slot.checkpoints.filter(c => c.hit).length;
+          const pct = slot.solved ? 100 : Math.min(99, Math.round((lit / Math.max(1, slot.checkpoints.length * COMPLETE_RATIO)) * 100));
+          const tagY = cy - radius * 1.26;
+          const tagText = slot.solved
+            ? (slot.rank === 1 ? `👑 P${i + 1} 先画完 +${MULTI_WIN_POINTS}` : `✓ P${i + 1} 已完成`)
+            : `P${i + 1} · ${pct}%`;
+          ctx.save();
+          const tfz = clamp(unit * 0.026, 11, 15);
+          ctx.font = `850 ${tfz}px system-ui, "PingFang SC", sans-serif`;
+          const tw = ctx.measureText(tagText).width + 22;
+          panel(ctx, cx - tw * 0.5, tagY - 13, tw, 26, 13, 'rgba(18, 22, 36, 0.84)', slot.rank === 1 ? '#ffe970' : pColor);
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = slot.rank === 1 ? '#fff49c' : '#f7f9ff';
+          ctx.fillText(tagText, cx, tagY);
+          ctx.restore();
+        }
+
+        const solvedAge = slot.solved ? Math.min(1, (g.elapsed - slot.solvedAt) / 0.85) : 0;
+        const r = radius * (slot.solved ? 1 + Math.sin(solvedAge * Math.PI) * 0.10 : 1);
+
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        // Dashed rune template outline
+        ctx.beginPath();
+        tpl.verts.forEach(([vx, vy], idx) => {
+          const px = cx + vx * r, py = cy + vy * r;
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.strokeStyle = slot.solved ? '#ffe970' : 'rgba(255, 248, 225, 0.42)';
+        ctx.lineWidth = slot.solved ? Math.max(6, r * 0.095) : Math.max(4, r * 0.065);
+        if (!slot.solved) ctx.setLineDash([10, 9]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Glowing illuminated segments between hit checkpoints
+        const cps = slot.checkpoints;
+        for (let k = 1; k < cps.length; k++) {
+          if (!cps[k - 1].hit || !cps[k].hit) continue;
+          const ax = cx + cps[k - 1].x * r, ay = cy + cps[k - 1].y * r;
+          const bx = cx + cps[k].x * r, by = cy + cps[k].y * r;
+          ctx.strokeStyle = slot.rank === 1 ? '#ffe970' : tpl.color;
+          ctx.globalAlpha = 0.46;
+          ctx.lineWidth = Math.max(10, r * 0.13);
+          ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+
+          ctx.strokeStyle = '#fff7bd';
+          ctx.globalAlpha = 0.94;
+          ctx.lineWidth = Math.max(4, r * 0.055);
+          ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+
+        // Checkpoint pearls
+        const dotR = clamp(r * 0.052, 4, 9);
+        for (const cp of cps) {
+          const px = cx + cp.x * r, py = cy + cp.y * r;
+          if (cp.hit) {
+            ellipse(ctx, px, py, dotR * 1.32, dotR * 1.32, '#ffffff', slot.rank === 1 ? '#ffe970' : tpl.color);
+          } else {
+            ctx.fillStyle = 'rgba(255, 250, 232, 0.55)';
+            ctx.beginPath(); ctx.arc(px, py, dotR * 0.72, 0, tau); ctx.fill();
+          }
+        }
+
+        // Orbiting golden fairy comet guide while this player is still tracing
+        if (!slot.solved && cps.length >= 2) {
+          const idxF = slot.guidePhase * (cps.length - 1);
+          const i0 = Math.floor(idxF);
+          const i1 = Math.min(cps.length - 1, i0 + 1);
+          const t = idxF - i0;
+          const gx = cx + (cps[i0].x + (cps[i1].x - cps[i0].x) * t) * r;
+          const gy = cy + (cps[i0].y + (cps[i1].y - cps[i0].y) * t) * r;
+          const gr = clamp(r * 0.095, 7, 14);
+          const gg = ctx.createRadialGradient(gx, gy, 1, gx, gy, gr * 2.1);
+          gg.addColorStop(0, '#ffffff');
+          gg.addColorStop(0.5, tpl.color + 'cc');
+          gg.addColorStop(1, tpl.color + '00');
+          ctx.fillStyle = gg;
+          ctx.beginPath(); ctx.arc(gx, gy, gr * 2.1, 0, tau); ctx.fill();
+          drawMiniStar(ctx, gx, gy, gr, g.elapsed * 4, '#ffffff', 4);
+        }
+
+        // Waiting status stamp when this player finished early and waits for others!
+        if (slot.solved && !st.allSolved && g.playersCount > 1) {
+          const waitText = slot.rank === 1 ? '👑 先画完得分！等待队友…' : '✓ 已完成！等待其他玩家…';
+          const wfz = clamp(unit * 0.025, 11, 15);
+          ctx.font = `850 ${wfz}px system-ui, "PingFang SC", sans-serif`;
+          const ww = ctx.measureText(waitText).width + 24;
+          panel(ctx, cx - ww * 0.5, cy - 16, ww, 32, 16, 'rgba(20, 24, 38, 0.88)', '#ffe970');
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#fff5a6';
+          ctx.fillText(waitText, cx, cy);
+        }
+        ctx.restore();
+      }
+    }
+
+    // Expanding completion rings
     for (const ring of g.rings) {
       const t = 1 - ring.life / ring.maxLife;
-      const rad = radius * (0.9 + t * 0.65);
+      const rad = (ring.radius || unit * 0.2) * (0.9 + t * 0.65);
       ctx.save();
       ctx.globalAlpha = (1 - t) * 0.85;
       ctx.strokeStyle = ring.color;
-      ctx.lineWidth = Math.max(3, (1 - t) * 14);
+      ctx.lineWidth = Math.max(3, (1 - t) * 12);
       ctx.beginPath(); ctx.arc(ring.x * w, ring.y * h, rad, 0, tau); ctx.stroke();
       ctx.restore();
     }
 
-    // Sparkling stardust particles
+    // Sparkling golden stardust particles
     for (const p of g.particles) {
       ctx.save();
       ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
@@ -694,83 +975,91 @@ export const adventureGame = {
       ctx.restore();
     }
 
-    // Active player magic wands + glowing ink trails
+    // Active crooked wooden wands + glowing trails
     for (const wand of g.wands) {
       drawWandVisual(ctx, w, h, unit, wand, g.elapsed);
     }
 
-    // Top Adventure HUD (left: encounter & cleared count, center: timer, right: total score)
+    // Top HUD (Small Magic warm twilight-gold pills)
     const pad = clamp(unit * 0.022, 10, 18);
     const hudH = clamp(unit * 0.068, 30, 42);
-    const fz = clamp(unit * 0.029, 12, 16);
+    const fz = clamp(unit * 0.028, 12, 16);
     const remain = Math.max(0, Math.ceil(ROUND_SECONDS - g.elapsed));
 
     ctx.save();
     ctx.font = `800 ${fz}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
     ctx.textBaseline = 'middle';
 
-    // Left badge: current adventure encounter
-    const leftText = pat ? `${pat.encounter.icon} ${pat.encounter.title} · 已画 ${g.cleared}` : `🔮 已画 ${g.cleared}`;
+    const leftText = st ? `${st.encounter.icon} 第 ${g.cleared + 1} 关 · ${st.tpl.name}` : `🔮 第 ${g.cleared + 1} 关`;
     const leftW = Math.min(w * 0.42, ctx.measureText(leftText).width + 24);
-    panel(ctx, pad, pad, leftW, hudH, hudH * 0.5, 'rgba(24, 15, 48, 0.82)', '#a78bfa88');
+    panel(ctx, pad, pad, leftW, hudH, hudH * 0.5, 'rgba(18, 22, 34, 0.84)', '#ffe97588');
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#f8f5ff';
+    ctx.fillStyle = '#fff8e8';
     ctx.fillText(leftText, pad + 12, pad + hudH * 0.5, leftW - 24);
 
-    // Center timer pill
     const timerW = clamp(unit * 0.14, 58, 80);
-    panel(ctx, w * 0.5 - timerW * 0.5, pad, timerW, hudH, hudH * 0.5, 'rgba(24, 15, 48, 0.88)', remain <= 10 ? '#ff6b6b' : '#ffe45e');
+    panel(ctx, w * 0.5 - timerW * 0.5, pad, timerW, hudH, hudH * 0.5, 'rgba(18, 22, 34, 0.88)', remain <= 10 ? '#ff6b6b' : '#ffe45e');
     ctx.textAlign = 'center';
     ctx.fillStyle = remain <= 10 ? '#ff7b7b' : '#ffe970';
     ctx.fillText(`${remain}s`, w * 0.5, pad + hudH * 0.5);
 
-    // Right score pill
     const totalScore = g.scores.reduce((a, b) => a + b, 0);
     const rightText = g.playersCount > 1
       ? g.scores.map((s, i) => `P${i + 1}:${s}`).join(' · ')
       : `⭐ ${totalScore} 分`;
-    const rightW = Math.min(w * 0.36, Math.max(92, ctx.measureText(rightText).width + 24));
-    panel(ctx, w - pad - rightW, pad, rightW, hudH, hudH * 0.5, 'rgba(24, 15, 48, 0.82)', '#74e4ff88');
+    const rightW = Math.min(w * 0.38, Math.max(96, ctx.measureText(rightText).width + 24));
+    panel(ctx, w - pad - rightW, pad, rightW, hudH, hudH * 0.5, 'rgba(18, 22, 34, 0.84)', '#74e4ff88');
     ctx.textAlign = 'right';
     ctx.fillStyle = '#fff5b3';
     ctx.fillText(rightText, w - pad - 12, pad + hudH * 0.5, rightW - 24);
 
-    // Bottom target shape prompt + live trace completion progress bar
-    if (pat) {
-      const lit = pat.checkpoints.filter(c => c.hit).length;
-      const pct = Math.min(100, Math.round((lit / Math.max(1, pat.checkpoints.length * COMPLETE_RATIO)) * 100));
-      const boxW = Math.min(w - pad * 2, clamp(unit * 0.62, 230, 380));
-      const boxH = clamp(unit * 0.115, 48, 66);
+    // Bottom prompt card
+    if (st) {
+      const boxW = Math.min(w - pad * 2, clamp(unit * 0.72, 260, 460));
+      const boxH = clamp(unit * 0.105, 44, 60);
       const bx = w * 0.5 - boxW * 0.5;
       const by = h - boxH - pad;
-      panel(ctx, bx, by, boxW, boxH, 16, 'rgba(22, 14, 46, 0.88)', pat.solved ? '#ffe970' : pat.color);
+      panel(ctx, bx, by, boxW, boxH, 16, 'rgba(18, 22, 34, 0.86)', st.allSolved ? '#ffe970' : st.tpl.color);
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#ffffff';
-      ctx.font = `850 ${clamp(unit * 0.034, 14, 19)}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
-      const promptLine = pat.solved
-        ? `✨ ${pat.name} 施法成功！`
-        : `🪄 用魔法棒画出：${pat.name}（${pct}%）`;
+      ctx.fillStyle = '#fffaf0';
+      ctx.font = `850 ${clamp(unit * 0.030, 13, 18)}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
+
+      let promptLine = '';
+      let pct = 0;
+      if (g.playersCount === 1) {
+        const slot = st.slots[0];
+        const lit = slot.checkpoints.filter(c => c.hit).length;
+        pct = slot.solved ? 100 : Math.min(99, Math.round((lit / Math.max(1, slot.checkpoints.length * COMPLETE_RATIO)) * 100));
+        promptLine = slot.solved ? `✨ ${st.tpl.name} 施法成功！` : `🪄 用魔杖画出：${st.tpl.name}（${pct}%）`;
+      } else {
+        const doneCount = st.slots.filter(s => s.solved).length;
+        pct = Math.round((doneCount / g.playersCount) * 100);
+        promptLine = st.allSolved
+          ? `✨ 全员完成「${st.tpl.name}」！即将进入下一关`
+          : st.firstWinnerId !== null
+            ? `👑 P${st.firstWinnerId + 1} 率先得分！等待其余玩家画完（${doneCount}/${g.playersCount}）`
+            : `🪄 ${g.playersCount}人竞速画出「${st.tpl.name}」· 先画完得分！`;
+      }
       ctx.fillText(promptLine, w * 0.5, by + boxH * 0.36, boxW - 24);
-      // Progress track inside bottom card
       const barW = boxW - 32;
-      const barH = 8;
+      const barH = 7;
       const barX = bx + 16;
-      const barY = by + boxH - 16;
-      panel(ctx, barX, barY, barW, barH, 4, 'rgba(255, 255, 255, 0.18)');
+      const barY = by + boxH - 14;
+      panel(ctx, barX, barY, barW, barH, 3.5, 'rgba(255, 255, 255, 0.18)');
       if (pct > 0) {
-        panel(ctx, barX, barY, Math.max(8, barW * (pct / 100)), barH, 4, pat.solved ? '#ffe970' : pat.color);
+        panel(ctx, barX, barY, Math.max(8, barW * (pct / 100)), barH, 3.5, st.allSolved ? '#ffe970' : st.tpl.color);
       }
     }
 
-    // Floating spell cast celebration banner
-    if (g.banner && g.elapsed - g.banner.at < 1.15) {
-      const age = (g.elapsed - g.banner.at) / 1.15;
-      const by = h * 0.22 - unit * 0.05 * age;
-      const bfz = clamp(unit * 0.048, 17, 28);
+    // Floating celebration banner
+    if (g.banner && g.elapsed - g.banner.at < 1.35) {
+      const age = (g.elapsed - g.banner.at) / 1.35;
+      const by = h * 0.17 - unit * 0.04 * age;
+      const bfz = clamp(unit * 0.038, 15, 24);
       ctx.globalAlpha = 1 - age * age;
       ctx.font = `900 ${bfz}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
       const bw = Math.min(w - 24, ctx.measureText(g.banner.text).width + 36);
-      panel(ctx, w * 0.5 - bw * 0.5, by - bfz * 0.9, bw, bfz * 1.8, bfz * 0.9, 'rgba(28, 14, 54, 0.92)', '#ffe970');
+      panel(ctx, w * 0.5 - bw * 0.5, by - bfz * 0.9, bw, bfz * 1.8, bfz * 0.9, 'rgba(20, 22, 38, 0.92)', '#ffe970');
       ctx.textAlign = 'center';
       ctx.fillStyle = '#fff59c';
       ctx.fillText(g.banner.text, w * 0.5, by, bw - 20);
@@ -783,14 +1072,18 @@ export const adventureGame = {
   pointer(x, y, id = 0, tap = false) {
     const g = game;
     if (!g || g.finished) return;
-    const wand = g.wands[id] || g.wands[0];
-    if (!wand) return;
     const nx = clamp(x, 0.03, 0.97);
     const ny = clamp(y, 0.06, 0.94);
+    // In multiplayer demo mode, route pointer directly to whichever player column it touches!
+    const slotId = g.playersCount > 1
+      ? clamp(Math.floor(nx * g.playersCount), 0, g.playersCount - 1)
+      : id;
+    const wand = g.wands[slotId] || g.wands[0];
+    if (!wand) return;
     wand.active = true;
     wand.prevTip = tap ? {x: nx, y: ny} : {x: wand.tip.x, y: wand.tip.y};
     wand.tip = {x: nx, y: ny};
-    wand.hand = {x: clamp(nx + 0.06, 0.03, 0.97), y: clamp(ny + 0.11, 0.06, 0.97)};
+    wand.hand = {x: clamp(nx + 0.05, 0.03, 0.97), y: clamp(ny + 0.10, 0.06, 0.97)};
     wand.trail.push({x: nx, y: ny, t: g.elapsed});
     if (wand.trail.length > 26) wand.trail.shift();
     if (tap || Math.random() < 0.4) spawnSparkles(g, nx, ny, wand.color, tap ? 5 : 1, 0.12);
@@ -799,18 +1092,18 @@ export const adventureGame = {
 
   action(id = 0, move = 'trace') {
     const g = game;
-    if (!g || g.finished || !g.pattern) return;
+    if (!g || g.finished || !g.stage) return;
     if (move === 'skip') {
       g.combo = 0;
       nextShuffledPattern(g);
       return;
     }
-    if (g.pattern.solved) return;
     const wand = g.wands[id] || g.wands[0];
-    const pat = g.pattern;
-    const {cx, cy, radius} = patternLayout(g.lastW, g.lastH);
-    const unlit = pat.checkpoints.filter(c => !c.hit);
-    const batch = Math.max(4, Math.ceil(pat.checkpoints.length * 0.28));
+    const slot = g.stage.slots[wand.id];
+    if (!slot || slot.solved) return;
+    const {cx, cy, radius} = patternLayoutForPlayer(wand.id, g.playersCount, g.lastW, g.lastH);
+    const unlit = slot.checkpoints.filter(c => !c.hit);
+    const batch = Math.max(4, Math.ceil(slot.checkpoints.length * 0.30));
     const slice = unlit.slice(0, batch);
     wand.active = true;
     for (const cp of slice) {
@@ -818,11 +1111,11 @@ export const adventureGame = {
       const ny = clamp((cy + cp.y * radius) / g.lastH, 0.06, 0.94);
       wand.prevTip = {x: wand.tip.x, y: wand.tip.y};
       wand.tip = {x: nx, y: ny};
-      wand.hand = {x: clamp(nx + 0.06, 0.03, 0.97), y: clamp(ny + 0.11, 0.06, 0.97)};
+      wand.hand = {x: clamp(nx + 0.05, 0.03, 0.97), y: clamp(ny + 0.10, 0.06, 0.97)};
       wand.trail.push({x: nx, y: ny, t: g.elapsed});
       if (wand.trail.length > 26) wand.trail.shift();
       traceCheckpoints(g, wand, g.lastW, g.lastH);
-      if (pat.solved) break;
+      if (slot.solved) break;
     }
   },
 
