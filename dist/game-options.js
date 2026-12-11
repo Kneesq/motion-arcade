@@ -19,7 +19,7 @@ function loadPreferences() {
     playerColors.push(paletteKeys.includes(key) && !playerColors.includes(key)
       ? key : paletteKeys.find(candidate => !playerColors.includes(candidate)));
   }
-  const runnerEnv = ['sky', 'forest', 'ocean', 'minion'].includes(saved?.runnerEnv) ? saved.runnerEnv : 'sky';
+  const runnerEnv = ['sky', 'forest', 'ocean', 'minion', 'meadow'].includes(saved?.runnerEnv) ? saved.runnerEnv : 'meadow';
   const savedBgm = typeof saved?.bgm === 'string' ? saved.bgm : '';
   const bgm = (bgmChoices.includes(savedBgm) || savedBgm.startsWith('cloud:')) ? savedBgm : 'auto';
   const skin = ['balloon', 'bubble', 'minion'].includes(saved?.skin) ? saved.skin : 'balloon';
@@ -74,6 +74,7 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
     <fieldset data-setting="runnerEnv">
       <legend>跑酷环境</legend>
       <div class="segments">
+        <button type="button" data-choice="meadow">奇幻草原</button>
         <button type="button" data-choice="sky">天空</button>
         <button type="button" data-choice="forest">森林</button>
         <button type="button" data-choice="ocean">海洋</button>

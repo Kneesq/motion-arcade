@@ -1,5 +1,5 @@
 import {polygon, ellipse, panel} from './canvas-shapes.js';
-import {scenes, createScenery, horizonScene, drawRoadside, updateAmbientAnimals, drawAmbientAnimals, drawAnimalSprite} from './runner-world.js';
+import {scenes, createScenery, horizonScene, drawRoadside, updateAmbientAnimals, drawAmbientAnimals, drawAnimalSprite} from './runner-world.js?v=2';
 
 // Camera gestures and touch input use the same player IDs and scoring windows.
 const ink = '#343044';
@@ -18,7 +18,7 @@ function label(ctx, value, x, y, size, color = ink, align = 'left', weight = 700
 }
 
 const actionLabels = {left:'向左移', right:'向右移', jump:'跳起来', duck:'蹲下来'};
-const envIndex = {sky:0, forest:1, ocean:2, minion:3};
+const envIndex = {sky:0, forest:1, ocean:2, minion:3, meadow:4};
 const gateOrders = [
   ['jump','duck','jump','duck','duck','jump','jump','duck','duck','jump','duck','jump'],
   ['duck','jump','duck','jump','jump','duck','duck','jump','jump','duck','jump','duck']
@@ -860,6 +860,79 @@ function drawRunner(ctx, w, h, c, age, view, player, slotOffset = 0, showTag = f
 
     if (showTag && player) {
       label(ctx, 'P' + (player.id + 1), 0, topY + bh * 0.80, Math.max(9, s * 0.34), '#fffdf3', 'center', 850);
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (c.scene === 4) {
+    // Small Magic theme: rear-view purple-robed wizard runner wielding a crooked glowing wooden staff!
+    const bw = s * 0.56 * wide;
+    const bh = s * 1.18 * crouch;
+    const topY = -bh - s * 0.04;
+    const edge = '#241545';
+    const capeSway = Math.sin(age * 10 + (player?.id || 0)) * s * 0.07;
+
+    // Flowing purple wizard cloak
+    ctx.fillStyle = '#472d78';
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = Math.max(1.8, s * 0.055);
+    ctx.beginPath();
+    ctx.moveTo(-bw * 0.72, topY + bh * 0.30);
+    ctx.lineTo(bw * 0.72, topY + bh * 0.30);
+    ctx.lineTo(bw * 1.05 + capeSway, -s * 0.02);
+    ctx.lineTo(-bw * 1.05 + capeSway, -s * 0.02);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Dark waist sash wrap (Small Magic wizard detail)
+    ctx.fillStyle = '#251a36';
+    ctx.fillRect(-bw * 0.76, topY + bh * 0.62, bw * 1.52, bh * 0.16);
+
+    // Left balancing arm
+    const lArmY = topY + bh * 0.45 + (jumpAmt > 0.15 ? -s * 0.48 * jumpAmt : swing * s * 0.16);
+    stroke(ctx, [[-bw * 0.66, topY + bh * 0.38], [-bw * 1.18, lArmY]], Math.max(2.6, s * 0.18), '#5a3a94');
+
+    // Right arm holding crooked wooden staff with glowing amber-orange crystal!
+    const rHandX = bw * 1.12;
+    const rHandY = topY + bh * 0.42 + (jumpAmt > 0.15 ? -s * 0.52 * jumpAmt : -swing * s * 0.14);
+    stroke(ctx, [[bw * 0.66, topY + bh * 0.38], [rHandX, rHandY]], Math.max(2.6, s * 0.18), '#5a3a94');
+    const staffTopX = rHandX + s * 0.24;
+    const staffTopY = rHandY - s * 0.92;
+    ctx.strokeStyle = '#6e4220';
+    ctx.lineWidth = Math.max(2.4, s * 0.12);
+    ctx.beginPath();
+    ctx.moveTo(rHandX - s * 0.08, rHandY + s * 0.42);
+    ctx.lineTo(rHandX + s * 0.12, rHandY - s * 0.54);
+    ctx.quadraticCurveTo(staffTopX + s * 0.16, staffTopY - s * 0.05, staffTopX - s * 0.04, staffTopY + s * 0.10);
+    ctx.stroke();
+    // Glowing amber staff crystal aura
+    const aura = ctx.createRadialGradient(staffTopX, staffTopY + s * 0.04, 1, staffTopX, staffTopY + s * 0.04, s * 0.42);
+    aura.addColorStop(0, '#fff8c4');
+    aura.addColorStop(0.45, 'rgba(255,168,46,0.75)');
+    aura.addColorStop(1, 'rgba(255,110,24,0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(staffTopX, staffTopY + s * 0.04, s * 0.42, 0, tau);
+    ctx.fill();
+    ellipse(ctx, staffTopX, staffTopY + s * 0.04, s * 0.11, s * 0.11, '#fff9db', '#ff8c24');
+
+    // Wizard head & pointed violet wizard hat
+    ellipse(ctx, 0, topY + bh * 0.16, s * 0.28, s * 0.26, '#e8bc9c', '#6e4633');
+    ctx.fillStyle = '#583796';
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = Math.max(1.6, s * 0.05);
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.50, topY + bh * 0.08);
+    ctx.lineTo(s * 0.50, topY + bh * 0.08);
+    ctx.lineTo(-s * 0.10 + capeSway * 0.5, topY - s * 0.52);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    if (showTag && player) {
+      label(ctx, 'P' + (player.id + 1), 0, topY + bh * 0.72, Math.max(9, s * 0.34), '#fff5cc', 'center', 850);
     }
     ctx.restore();
     return;

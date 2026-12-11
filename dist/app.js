@@ -1,12 +1,12 @@
 import {MotionTracker} from './tracker.js?v=11';
 import {balloonGame, balloonPalette} from './arcade.js';
-import {runnerGame} from './runner.js?v=5';
-import {mountGameOptions} from './game-options.js?v=10';
+import {runnerGame} from './runner.js?v=6';
+import {mountGameOptions} from './game-options.js?v=11';
 import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=10';
 import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=11';
 import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=14';
 import {duelGame} from './duel.js?v=3';
-import {adventureGame} from './adventure.js?v=1';
+import {adventureGame} from './adventure.js?v=2';
 import {smallMagicGame} from './small-magic.js?v=1';
 import {startCelebration, stopCelebration} from './celebration.js?v=1';
 
@@ -15,10 +15,10 @@ const icon = name => '<svg aria-hidden="true"><use href="#i-' + name + '"/></svg
 const games = [
   {id:'balloon', title:'气球爆破', en:'BALLOON POP', tag:'反应挑战', detail:'挥动双手，戳破从天而降的气球、泡泡与小黄人！', short:'戳破气球、泡泡与小黄人，多人还可挑战专属颜色。', meta:'动作捕捉', game:balloonGame},
   {id:'dance', title:'节拍舞台', en:'BEAT STUDIO', tag:'音乐节奏', detail:'上传喜欢的歌，用 18 种动作编排自己的舞步。', short:'跟拍横划、摆手、跳跃、深蹲，自由组合舞步。', meta:'自由编舞', game:danceGame},
-  {id:'runner', title:'冒险跑酷', en:'RUSH RUN', tag:'冒险闯关', detail:'第一视角跑过天空、森林、海洋或小黄人乐园，跳起与下蹲越障！', short:'第一视角跑酷，支持天空、森林、海洋与小黄人乐园。', meta:'第一视角', game:runnerGame},
+  {id:'runner', title:'冒险跑酷', en:'RUSH RUN', tag:'冒险闯关', detail:'第一视角跑过奇幻草原、天空、森林、海洋或小黄人乐园，跳起与下蹲越障！', short:'第一视角跑酷，含奇幻草原油画风、天空、森林、海洋与小黄人乐园。', meta:'第一视角', game:runnerGame},
   {id:'freestyle', title:'自由热舞', en:'FREE DANCE', tag:'自由舞动', detail:'上传喜欢的歌曲，手脚自带闪亮小星星与流星拖尾，随音乐自由热舞即可实时打分！', short:'手脚定位闪亮小星星，挥舞画流星随音乐自由热舞得分。', meta:'自由热舞', game:freestyleGame, art:'assets/freestyle.svg'},
   {id:'duel', title:'魔法对决', en:'MAGIC DUEL', tag:'雷火对战', detail:'左边雷电法师 vs 右边烈焰法师！追踪画面内棒子最高点，大幅度挥动发射慢速雷电或烈焰；双方魔法碰撞后快速晃动魔杖互相推挤，推到对手位置即可引爆！', short:'街霸风血条雷火魔法对战，大幅挥动施法并碰撞推挤引爆。', meta:'雷火对决', playersLabel:'1–2 人', game:duelGame, art:'assets/duel.svg'},
-  {id:'adventure', title:'魔法冒险', en:'MAGIC ADVENTURE', tag:'魔杖绘阵', detail:'挥动魔法棒画出屏幕上随机出现的魔法图案（正方形、三角形、圆形、五角星、爱心、闪电等），点亮法阵释放魔法闯关！', short:'手持魔法棒画出随机魔法图案（方、圆、三角、星星等）施法闯关。', meta:'魔杖画图', game:adventureGame, art:'assets/adventure.svg'},
+  {id:'adventure', title:'魔法冒险', en:'MAGIC ADVENTURE', tag:'魔杖绘阵', detail:'油画风魔法草原绘阵！挥动魔法棒画出随机魔法图案，2人以上自动按人数分区（如左右各一），先画完得分，全员完成后进入下一关！', short:'油画草原魔杖绘阵，多人按人数分区竞速，先画完得分、全员结束进下一关。', meta:'多人绘阵', game:adventureGame, art:'assets/adventure.svg?v=2'},
   {id:'smallmagic', title:'奇幻魔法', en:'SMALL MAGIC', tag:'手势法术', detail:'油画风可破坏魔法草原！挥手施放裂空斩、爆裂火球、紫渊奇点、烈焰龙卷、宙斯雷矛、极寒冰封与万物复苏，畅玩草原沙盒或挑战烈日巨人 Boss！', short:'油画草原手势施法沙盒与烈日巨人 Boss 战，7 大酷炫法术自由破坏与复苏。', meta:'7 大法术', playersLabel:'1–4 人', game:smallMagicGame, art:'assets/small-magic.svg'}
 ];
 const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动',cast:'大幅挥动 / 施法',drop:'收招',trace:'魔杖描线',skip:'换一个图案',next:'切换法术',growth:'复苏草原'};
@@ -358,11 +358,15 @@ function finish(scores,details) {
     }
   }
   if (details?.adventure) {
-    title = details.cleared > 0 ? '魔法冒险完成！' : '冒险时间到！';
+    if (details.multiplayer) {
+      title = details.winner != null ? ('玩家 ' + (details.winner + 1) + ' 绘阵获胜！') : '多人魔法冒险平局！';
+    } else {
+      title = details.cleared > 0 ? '魔法冒险完成！' : '冒险时间到！';
+    }
     const drawn = details.shapesDrawn?.length
       ? '（' + details.shapesDrawn.slice(0, 6).join('、') + (details.shapesDrawn.length > 6 ? ' 等' : '') + '）'
       : '';
-    result = '共施法完成 ' + details.cleared + ' 个魔法图案' + drawn;
+    result = '共完成 ' + details.cleared + ' 关魔法图案' + drawn;
   }
   if (details?.smallMagic) {
     if (details.mode === 'boss') {
@@ -521,10 +525,11 @@ function buildControls() {
   const root = $('controls'); root.replaceChildren(); root.hidden = true;
   const race = twoRunnerViews();
   const duelPvp = game === duelGame && roundOptions?.duelMode === 'pvp';
-  root.classList.toggle('split-controls', race || duelPvp);
+  const advTwo = game === adventureGame && prefs.players === 2;
+  root.classList.toggle('split-controls', race || duelPvp || advTwo);
   if (mode !== 'demo') return;
-  if (race || duelPvp) {
-    const padMoves = duelPvp ? ['cast','drop'] : ['jump','duck'];
+  if (race || duelPvp || advTwo) {
+    const padMoves = duelPvp ? ['cast','drop'] : advTwo ? ['trace'] : ['jump','duck'];
     for (let id = 0; id < 2; id++) {
       const group = document.createElement('div'); group.className = 'race-pad';
       const label = document.createElement('strong'); label.textContent = 'P' + (id + 1);
@@ -536,6 +541,7 @@ function buildControls() {
       }
       root.append(group);
     }
+    if (advTwo) root.append(button(actions.skip, () => input('skip', 0)));
     return;
   }
   if (prefs.players > 1 && game !== duelGame && !(game === smallMagicGame && roundOptions?.smallMagicMode === 'boss')) {
@@ -579,6 +585,10 @@ window.addEventListener('keydown',e => {
     const p1 = {KeyA:'left',KeyW:'jump',KeyS:'duck',KeyD:'right'}[e.code];
     const p2 = {ArrowLeft:'left',ArrowUp:'jump',ArrowDown:'duck',ArrowRight:'right'}[e.key];
     if (p1 || p2) { e.preventDefault(); input(p1 || p2, p1 ? 0 : 1); return; }
+  }
+  if (mode === 'demo' && game === adventureGame && prefs.players === 2) {
+    if (e.code === 'KeyW' || e.code === 'KeyA' || e.code === 'KeyD') { e.preventDefault(); input('trace', 0); return; }
+    if (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); input('trace', 1); return; }
   }
   if (mode === 'demo' && game === duelGame) {
     if (roundOptions?.duelMode === 'pvp') {
