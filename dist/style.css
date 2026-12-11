@@ -417,10 +417,10 @@ h1, h2, h3, p {
 
 .hero-rail {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 9px;
   flex: 1;
-  max-width: 780px;
+  max-width: 880px;
 }
 
 .hero-thumb {
@@ -1096,6 +1096,19 @@ dialog::backdrop {
   z-index: 2;
 }
 
+#stage[data-game="smallmagic"]:not(.calibrating) #camera {
+  inset: auto auto 46px 12px;
+  width: clamp(92px, 16vw, 164px);
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--rounded-md);
+  border: 2px solid rgba(255, 233, 117, 0.85);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  opacity: .92;
+  z-index: 2;
+}
+
 /* ---------- Overlays & Finish Celebration ---------- */
 .overlay {
   position: absolute;
@@ -1311,8 +1324,8 @@ dialog::backdrop {
     gap: 18px;
   }
   .hero-rail {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 7px;
   }
 }
 
@@ -1390,7 +1403,7 @@ dialog::backdrop {
     gap: 12px;
   }
   .hero-rail {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 7px;
   }
   .carousel {
