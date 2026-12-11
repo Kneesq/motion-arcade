@@ -1,6 +1,7 @@
+/* Game Options — PlayStation DESIGN.md Tokens */
 .game-options .go-help {
   margin: 0 0 10px;
-  color: var(--muted);
+  color: var(--ps-body-light, rgba(0, 0, 0, .62));
   font-size: 14px;
   line-height: 1.5;
 }
@@ -8,7 +9,7 @@
 .go-player-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px 12px;
+  gap: 10px 12px;
 }
 
 .go-player {
@@ -16,17 +17,17 @@
   grid-template-columns: 15px minmax(0, 1fr);
   align-items: center;
   column-gap: 6px;
-  row-gap: 3px;
+  row-gap: 4px;
 }
 
 .go-player > span {
   grid-column: 1 / -1;
-  font-size: 14px;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .go-player > i {
-  border: 1px solid #31273d55;
+  border: 1px solid rgba(0, 0, 0, .2);
   border-radius: 50%;
   width: 15px;
   height: 15px;
@@ -34,17 +35,22 @@
 
 .go-player select {
   width: 100%;
-  min-height: 42px;
-  padding: 5px 8px;
-  border: 1px solid #d9d4e2;
-  border-radius: 8px;
-  background: #fff;
-  color: var(--ink);
-  font-size: 16px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--ps-ash-light, #cccccc);
+  border-radius: var(--rounded-sm, 4px);
+  background: var(--ps-canvas-light, #ffffff);
+  color: var(--ps-ink, #000000);
+  font-size: 15px;
+}
+
+.go-player select:focus {
+  outline: none;
+  border: 2px solid var(--ps-primary, #0070d1);
 }
 
 .go-bgm-modes {
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .go-bgm-modes button:first-child {
@@ -59,13 +65,13 @@
 
 .go-bgm-grid button {
   min-height: 38px;
-  padding: 6px;
+  padding: 6px 8px;
   font-size: 13px;
   line-height: 1.25;
 }
 
 .go-cloud-wrap {
-  margin: 10px 0 8px;
+  margin: 12px 0 10px;
   display: grid;
   gap: 6px;
 }
@@ -78,14 +84,15 @@
 .go-nursery-title {
   font-size: 13px;
   font-weight: 700;
-  color: var(--muted);
+  color: var(--ps-mute-light, #6b6b6b);
   margin: 6px 0 4px;
 }
 
 .go-cloud-notice {
   margin: 2px 0 0;
   font-size: 13px;
-  color: #5e35be;
+  font-weight: 600;
+  color: var(--ps-primary, #0070d1);
 }
 
 .go-cloud-notice:empty {
