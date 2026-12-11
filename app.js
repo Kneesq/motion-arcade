@@ -5,7 +5,7 @@ import {mountGameOptions} from './game-options.js?v=8';
 import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=8';
 import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=9';
 import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=12';
-import {duelGame} from './duel.js?v=2';
+import {duelGame} from './duel.js?v=3';
 import {adventureGame} from './adventure.js?v=1';
 import {startCelebration, stopCelebration} from './celebration.js?v=1';
 
@@ -16,10 +16,10 @@ const games = [
   {id:'dance', title:'节拍舞台', en:'BEAT STUDIO', tag:'音乐节奏', detail:'上传喜欢的歌，用 18 种动作编排自己的舞步。', short:'跟拍横划、摆手、跳跃、深蹲，自由组合舞步。', meta:'自由编舞', game:danceGame},
   {id:'runner', title:'冒险跑酷', en:'RUSH RUN', tag:'冒险闯关', detail:'第一视角跑过天空、森林、海洋或小黄人乐园，跳起与下蹲越障！', short:'第一视角跑酷，支持天空、森林、海洋与小黄人乐园。', meta:'第一视角', game:runnerGame},
   {id:'freestyle', title:'自由热舞', en:'FREE DANCE', tag:'自由舞动', detail:'上传喜欢的歌曲，手脚自带闪亮小星星与流星拖尾，随音乐自由热舞即可实时打分！', short:'手脚定位闪亮小星星，挥舞画流星随音乐自由热舞得分。', meta:'自由热舞', game:freestyleGame, art:'assets/freestyle.svg'},
-  {id:'duel', title:'魔法对决', en:'MAGIC DUEL', tag:'雷火对战', detail:'左边雷电法师 vs 右边烈焰法师！手持魔杖挥出持续雷电或烈焰，双方同时施法时进入雷火交锋对波，震动越快越能把能量球推向对手引爆！', short:'街霸风血条雷火魔法对战，支持人机三难度与双人对决。', meta:'雷火对决', playersLabel:'1–2 人', game:duelGame, art:'assets/duel.svg'},
+  {id:'duel', title:'魔法对决', en:'MAGIC DUEL', tag:'雷火对战', detail:'左边雷电法师 vs 右边烈焰法师！追踪画面内棒子最高点，大幅度挥动发射慢速雷电或烈焰；双方魔法碰撞后快速晃动魔杖互相推挤，推到对手位置即可引爆！', short:'街霸风血条雷火魔法对战，大幅挥动施法并碰撞推挤引爆。', meta:'雷火对决', playersLabel:'1–2 人', game:duelGame, art:'assets/duel.svg'},
   {id:'adventure', title:'魔法冒险', en:'MAGIC ADVENTURE', tag:'魔杖绘阵', detail:'挥动魔法棒画出屏幕上随机出现的魔法图案（正方形、三角形、圆形、五角星、爱心、闪电等），点亮法阵释放魔法闯关！', short:'手持魔法棒画出随机魔法图案（方、圆、三角、星星等）施法闯关。', meta:'魔杖画图', game:adventureGame, art:'assets/adventure.svg'}
 ];
-const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动',cast:'挥杖 / 震动',drop:'放下魔杖',trace:'魔杖描线',skip:'换一个图案'};
+const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动',cast:'大幅挥动 / 晃动推挤',drop:'收招',trace:'魔杖描线',skip:'换一个图案'};
 const palette = ['#d5f75a','#ffb094','#9adfff','#dabaff'];
 const prefs = {players:1,points:2,camera:'user',rearMirror:'mirror'};
 try {
