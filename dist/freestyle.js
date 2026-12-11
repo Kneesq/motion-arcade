@@ -1,12 +1,12 @@
 import {panel} from './canvas-shapes.js';
 import {
-  listSongs, addSongFile, removeSong, getSongPreviewUrl, getSongBuffer,
+  listSongs, addSongFile, removeSong, getSongPreviewUrl, getSongStreamUrl,
   getSelectedSongId, setSelectedSongId, onLibraryChange, formatSongTime,
   getSongTrim, onTrimChange
-} from './song-library.js?v=6';
-import {mountSongTrimmer} from './song-trimmer.js?v=6';
-import {mountSongListUI} from './song-list-ui.js?v=6';
-import {enablePlaybackAudioSession, getSharedAudioContext, gameAudio} from './sound.js?v=8';
+} from './song-library.js?v=7';
+import {mountSongTrimmer} from './song-trimmer.js?v=7';
+import {mountSongListUI} from './song-list-ui.js?v=7';
+import {enablePlaybackAudioSession, getSharedAudioContext, gameAudio} from './sound.js?v=9';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const colors = ['#d5f75a', '#74e4ff', '#ff92c8', '#ffd26a'];
@@ -228,6 +228,48 @@ export function mountFreestyleEditor(container) {
   syncSongs();
 }
 
+let songAudio = null;
+let songAudioUrl = '';
+let songAudioRevoke = false;
+let songAudioBlessed = false;
+
+function ensureSongAudio() {
+  if (typeof document === 'undefined') return null;
+  if (!songAudio) {
+    const el = document.createElement('audio');
+    el.setAttribute('playsinline', '');
+    el.setAttribute('webkit-playsinline', '');
+    // Keep AirPlay Screen Mirroring audio synced with TV & bypass iOS Silent switch
+    el.setAttribute('x-webkit-airplay', 'deny');
+    el.setAttribute('disableremoteplayback', '');
+    el.setAttribute('aria-hidden', 'true');
+    el.disableRemotePlayback = true;
+    el.preload = 'auto';
+    el.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
+    songAudio = el;
+  }
+  if (document.body && !songAudio.isConnected) {
+    document.body.appendChild(songAudio);
+  }
+  return songAudio;
+}
+
+function setSongAudioSource(url, revoke = false) {
+  const el = ensureSongAudio();
+  if (!el) return null;
+  if (songAudioUrl !== url) {
+    el.pause();
+    if (songAudioUrl && songAudioRevoke) {
+      try { URL.revokeObjectURL(songAudioUrl); } catch {}
+    }
+    songAudioUrl = url || '';
+    songAudioRevoke = Boolean(revoke);
+    if (url) el.src = url;
+    else el.removeAttribute('src');
+  }
+  return el;
+}
+
 function getContext() {
   context = getSharedAudioContext();
   return context;
@@ -235,6 +277,37 @@ function getContext() {
 
 async function unlockAudio() {
   enablePlaybackAudioSession(true);
+  // Bless the persistent <audio> element inside the original user gesture so iOS Safari
+  // allows async playback after camera calibration finishes!
+  const el = ensureSongAudio();
+  if (el && !songAudioBlessed && !game) {
+    songAudioBlessed = true;
+    try {
+      const target = song ? getSongPreviewUrl(song) : {url: '', revoke: false};
+      if (target.url) {
+        setSongAudioSource(target.url, target.revoke);
+      } else if (!el.src) {
+        // Tiny valid 1-sample silent WAV to unlock iOS media element playback
+        el.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+      }
+      el.muted = true;
+      const p = el.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          if (!game) { el.pause(); el.muted = false; }
+        }).catch(() => {
+          el.muted = false;
+          songAudioBlessed = false;
+        });
+      } else {
+        el.pause();
+        el.muted = false;
+      }
+    } catch {
+      el.muted = false;
+      songAudioBlessed = false;
+    }
+  }
   const ctx = getContext();
   if (!ctx) return false;
   try {
@@ -251,10 +324,41 @@ function stopSource(source) {
   source.disconnect();
 }
 
+function seekAndPlayMedia(g) {
+  const el = g.mediaEl;
+  if (!el) return;
+  const targetTime = Math.max(0, (g.clipStart || 0) + g.elapsed);
+  el.muted = false;
+  el.volume = 1;
+  const applySeek = () => {
+    try {
+      if (Number.isFinite(el.duration) && el.duration > 0) {
+        const clamped = Math.min(Math.max(0, targetTime), Math.max(0, el.duration - 0.05));
+        if (Math.abs(el.currentTime - clamped) > 0.25) el.currentTime = clamped;
+      } else if (targetTime > 0.05) {
+        el.currentTime = targetTime;
+      }
+    } catch {}
+  };
+  if (el.readyState >= 1) {
+    applySeek();
+  } else {
+    el.addEventListener('loadedmetadata', applySeek, {once: true});
+    el.addEventListener('canplay', applySeek, {once: true});
+  }
+  const p = el.play();
+  if (p && typeof p.catch === 'function') p.catch(() => {});
+}
+
 function attachMusic(g) {
   const remaining = g.duration - g.elapsed;
+  if (remaining <= 0.02) return;
+  if (g.mediaEl) {
+    seekAndPlayMedia(g);
+    return;
+  }
   const offset = (g.clipStart || 0) + g.elapsed;
-  if (!g.buffer || !g.master || remaining <= 0.02 || offset >= g.buffer.duration) return;
+  if (!g.buffer || !g.master || offset >= g.buffer.duration) return;
   const source = context.createBufferSource();
   source.buffer = g.buffer;
   source.connect(g.master);
@@ -265,6 +369,9 @@ function attachMusic(g) {
 function stop() {
   ++generation;
   if (!game) return;
+  if (game.mediaEl) {
+    try { game.mediaEl.pause(); } catch {}
+  }
   stopSource(game.source);
   game.analyser?.disconnect();
   game.master?.disconnect();
@@ -511,26 +618,56 @@ async function start(options = {}) {
   editor?.stopPreview();
   if (mediaLoading) throw Error('歌曲正在读取，请稍后再开始。');
   const audible = options.soundEnabled !== false;
-  await Promise.all([audible ? unlockAudio() : undefined, restoreSong()]);
+  options.onStatus?.('正在准备音乐…');
+  // Never block startup indefinitely on cloud/IndexedDB sync if song is already selected
+  const restoreTask = song
+    ? Promise.resolve()
+    : Promise.race([restoreSong().catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
+  await Promise.all([audible ? unlockAudio().catch(() => false) : undefined, restoreTask]);
   if (generation !== rev) return;
+
   const selected = song;
+  let mediaEl = null;
   let buffer = null;
+  let mediaDuration = Number(selected?.duration) || 0;
+
   if (selected && audible) {
-    if (decoded?.songId === selected.id) buffer = decoded.buffer;
-    else {
-      const bytes = await getSongBuffer(selected);
-      if (generation !== rev) return;
-      try {
-        buffer = await new Promise((resolve, reject) => context.decodeAudioData(bytes, resolve, reject));
-      } catch {
-        throw Error('此浏览器无法解码这首歌。请选择 MP3 或 M4A，或切换到内置节拍。');
+    options.onStatus?.('正在载入「' + selected.name + '」…');
+    const fallbackUrl = selected.url || '';
+    const stream = await Promise.race([
+      getSongStreamUrl(selected).catch(() => ({url: fallbackUrl, revoke: false})),
+      new Promise(r => setTimeout(() => r({url: fallbackUrl, revoke: false}), 2500))
+    ]);
+    if (generation !== rev) return;
+    if (stream?.url) {
+      mediaEl = setSongAudioSource(stream.url, stream.revoke);
+      if (mediaEl && !(mediaDuration > 0)) {
+        // Wait briefly for metadata ONLY if duration wasn't already saved
+        await new Promise(resolve => {
+          if (mediaEl.readyState >= 1 && Number.isFinite(mediaEl.duration) && mediaEl.duration > 0) {
+            mediaDuration = mediaEl.duration;
+            resolve();
+            return;
+          }
+          const done = () => {
+            clearTimeout(timer);
+            mediaEl.removeEventListener('loadedmetadata', done);
+            mediaEl.removeEventListener('error', done);
+            if (Number.isFinite(mediaEl.duration) && mediaEl.duration > 0) mediaDuration = mediaEl.duration;
+            resolve();
+          };
+          const timer = setTimeout(done, 2000);
+          mediaEl.addEventListener('loadedmetadata', done, {once: true});
+          mediaEl.addEventListener('error', done, {once: true});
+        });
+        if (generation !== rev) return;
       }
-      if (generation !== rev) return;
-      if (song?.id === selected.id) decoded = {songId: selected.id, buffer};
     }
   }
+
   const count = clamp(Number(options.players) || 1, 1, 4);
-  const master = audible && context ? context.createGain() : null;
+  const useBuiltInBeat = Boolean(audible && !mediaEl && context);
+  const master = useBuiltInBeat ? context.createGain() : null;
   let analyser = null, freqData = null;
   if (master) {
     analyser = context.createAnalyser();
@@ -540,14 +677,15 @@ async function start(options = {}) {
     analyser.connect(context.destination);
     freqData = new Uint8Array(analyser.frequencyBinCount);
   }
-  const clock = audible && context ? () => context.currentTime : () => performance.now() / 1000;
-  const fullDuration = buffer?.duration ?? selected?.duration ?? settings.duration;
+  // Resilient monotonic wall-clock (never freezes if iOS temporarily suspends AudioContext)
+  const clock = () => performance.now() / 1000;
+  const fullDuration = mediaDuration > 0 ? mediaDuration : (selected?.duration || settings.duration);
   const trim = selected ? getSongTrim(selected, fullDuration) : null;
   const clipStart = trim ? trim.start : 0;
   const duration = trim ? Math.max(0.5, trim.end - trim.start) : fullDuration;
   const beatSchedule = extractSongBeats(buffer, clipStart, duration);
   game = {
-    master, analyser, freqData, buffer, clock,
+    master, analyser, freqData, buffer, mediaEl, clock,
     noise: master ? createNoiseBuffer(context) : null,
     songTitle: selected ? selected.name : '内置动感节拍',
     hasSong: Boolean(selected), source: null,
@@ -564,7 +702,17 @@ async function start(options = {}) {
 }
 
 function tickTime(g) {
-  return g.paused ? g.elapsed : Math.min(g.duration, Math.max(0, g.clock() - g.origin));
+  if (g.paused) return g.elapsed;
+  if (g.mediaEl && !g.mediaEl.paused && g.mediaEl.readyState >= 2 && Number.isFinite(g.mediaEl.currentTime)) {
+    const mediaElapsed = Math.max(0, g.mediaEl.currentTime - (g.clipStart || 0));
+    if (g.mediaEl.ended) return g.duration;
+    // Keep wall-clock origin synced to actual song playback position
+    if (mediaElapsed > 0.05 || g.elapsed > 0.05) {
+      g.origin = g.clock() - mediaElapsed;
+      return Math.min(g.duration, mediaElapsed);
+    }
+  }
+  return Math.min(g.duration, Math.max(0, g.clock() - g.origin));
 }
 
 function updateHandTrail(g, st, key, pt, dt) {
@@ -595,12 +743,13 @@ function update(frame) {
   g.elapsed = tickTime(g);
 
   // Built-in upbeat groove if user didn't upload a song
-  if (g.master && !g.buffer) {
+  if (g.master && !g.buffer && !g.mediaEl && context) {
     const eighth = 60 / 124 / 2;
     const curr = Math.floor(g.elapsed / eighth);
     g.nextStep = Math.max(g.nextStep, curr);
     while (g.nextStep * eighth <= g.elapsed + 0.12 && g.nextStep * eighth < g.duration) {
-      discoBeat(g, Math.max(context.currentTime + 0.004, g.origin + g.nextStep * eighth), g.nextStep++);
+      const delay = Math.max(0.004, g.nextStep * eighth - g.elapsed);
+      discoBeat(g, context.currentTime + delay, g.nextStep++);
     }
   }
 
@@ -806,6 +955,9 @@ function pause() {
   if (!g || g.paused) return;
   g.elapsed = tickTime(g);
   g.paused = true;
+  if (g.mediaEl) {
+    try { g.mediaEl.pause(); } catch {}
+  }
   stopSource(g.source);
   g.source = null;
 }
@@ -813,7 +965,7 @@ function pause() {
 async function resume() {
   const g = game;
   if (!g || !g.paused) return;
-  if (g.master) await unlockAudio();
+  if (g.master || g.mediaEl) await unlockAudio();
   if (game !== g || !g.paused) return;
   g.paused = false;
   g.origin = g.clock() - g.elapsed;

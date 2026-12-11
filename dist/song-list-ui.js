@@ -1,5 +1,5 @@
 // Shared 2-column (left-right) cloud song grid with "…" menu (Rename + 2-step Delete confirmation).
-import {renameSong, removeSong, getSongTrim, formatSongTime} from './song-library.js?v=6';
+import {renameSong, removeSong, getSongTrim, formatSongTime} from './song-library.js?v=7';
 
 export function mountSongListUI(container, callbacks = {}) {
   let songs = [];

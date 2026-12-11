@@ -6,10 +6,10 @@ import {
   listSongs, addSongFile, removeSong, getSongPreviewUrl, getSongBuffer,
   getSelectedSongId, setSelectedSongId, onLibraryChange, formatSongTime,
   getSongTrim, onTrimChange
-} from './song-library.js?v=6';
-import {mountSongTrimmer} from './song-trimmer.js?v=6';
-import {mountSongListUI} from './song-list-ui.js?v=6';
-import {enablePlaybackAudioSession, getSharedAudioContext, gameAudio} from './sound.js?v=8';
+} from './song-library.js?v=7';
+import {mountSongTrimmer} from './song-trimmer.js?v=7';
+import {mountSongListUI} from './song-list-ui.js?v=7';
+import {enablePlaybackAudioSession, getSharedAudioContext, gameAudio} from './sound.js?v=9';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const colors = ['#c6fa69', '#74d8ff', '#ff9dc6', '#ffcc72'];
@@ -403,19 +403,31 @@ async function start(options = {}) {
   editor?.stopPreview();
   if (mediaLoading) throw Error('歌曲正在读取，请稍后再开始。');
   const audible = options.soundEnabled !== false;
-  await Promise.all([audible ? ensureAudio() : undefined, restoreSong()]);
+  options.onStatus?.('正在准备音乐…');
+  const restoreTask = song
+    ? Promise.resolve()
+    : Promise.race([restoreSong().catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
+  await Promise.all([audible ? ensureAudio().catch(() => false) : undefined, restoreTask]);
   if (generation !== rev) return;
   const selected = song;
   let buffer = null;
   if (selected && audible) {
     if (decoded?.songId === selected.id) buffer = decoded.buffer;
     else {
+      options.onStatus?.('正在下载「' + selected.name + '」…');
       const bytes = await getSongBuffer(selected);
       if (generation !== rev) return;
+      if (!bytes) throw Error('读取歌曲失败，请重新选择歌曲或切换到内置节拍。');
+      options.onStatus?.('正在解码音频…');
       try {
-        // The callback API also works in older mobile WebKit.
-        buffer = await new Promise((resolve, reject) => context.decodeAudioData(bytes, resolve, reject));
-      } catch { throw Error('此浏览器无法解码这首歌。请选择 MP3 或 M4A，或切换到内置节拍。'); }
+        buffer = await Promise.race([
+          new Promise((resolve, reject) => {
+            const p = context.decodeAudioData(bytes, resolve, reject);
+            if (p && typeof p.then === 'function') p.then(resolve, reject);
+          }),
+          new Promise((_, reject) => setTimeout(() => reject(Error('decode timeout')), 12000))
+        ]);
+      } catch { throw Error('音频解码超时或格式不支援。请重试或切换到内置节拍。'); }
       if (generation !== rev) return;
       if (song?.id === selected.id) decoded = {songId: selected.id, buffer};
     }
