@@ -82,6 +82,8 @@ function button(text, action, primary = false) {
   b.type = 'button'; b.textContent = text; b.className = primary ? 'primary' : 'secondary';
   b.onclick = action; return b;
 }
+const heroRail = $('hero-rail');
+const heroThumbs = [];
 function renderFeature(index) {
   featured = (index + games.length) % games.length;
   const g = games[featured];
@@ -89,16 +91,29 @@ function renderFeature(index) {
   $('hero-art').src = img(g); $('hero-en').textContent = g.en;
   $('hero-title').textContent = g.title; $('hero-desc').textContent = g.detail;
   $('hero-count').innerHTML = '0' + (featured + 1) + ' <i>/</i> 0' + games.length;
+  heroThumbs.forEach((btn, i) => btn.setAttribute('aria-pressed', String(i === featured)));
 }
 games.forEach((g,index) => {
   const card = document.createElement('button');
   card.className = 'game-card ' + g.id; card.setAttribute('aria-label','游玩' + g.title);
   card.innerHTML = '<span class="card-art"><img src="' + img(g) + '" alt=""><span class="category">' + g.tag + '</span></span><span class="card-body"><span class="card-title"><strong>' + g.title + '</strong><small lang="en">' + g.en + '</small></span><span class="card-desc">' + g.short + '</span><span class="card-bottom"><span class="card-meta">' + icon('people') + (g.playersLabel || '1–4 人') + '</span><i class="sep"></i><span class="card-meta">' + g.meta + '</span><span class="card-go">' + icon('play') + '</span></span></span>';
   card.onclick = () => openSetup(index); $('cards').append(card);
+  if (heroRail) {
+    const thumb = document.createElement('button');
+    thumb.type = 'button';
+    thumb.className = 'hero-thumb';
+    thumb.setAttribute('aria-label', '切换到 ' + g.title);
+    thumb.setAttribute('aria-pressed', String(index === 0));
+    thumb.innerHTML = '<img src="' + img(g) + '" alt=""><span>' + g.title + '</span>';
+    thumb.onclick = () => renderFeature(index);
+    heroRail.append(thumb);
+    heroThumbs.push(thumb);
+  }
 });
 $('prev').onclick = () => renderFeature(featured - 1);
 $('next').onclick = () => renderFeature(featured + 1);
 $('hero-play').onclick = $('settings').onclick = () => openSetup(featured);
+if ($('hero-settings')) $('hero-settings').onclick = () => openSetup(featured);
 function showPanel(title,setup = false) {
   $('panel-title').textContent = title;
   $('setup-content').hidden = !setup; $('info-content').hidden = setup;

@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f8f7fc">
+  <meta name="theme-color" content="#000000">
+  <meta name="description" content="Motion Arcade — 次世代体感游戏大厅，打开手机相机即可投屏电视畅玩气球爆破、节拍舞台、冒险跑酷、自由热舞、魔法对决与魔法冒险。">
   <title>Motion Arcade · 体感游戏大厅</title>
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=6">
-  <link rel="stylesheet" href="dance.css?v=5">
-  <link rel="stylesheet" href="game-options.css?v=5">
+  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="dance.css?v=6">
+  <link rel="stylesheet" href="game-options.css?v=6">
   <link rel="preload" as="image" href="assets/balloon.webp">
 </head>
 <body>
@@ -33,25 +34,58 @@
   </svg>
   <div id="lobby">
     <header class="topbar"><div class="bar-inner">
-      <a class="brand" href="#lobby" aria-label="Motion Arcade 首页"><img src="assets/mark.svg" alt="" width="43" height="43"><span>Motion<span class="brand-accent">Arcade</span></span></a>
+      <a class="brand" href="#lobby" aria-label="Motion Arcade 首页"><img src="assets/mark.svg" alt="" width="36" height="36"><span>Motion<span class="brand-accent">Arcade</span></span></a>
       <nav aria-label="主导航"><a class="nav-link active" href="#games"><svg><use href="#i-grid"/></svg>游戏大厅</a><button class="nav-link" data-dialog="guide"><svg><use href="#i-help"/></svg>游玩指南</button></nav>
       <button class="cast-button" data-dialog="cast"><svg><use href="#i-cast"/></svg>投屏到电视</button>
     </div></header>
     <main class="home">
       <section id="hero" class="hero balloon" aria-label="精选游戏">
         <img id="hero-art" class="hero-art" src="assets/balloon.webp" alt="" fetchpriority="high">
-        <div class="hero-copy"><span class="featured"><svg><use href="#i-spark"/></svg>精选游戏</span>
-          <p class="hero-en" id="hero-en">BALLOON POP</p><h1 id="hero-title">气球爆破</h1>
-          <p class="hero-desc" id="hero-desc">挥动双手，戳破从天而降的气球和泡泡！</p>
-          <button class="primary hero-play" id="hero-play"><svg><use href="#i-play"/></svg>开始游戏</button>
+        <div class="hero-inner">
+          <div class="hero-copy">
+            <span class="featured"><svg><use href="#i-spark"/></svg>精选游戏</span>
+            <p class="hero-en" id="hero-en">BALLOON POP</p>
+            <h1 id="hero-title">气球爆破</h1>
+            <p class="hero-desc" id="hero-desc">挥动双手，戳破从天而降的气球、泡泡与小黄人！</p>
+            <div class="hero-cta-row">
+              <button class="primary hero-play" id="hero-play"><svg><use href="#i-play"/></svg>开始游戏</button>
+              <button class="secondary-dark hero-opt-btn" id="hero-settings"><svg><use href="#i-settings"/></svg>游玩设置</button>
+            </div>
+          </div>
+          <div class="hero-bottom-bar">
+            <div class="hero-rail" id="hero-rail" aria-label="快速切换精选游戏"></div>
+            <div class="carousel"><button id="prev" aria-label="上一个精选游戏"><svg><use href="#i-left"/></svg></button><span id="hero-count">01 <i>/</i> 06</span><button id="next" aria-label="下一个精选游戏"><svg><use href="#i-right"/></svg></button></div>
+          </div>
         </div>
-        <div class="carousel"><button id="prev" aria-label="上一个精选游戏"><svg><use href="#i-left"/></svg></button><span id="hero-count">01 <i>/</i> 06</span><button id="next" aria-label="下一个精选游戏"><svg><use href="#i-right"/></svg></button></div>
       </section>
-      <section id="games" aria-labelledby="library-title"><div class="section-head"><div><div class="section-title"><span class="grid-icon"><svg><use href="#i-grid"/></svg></span><h2 id="library-title">游戏大厅</h2></div><p>选一个游戏，让身体变成控制器。</p></div><div class="lobby-tools"><button type="button" class="settings-button" data-sound-toggle aria-label="游戏声音" aria-pressed="true"><svg><use href="#i-sound"/></svg><span>声音开</span></button><button class="settings-button" id="settings"><svg><use href="#i-settings"/></svg>游玩设置</button></div></div>
-        <div class="game-cards" id="cards"></div>
+      <section id="games" class="games-band" aria-labelledby="library-title">
+        <div class="band-inner">
+          <div class="section-head">
+            <div>
+              <div class="section-title"><span class="grid-icon"><svg><use href="#i-grid"/></svg></span><h2 id="library-title">游戏大厅</h2></div>
+              <p>打开手机相机，把客厅变成次世代体感游戏厅。</p>
+            </div>
+            <div class="lobby-tools">
+              <button type="button" class="settings-button" data-sound-toggle aria-label="游戏声音" aria-pressed="true"><svg><use href="#i-sound"/></svg><span>声音开</span></button>
+              <button class="settings-button" id="settings"><svg><use href="#i-settings"/></svg>游玩设置</button>
+            </div>
+          </div>
+          <div class="game-cards" id="cards"></div>
+        </div>
       </section>
     </main>
-    <footer><span><svg><use href="#i-pad"/></svg> Motion Arcade</span><button data-dialog="guide">相机使用说明</button></footer>
+    <footer class="ps-footer">
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <span><svg><use href="#i-pad"/></svg> Motion Arcade</span>
+          <small>相机画面仅在本机实时识别 · 支持 iPhone AirPlay 与 Android 电视投屏</small>
+        </div>
+        <div class="footer-links">
+          <button data-dialog="cast">投屏到电视</button>
+          <button data-dialog="guide">相机使用说明</button>
+        </div>
+      </div>
+    </footer>
   </div>
   <section id="stage" hidden aria-label="游戏画面">
     <div class="gamebar"><button id="exit-game"><svg><use href="#i-left"/></svg>大厅</button><strong id="stage-title"></strong><div class="gamebar-tools"><span id="session-mode">触控试玩</span><small id="camera-count" hidden></small><button data-dialog="cast" aria-label="投屏到电视"><svg><use href="#i-cast"/></svg></button><button id="fullscreen" aria-label="全屏"><svg><use href="#i-max"/></svg></button><button id="pause" aria-label="暂停"><svg><use href="#i-pause"/></svg></button></div></div>
@@ -75,6 +109,6 @@
     <div id="info-content" hidden></div>
   </div></dialog>
   <noscript>请启用 JavaScript，以载入游戏大厅和动作侦测。</noscript>
-  <script type="module" src="app.js?v=16"></script>
+  <script type="module" src="app.js?v=17"></script>
 </body>
 </html>
