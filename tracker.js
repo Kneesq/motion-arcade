@@ -297,34 +297,36 @@ function updateTrack(t, p, now) {
 
 function findUltraWideDevice(devices = []) {
   const inputs = devices.filter(d => d && d.kind === 'videoinput' && d.deviceId && d.label);
-  const rear = inputs.filter(d => !/front|user|前置|自拍|face\s*time/i.test(d.label));
-  const ultra = rear.find(d => /ultra[\s-]*wide|超广角|0\.5\s*x?|wide[\s-]*angle/i.test(d.label));
+  const rear = inputs.filter(d => !/front|user|前置|自拍|face\s*time|truedepth/i.test(d.label));
+  // Priority 1: Dedicated 0.5x Ultra-Wide lens (never match plain "Wide-Angle" / "广角" / "廣角" which is Apple's 1x lens!)
+  const ultra = rear.find(d => /ultra[\s-]*wide|超广角|超廣角|0\.5\s*x|0\.5倍/i.test(d.label));
   if (ultra) return {device: ultra, kind: 'ultra'};
-  const multi = rear.find(d => /triple\s*camera|dual\s*wide|三摄|双广角/i.test(d.label));
+  // Priority 2: Virtual multi-lens camera (Triple / Dual Wide) whose min zoom switches to the physical 0.5x lens
+  const multi = rear.find(d => /triple[\s-]*camera|dual[\s-]*wide|三摄|三攝|三镜头|三鏡頭|双广角|雙廣角|multi/i.test(d.label));
   if (multi) return {device: multi, kind: 'multi'};
   return null;
 }
 
-async function applyUltraWideZoom(track, lensKind) {
+async function applyUltraWideZoom(track) {
   const caps = track?.getCapabilities?.();
   if (!caps?.zoom || !Number.isFinite(caps.zoom.min)) return false;
-  // On dedicated ultra-wide lenses, native zoom 1.0 is already 0.5x; only adjust if min < 1 or multi-cam.
-  if (lensKind === 'ultra' && caps.zoom.min >= 1) return true;
-  const target = caps.zoom.min < 1
-    ? Math.max(caps.zoom.min, Math.min(0.5, caps.zoom.max ?? 1))
-    : (lensKind === 'multi' ? caps.zoom.min : null);
-  if (target === null) return false;
+  // Always zoom ALL the way out to hardware min zoom:
+  // - On iOS virtual Back/Triple/Dual Wide cameras, default zoom is 1.0 or 2.0 (1x) while min is 0.5 or 1.0 (true 0.5x!)
+  // - On Android / dedicated ultra-wide lenses, min is 0.5–1.0 (widest native FOV).
+  const target = caps.zoom.min;
+  let ok = false;
   try {
     await track.applyConstraints({advanced: [{zoom: target}]});
-    return true;
-  } catch {
+    ok = true;
+  } catch {}
+  const curr = track.getSettings?.().zoom;
+  if (!ok || (Number.isFinite(curr) && curr > target + 0.05)) {
     try {
       await track.applyConstraints({zoom: target});
-      return true;
-    } catch {
-      return false;
-    }
+      ok = true;
+    } catch {}
   }
+  return ok;
 }
 
 export {measure, newTrack, updateTrack, findUltraWideDevice};
@@ -363,11 +365,15 @@ export class MotionTracker {
     }
     try {
       onStatus(ultraWide ? '等待 0.5× 广角相机权限…' : '等待相机权限…');
-      const baseVideo = {
-        width: {ideal: (count > 1 || ultraWide) ? 1280 : 640},
-        height: {ideal: (count > 1 || ultraWide) ? 720 : 480},
-        frameRate: {ideal: 24, max: 30}
-      };
+      // Request full uncropped 4:3 sensor readout in ultra-wide mode (1280x960) so iOS doesn't
+      // chop off 25% vertical FOV or apply 16:9 video-stabilization zoom-in!
+      const baseVideo = ultraWide
+        ? {width: {ideal: 1280}, height: {ideal: 960}, frameRate: {ideal: 24, max: 30}}
+        : {
+            width: {ideal: count > 1 ? 1280 : 640},
+            height: {ideal: count > 1 ? 720 : 480},
+            frameRate: {ideal: 24, max: 30}
+          };
       const openFacing = async () => {
         try {
           return await navigator.mediaDevices.getUserMedia({
@@ -433,7 +439,7 @@ export class MotionTracker {
         throw new Error('设备未提供所选镜头。请改选另一个镜头后重试。');
       }
       if (ultraWide) {
-        await applyUltraWideZoom(cameraTrack, lensKind);
+        await applyUltraWideZoom(cameraTrack);
       }
       const mirror = typeof mirrorOption === 'boolean' ? mirrorOption : true;
       video.muted = true;
@@ -452,6 +458,14 @@ export class MotionTracker {
       cameraTrack.onended = () => fail('相机连接已中断，请重新开启相机。');
       await video.play();
       if (!active()) throw cancelled();
+      if (ultraWide) {
+        // Re-commit min zoom right after iOS Safari starts delivering frames (Safari sometimes ignores
+        // pre-play zoom constraints or resets virtual multi-cam zoom back to 1x on stream start!)
+        await applyUltraWideZoom(cameraTrack);
+        setTimeout(() => {
+          if (active() && this.stream === stream) applyUltraWideZoom(cameraTrack);
+        }, 200);
+      }
       stage = 'model';
       onStatus('正在载入动作模型…');
       const detector = await openModel(count, active);

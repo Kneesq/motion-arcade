@@ -11,17 +11,41 @@ const listeners = new Set();
 
 let dbPromise;
 
+function fetchWithTimeout(url, init = {}, timeoutMs = 8000) {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : 0;
+  return fetch(url, ctrl ? {...init, signal: ctrl.signal} : init)
+    .finally(() => { if (timer) clearTimeout(timer); });
+}
+
 function openDb() {
   if (!dbPromise) {
     dbPromise = new Promise((resolve, reject) => {
-      const req = indexedDB.open(dbName, 1);
-      req.onupgradeneeded = () => {
-        if (!req.result.objectStoreNames.contains(storeName)) {
-          req.result.createObjectStore(storeName, {keyPath: 'id'});
-        }
+      let settled = false;
+      const done = (fn, val) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        fn(val);
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      const timer = setTimeout(() => {
+        dbPromise = null;
+        done(reject, Error('本地歌库打开超时'));
+      }, 2500);
+      try {
+        const req = indexedDB.open(dbName, 1);
+        req.onupgradeneeded = () => {
+          if (!req.result.objectStoreNames.contains(storeName)) {
+            req.result.createObjectStore(storeName, {keyPath: 'id'});
+          }
+        };
+        req.onsuccess = () => done(resolve, req.result);
+        req.onerror = () => { dbPromise = null; done(reject, req.error); };
+        req.onblocked = () => { dbPromise = null; done(reject, Error('本地歌库被占用')); };
+      } catch (err) {
+        dbPromise = null;
+        done(reject, err);
+      }
     });
   }
   return dbPromise;
@@ -102,15 +126,56 @@ async function saveLocalRecord(record) {
   }
 }
 
+async function getLocalSongRecord(id) {
+  if (!id) return null;
+  try {
+    const db = await openDb();
+    return await Promise.race([
+      new Promise((resolve, reject) => {
+        const req = db.transaction(storeName, 'readonly').objectStore(storeName).get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      }),
+      new Promise(resolve => setTimeout(() => resolve(null), 2500))
+    ]);
+  } catch {
+    return null;
+  }
+}
+
 async function listLocalSongs() {
   try {
     const db = await openDb();
-    const items = await new Promise((resolve, reject) => {
-      const req = db.transaction(storeName, 'readonly').objectStore(storeName).getAll();
-      req.onsuccess = () => resolve(req.result || []);
-      req.onerror = () => reject(req.error);
-    });
-    return items.filter(it => it && (it.bytes instanceof ArrayBuffer || it.file instanceof Blob));
+    const items = await Promise.race([
+      new Promise((resolve, reject) => {
+        const out = [];
+        const req = db.transaction(storeName, 'readonly').objectStore(storeName).openCursor();
+        req.onsuccess = () => {
+          const cursor = req.result;
+          if (!cursor) { resolve(out); return; }
+          const it = cursor.value;
+          if (it && (it.bytes instanceof ArrayBuffer || it.file instanceof Blob)) {
+            // Keep metadata only in memory; fetch heavy audio bytes per-song on demand!
+            out.push({
+              id: it.id,
+              name: it.name,
+              storagePath: it.storagePath || '',
+              type: it.type || 'audio/mpeg',
+              duration: Number(it.duration) || 0,
+              url: it.url || '',
+              savedAt: it.savedAt || 0,
+              cloud: Boolean(it.cloud),
+              persisted: Boolean(it.persisted),
+              hasLocalBytes: true
+            });
+          }
+          cursor.continue();
+        };
+        req.onerror = () => reject(req.error);
+      }),
+      new Promise(resolve => setTimeout(() => resolve([]), 3000))
+    ]);
+    return items;
   } catch {
     return [];
   }
@@ -128,15 +193,30 @@ async function deleteLocalSong(id) {
   } catch {}
 }
 
+export async function getSongStreamUrl(record) {
+  if (!record) return {url: '', revoke: false};
+  const memBlob = getSongBlob(record);
+  if (memBlob) return {url: URL.createObjectURL(memBlob), revoke: true};
+  if (record.hasLocalBytes || !record.url) {
+    const local = await getLocalSongRecord(record.id);
+    const localBlob = getSongBlob(local);
+    if (localBlob) return {url: URL.createObjectURL(localBlob), revoke: true};
+  }
+  if (record.url) return {url: record.url, revoke: false};
+  return {url: '', revoke: false};
+}
+
 export async function getSongBuffer(record) {
   if (!record) return null;
   if (record.bytes instanceof ArrayBuffer) return record.bytes.slice(0);
   if (record.file instanceof Blob) return record.file.arrayBuffer();
+  const local = await getLocalSongRecord(record.id);
+  if (local?.bytes instanceof ArrayBuffer) return local.bytes.slice(0);
+  if (local?.file instanceof Blob) return local.file.arrayBuffer();
   if (record.url) {
-    const res = await fetch(record.url);
+    const res = await fetchWithTimeout(record.url, {}, 15000);
     if (!res.ok) throw Error('云端歌曲下载失败，请检查网络连接。');
     const bytes = await res.arrayBuffer();
-    record.bytes = bytes;
     saveLocalRecord({...record, bytes});
     return bytes.slice(0);
   }
@@ -148,12 +228,12 @@ async function listCloudSongs() {
   let res;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      res = await fetch(url, {headers: {apikey: SUPABASE_KEY}, cache: 'no-store'});
+      res = await fetchWithTimeout(url, {headers: {apikey: SUPABASE_KEY}, cache: 'no-store'}, 6000);
       if (res.ok) break;
     } catch (err) {
       if (attempt === 1) throw err;
     }
-    if (attempt === 0) await new Promise(r => setTimeout(r, 450));
+    if (attempt === 0) await new Promise(r => setTimeout(r, 400));
   }
   if (!res || !res.ok) throw Error('云端列表读取失败');
   const rows = await res.json();
@@ -197,7 +277,7 @@ export async function listSongs() {
   if (cloudResult) {
     for (const c of cloudResult) {
       const cached = localById.get(c.id);
-      if (cached?.bytes instanceof ArrayBuffer) c.bytes = cached.bytes;
+      if (cached?.hasLocalBytes) c.hasLocalBytes = true;
       if (nameMap[c.id]) c.name = nameMap[c.id];
       merged.push(c);
       seen.add(c.id);
@@ -311,10 +391,9 @@ export async function renameSong(id, newName) {
       if (Array.isArray(rows) && rows.length > 0) cloud = true;
     }
   } catch {}
-  // Update local IndexedDB record if cached locally
+  // Update local IndexedDB record if cached locally (preserving audio bytes)
   try {
-    const localItems = await listLocalSongs();
-    const loc = localItems.find(it => it.id === id);
+    const loc = await getLocalSongRecord(id);
     if (loc) await saveLocalRecord({...loc, name: cleanName});
   } catch {}
   const map = readNameMap();

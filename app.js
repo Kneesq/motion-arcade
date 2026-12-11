@@ -1,10 +1,10 @@
-import {MotionTracker} from './tracker.js?v=10';
+import {MotionTracker} from './tracker.js?v=11';
 import {balloonGame, balloonPalette} from './arcade.js';
 import {runnerGame} from './runner.js?v=5';
-import {mountGameOptions} from './game-options.js?v=8';
-import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=8';
-import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=9';
-import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=12';
+import {mountGameOptions} from './game-options.js?v=9';
+import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=9';
+import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=10';
+import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=13';
 import {duelGame} from './duel.js?v=3';
 import {adventureGame} from './adventure.js?v=1';
 import {startCelebration, stopCelebration} from './celebration.js?v=1';
@@ -298,13 +298,14 @@ $('camera-start').onclick = () => begin('camera'); $('demo-start').onclick = () 
 async function startRound(token) {
   phase = 'starting'; stage.classList.remove('calibrating');
   fitCamera();
-  overlay('正在开始',games[chosen].title);
+  overlay('正在开始',games[chosen].title,[button('返回设置',setupAgain)]);
   try {
     if (gameAudio.enabled) {
       enablePlaybackAudioSession(true);
       gameAudio.unlock(true);
     }
     await game.start({...prefs,...roundOptions,mode,soundEnabled:gameAudio.enabled,
+      onStatus:message => { if (revision === token && phase === 'starting') $('inter-desc').textContent = message; },
       onSfx:(name,id) => { if (revision === token) gameAudio.play(name,id); },
       onFinish:(scores,details) => { if (revision === token) finish(scores,details); }});
     if (revision !== token) return;
