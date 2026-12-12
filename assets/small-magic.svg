@@ -1,157 +1,137 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="奇幻魔法 Small Magic">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#2c5db8"/>
-      <stop offset="52%" stop-color="#699ce0"/>
-      <stop offset="100%" stop-color="#c4ddf5"/>
+      <stop offset="0%" stop-color="#3a72d4"/>
+      <stop offset="48%" stop-color="#6ca2e8"/>
+      <stop offset="100%" stop-color="#cfe4fa"/>
     </linearGradient>
-    <linearGradient id="hillFar" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#4e9e4a"/>
-      <stop offset="100%" stop-color="#2b6b33"/>
+    <linearGradient id="mt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7c9ed6" stop-opacity=".8"/>
+      <stop offset="100%" stop-color="#b4cef0" stop-opacity=".4"/>
     </linearGradient>
-    <linearGradient id="hillMid" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#66be42"/>
-      <stop offset="100%" stop-color="#2d7a2d"/>
-    </linearGradient>
-    <linearGradient id="hillNear" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#76cc3f"/>
-      <stop offset="100%" stop-color="#296e2a"/>
+    <linearGradient id="meadow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#80d436"/>
+      <stop offset="45%" stop-color="#4bb228"/>
+      <stop offset="100%" stop-color="#1a581c"/>
     </linearGradient>
     <linearGradient id="path" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#d8a873"/>
-      <stop offset="100%" stop-color="#8c6342"/>
+      <stop offset="0%" stop-color="#c99b6d"/>
+      <stop offset="100%" stop-color="#685244"/>
     </linearGradient>
-    <radialGradient id="sunGlow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#fff8c4" stop-opacity="1"/>
-      <stop offset="45%" stop-color="#ffb238" stop-opacity="0.72"/>
-      <stop offset="100%" stop-color="#ff6b1a" stop-opacity="0"/>
+    <radialGradient id="goldLeaf" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#edf262"/>
+      <stop offset="55%" stop-color="#77be34"/>
+      <stop offset="100%" stop-color="#225726"/>
     </radialGradient>
-    <radialGradient id="runeGlow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#9cf7ff" stop-opacity="0.9"/>
-      <stop offset="55%" stop-color="#38a6ff" stop-opacity="0.35"/>
-      <stop offset="100%" stop-color="#38a6ff" stop-opacity="0"/>
+    <radialGradient id="greenLeaf" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#b4dc44"/>
+      <stop offset="55%" stop-color="#429634"/>
+      <stop offset="100%" stop-color="#1d4d26"/>
     </radialGradient>
-    <radialGradient id="voidGlow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#140724" stop-opacity="0.98"/>
-      <stop offset="48%" stop-color="#7b2cff" stop-opacity="0.75"/>
-      <stop offset="100%" stop-color="#7b2cff" stop-opacity="0"/>
+    <radialGradient id="palm" cx="42%" cy="34%" r="68%">
+      <stop offset="0%" stop-color="#9686e0"/>
+      <stop offset="55%" stop-color="#6455a8"/>
+      <stop offset="100%" stop-color="#3a2d6e"/>
+    </radialGradient>
+    <radialGradient id="orbCyan" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="45%" stop-color="#5ef2ff"/>
+      <stop offset="100%" stop-color="#5ef2ff" stop-opacity="0"/>
     </radialGradient>
   </defs>
 
-  <!-- Painterly Sky -->
-  <rect width="800" height="450" fill="url(#sky)"/>
-  <!-- Soft Clouds -->
-  <g fill="#ffffff" fill-opacity="0.22">
-    <ellipse cx="160" cy="88" rx="110" ry="26"/>
-    <ellipse cx="230" cy="96" rx="75" ry="20"/>
-    <ellipse cx="640" cy="76" rx="95" ry="22"/>
-  </g>
-  <!-- Distant Misty Mountain Peak -->
-  <path d="M350 285 L515 96 L685 285 Z" fill="#9fbbe2" opacity="0.72"/>
-  <path d="M515 96 L568 158 L536 149 L515 164 L492 146 L465 158 Z" fill="#e8f3ff" opacity="0.65"/>
-
-  <!-- Far Hills -->
-  <path d="M0 280 Q180 218 390 258 T800 248 L800 450 L0 450 Z" fill="url(#hillFar)"/>
-
-  <!-- Left Stone Keep (Destructible Castle) -->
-  <g transform="translate(88,162)">
-    <rect x="14" y="34" width="74" height="62" rx="2" fill="#8b949e" stroke="#535c66" stroke-width="2"/>
-    <rect x="6" y="20" width="24" height="76" rx="2" fill="#9ba3ad" stroke="#535c66" stroke-width="2"/>
-    <rect x="72" y="24" width="24" height="72" rx="2" fill="#9ba3ad" stroke="#535c66" stroke-width="2"/>
-    <polygon points="4,22 18,0 32,22" fill="#c94b3b"/>
-    <polygon points="70,26 84,6 98,26" fill="#c94b3b"/>
-    <path d="M40 96 L40 66 Q51 54 62 66 L62 96 Z" fill="#3a2f2a"/>
+  <!-- Sky & painterly sunlit clouds -->
+  <rect width="1280" height="720" fill="url(#sky)"/>
+  <g opacity=".72" fill="#fff3ea">
+    <ellipse cx="780" cy="95" rx="220" ry="42" transform="rotate(-15 780 95)"/>
+    <ellipse cx="990" cy="155" rx="240" ry="48" transform="rotate(-13 990 155)"/>
+    <ellipse cx="690" cy="185" rx="150" ry="30" transform="rotate(-12 690 185)"/>
   </g>
 
-  <!-- Central Ancient Stone Circle on Hill -->
-  <g transform="translate(415,212)">
-    <ellipse cx="52" cy="40" rx="68" ry="22" fill="url(#runeGlow)"/>
-    <rect x="8" y="8" width="12" height="34" rx="2" fill="#8d97a6"/>
-    <rect x="28" y="2" width="13" height="38" rx="2" fill="#9ea8b8"/>
-    <rect x="52" y="0" width="14" height="40" rx="2" fill="#aeb8c7"/>
-    <rect x="76" y="4" width="13" height="36" rx="2" fill="#96a0b0"/>
-    <rect x="96" y="10" width="11" height="32" rx="2" fill="#818b99"/>
-    <rect x="24" y="-2" width="46" height="9" rx="2" fill="#b7c1d0"/>
+  <!-- Misty distant alpine mountain -->
+  <polygon points="390,450 595,255 725,160 920,295 1120,450" fill="url(#mt)"/>
+
+  <!-- Far hazy ridge & sunlit rolling meadow -->
+  <path d="M0 415 Q350 355 700 385 Q1000 405 1280 355 L1280 510 L0 510 Z" fill="#5b9b74"/>
+  <path d="M0 405 Q440 375 760 405 Q1060 428 1280 398 L1280 720 L0 720 Z" fill="url(#meadow)"/>
+
+  <!-- Winding dirt footpath -->
+  <path d="M635 398 C665 480 720 560 785 720 L495 720 C545 565 590 480 615 398 Z" fill="url(#path)"/>
+
+  <!-- Left red-brick chimney & cottage edge -->
+  <rect x="0" y="0" width="210" height="410" fill="#d3c8d4"/>
+  <rect x="0" y="96" width="210" height="16" fill="#4e3c3c"/>
+  <rect x="0" y="285" width="210" height="15" fill="#4e3c3c"/>
+  <rect x="195" y="0" width="96" height="415" fill="#a85040"/>
+
+  <!-- Painterly trees -->
+  <rect x="498" y="295" width="28" height="115" fill="#5c3c28"/>
+  <ellipse cx="512" cy="255" rx="92" ry="78" fill="url(#greenLeaf)"/>
+  <ellipse cx="465" cy="285" rx="68" ry="56" fill="url(#greenLeaf)"/>
+
+  <rect x="1065" y="290" width="46" height="185" fill="#543624"/>
+  <ellipse cx="1065" cy="240" rx="150" ry="125" fill="url(#goldLeaf)"/>
+  <ellipse cx="1150" cy="285" rx="115" ry="96" fill="url(#goldLeaf)"/>
+  <ellipse cx="990" cy="295" rx="108" ry="90" fill="url(#goldLeaf)"/>
+
+  <!-- Fellow purple wizard on the path -->
+  <g transform="translate(715 450)">
+    <ellipse cx="0" cy="54" rx="28" ry="8" fill="#182a16" opacity=".36"/>
+    <line x1="-42" y1="-10" x2="26" y2="-66" stroke="#5a3a22" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="28" cy="-68" r="18" fill="url(#orbCyan)"/>
+    <path d="M-14 -16 L14 -16 L20 26 L-20 26 Z" fill="#58489c"/>
+    <circle cx="0" cy="-30" r="12" fill="#7c6ac8"/>
+    <polygon points="-15,-34 0,-56 15,-34" fill="#473882"/>
   </g>
 
-  <!-- Right Hill Windmill -->
-  <g transform="translate(650,158)">
-    <polygon points="18,92 26,30 50,30 58,92" fill="#cfc6b4" stroke="#6c6252" stroke-width="2"/>
-    <polygon points="22,32 38,10 54,32" fill="#c2503a"/>
-    <g stroke="#6b4423" stroke-width="4" stroke-linecap="round">
-      <line x1="38" y1="36" x2="6" y2="8"/>
-      <line x1="38" y1="36" x2="70" y2="64"/>
-      <line x1="38" y1="36" x2="66" y2="6"/>
-      <line x1="38" y1="36" x2="10" y2="66"/>
+  <!-- Crimson poppies & lush grass tufts -->
+  <g fill="#ef3122">
+    <circle cx="385" cy="545" r="9"/><circle cx="430" cy="600" r="11"/>
+    <circle cx="910" cy="560" r="10"/><circle cx="1015" cy="615" r="12"/>
+    <circle cx="1120" cy="545" r="9"/><circle cx="840" cy="645" r="11"/>
+  </g>
+
+  <!-- Top-left 6 ornate golden spell medallions -->
+  <g transform="translate(86 68)">
+    <g transform="translate(0 0)"><circle r="34" fill="#362312"/><circle r="30" fill="#1f183d" stroke="#f6d86c" stroke-width="4"/><line x1="-16" y1="14" x2="16" y2="-14" stroke="#ffd268" stroke-width="6" stroke-linecap="round"/></g>
+    <g transform="translate(82 0)"><circle r="34" fill="#362312"/><circle r="30" fill="#132e5e" stroke="#cfa850" stroke-width="3"/><polyline points="4,-18 -8,0 6,2 -6,18" fill="none" stroke="#76eeff" stroke-width="5" stroke-linejoin="round"/></g>
+    <g transform="translate(164 0)"><circle r="34" fill="#362312"/><circle r="30" fill="#5c1b0e" stroke="#cfa850" stroke-width="3"/><rect x="-4" y="-18" width="8" height="36" fill="#ffe17d"/><ellipse cx="0" cy="0" rx="16" ry="5" fill="none" stroke="#ff9524" stroke-width="3"/></g>
+    <g transform="translate(246 0)"><circle r="34" fill="#362312"/><circle r="30" fill="#6b300c" stroke="#ffe878" stroke-width="4"/><circle r="11" fill="#fff098"/></g>
+    <g transform="translate(328 0)"><circle r="34" fill="#362312"/><circle r="30" fill="#4d110e" stroke="#cfa850" stroke-width="3"/><circle cx="-7" cy="5" r="9" fill="#ff7d24"/><circle cx="8" cy="-7" r="6" fill="#ffcf6b"/></g>
+    <g transform="translate(410 0)"><circle r="34" fill="#362312"/><circle r="30" fill="#34144d" stroke="#cfa850" stroke-width="3"/><ellipse cx="-9" cy="0" rx="8" ry="5" fill="none" stroke="#ffbe70" stroke-width="2.5"/><ellipse cx="9" cy="0" rx="8" ry="5" fill="none" stroke="#ffbe70" stroke-width="2.5"/></g>
+  </g>
+
+  <!-- First-person 5-finger purple wizard hand (bottom-center) -->
+  <g transform="translate(640 655)">
+    <polygon points="-24,0 26,-10 52,90 -14,96" fill="#dfc9a4"/>
+    <g stroke="#3d3070" stroke-width="25" stroke-linecap="round">
+      <line x1="-38" y1="-82" x2="-58" y2="-165"/>
+      <line x1="-8" y1="-92" x2="-12" y2="-185"/>
+      <line x1="20" y1="-86" x2="36" y2="-172"/>
+      <line x1="44" y1="-68" x2="72" y2="-132"/>
+      <line x1="-46" y1="-32" x2="-104" y2="-80"/>
     </g>
-    <circle cx="38" cy="36" r="5" fill="#462b14"/>
+    <g stroke="#7e6ec8" stroke-width="19" stroke-linecap="round">
+      <line x1="-38" y1="-82" x2="-58" y2="-165"/>
+      <line x1="-8" y1="-92" x2="-12" y2="-185"/>
+      <line x1="20" y1="-86" x2="36" y2="-172"/>
+      <line x1="44" y1="-68" x2="72" y2="-132"/>
+      <line x1="-46" y1="-32" x2="-104" y2="-80"/>
+    </g>
+    <path d="M-28 0 Q-62 -38 -48 -84 Q0 -104 52 -74 Q62 -30 30 -6 Z" fill="url(#palm)" stroke="#382c68" stroke-width="3"/>
   </g>
 
-  <!-- Mid Painted Meadow Hill -->
-  <path d="M0 302 Q240 250 475 278 T800 286 L800 450 L0 450 Z" fill="url(#hillMid)"/>
-
-  <!-- Winding Warm Dirt Path -->
-  <path d="M466 254 C480 285 450 315 515 352 C578 386 645 415 695 450 L545 450 C520 405 462 365 445 322 C434 294 452 272 456 254 Z" fill="url(#path)"/>
-
-  <!-- Lush Painterly Trees -->
-  <g>
-    <rect x="248" y="210" width="16" height="82" fill="#5e3e28"/>
-    <circle cx="256" cy="186" r="54" fill="#3e8c33"/>
-    <circle cx="232" cy="176" r="36" fill="#5cb33c"/>
-    <circle cx="276" cy="170" r="34" fill="#77cb42"/>
-    <rect x="742" y="220" width="14" height="68" fill="#5e3e28"/>
-    <circle cx="750" cy="196" r="44" fill="#59ad38"/>
-    <circle cx="732" cy="184" r="28" fill="#89d647"/>
-  </g>
-
-  <!-- Foreground Rolling Grass & Wildflower Meadow -->
-  <path d="M0 342 Q210 314 430 356 T800 354 L800 450 L0 450 Z" fill="url(#hillNear)"/>
-  <!-- Wildflowers (Cobalt Blue, Daisy White, Magenta, Crimson) -->
-  <g>
-    <circle cx="78" cy="382" r="5.5" fill="#2c63ff"/><circle cx="102" cy="396" r="5" fill="#2c63ff"/>
-    <circle cx="136" cy="378" r="6" fill="#3a75ff"/><circle cx="164" cy="404" r="5.5" fill="#2c63ff"/>
-    <circle cx="195" cy="386" r="5" fill="#4f88ff"/><circle cx="226" cy="410" r="6" fill="#2c63ff"/>
-    <circle cx="268" cy="394" r="5" fill="#3a75ff"/><circle cx="305" cy="414" r="5.5" fill="#2c63ff"/>
-    <circle cx="118" cy="388" r="4" fill="#ffffff"/><circle cx="182" cy="398" r="4" fill="#ffffff"/>
-    <circle cx="252" cy="384" r="4" fill="#ffffff"/><circle cx="348" cy="402" r="4.5" fill="#ffffff"/>
-    <circle cx="148" cy="416" r="5.5" fill="#e858c8"/><circle cx="322" cy="390" r="5" fill="#e858c8"/>
-    <circle cx="48" cy="412" r="5" fill="#ff4747"/><circle cx="288" cy="422" r="5" fill="#ff4747"/>
-  </g>
-
-  <!-- Arcane Spells in Action: Singularity Orb + Cleave Slash + Golden Motes -->
-  <g transform="translate(335,152)">
-    <circle cx="0" cy="0" r="56" fill="url(#voidGlow)"/>
-    <circle cx="0" cy="0" r="22" fill="#0d041a" stroke="#d599ff" stroke-width="2.5"/>
-    <ellipse cx="0" cy="0" rx="46" ry="13" fill="none" stroke="#c380ff" stroke-width="2.5" transform="rotate(-22)" opacity="0.85"/>
-  </g>
-  <!-- Silver-Cyan Cleave Slash Line -->
-  <line x1="150" y1="240" x2="540" y2="112" stroke="#d8fcff" stroke-width="4" stroke-linecap="round" opacity="0.9"/>
-  <line x1="150" y1="240" x2="540" y2="112" stroke="#48d8ff" stroke-width="11" stroke-linecap="round" opacity="0.32"/>
-
-  <!-- Foreground Stylized Wizard with Crooked Wooden Staff -->
-  <g transform="translate(625,252)">
-    <!-- Purple Wizard Cloak & Shoulders -->
-    <path d="M-24 62 Q10 42 46 66 L64 198 L-40 198 Z" fill="#472d78" stroke="#241545" stroke-width="3"/>
-    <path d="M-28 118 Q12 106 52 122 L48 144 Q12 132 -30 142 Z" fill="#2a1e38"/>
-    <!-- Wizard Head & Beard -->
-    <circle cx="12" cy="24" r="22" fill="#f0c3a4" stroke="#6d4332" stroke-width="2"/>
-    <path d="M-6 28 Q12 58 28 32" fill="#dfe4f0"/>
-    <!-- Casting Right Arm & Crooked Wooden Staff -->
-    <path d="M40 72 L86 58 L98 70" fill="none" stroke="#5c3d96" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M74 195 L88 92 L95 40 Q98 16 112 4 Q122 -6 108 -14" fill="none" stroke="#754926" stroke-width="10" stroke-linecap="round"/>
-    <path d="M76 195 L90 92 L97 40 Q100 18 112 6" fill="none" stroke="#ad7543" stroke-width="3" stroke-linecap="round"/>
-    <!-- Glowing Amber Staff Crystal -->
-    <circle cx="110" cy="-4" r="36" fill="url(#sunGlow)"/>
-    <circle cx="110" cy="-4" r="10" fill="#fff7bf" stroke="#ff8e24" stroke-width="3"/>
-  </g>
-
-  <!-- Floating Golden Magic Motes -->
-  <g fill="#ffe98a">
-    <circle cx="430" cy="140" r="3" opacity="0.85"/>
-    <circle cx="485" cy="175" r="2.5" opacity="0.75"/>
-    <circle cx="560" cy="148" r="3.5" opacity="0.9"/>
-    <circle cx="385" cy="220" r="2.5" opacity="0.7"/>
-    <circle cx="290" cy="118" r="3" opacity="0.8"/>
-    <circle cx="620" cy="195" r="2.8" opacity="0.8"/>
+  <!-- Bottom-left 5-finger hand tracking PiP preview frame -->
+  <g transform="translate(36 420)">
+    <rect width="340" height="255" rx="14" fill="#231e1c" fill-opacity=".86" stroke="#fff9eb" stroke-width="4"/>
+    <g fill="none" stroke="#ffefc4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="172,226 112,182 88,144 74,116"/>
+      <polyline points="172,226 124,112 114,72 108,42"/>
+      <polyline points="124,112 162,102 162,60 162,28"/>
+      <polyline points="162,102 198,108 208,66 214,36"/>
+      <polyline points="198,108 228,124 246,90 258,64"/>
+      <line x1="172" y1="226" x2="228" y2="124"/>
+    </g>
+    <circle cx="108" cy="42" r="7" fill="#ffffff"/>
   </g>
 </svg>
