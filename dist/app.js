@@ -1,4 +1,4 @@
-import {MotionTracker} from './tracker.js?v=11';
+import {MotionTracker} from './tracker.js?v=12';
 import {balloonGame, balloonPalette} from './arcade.js?v=2';
 import {runnerGame} from './runner.js?v=6';
 import {mountGameOptions} from './game-options.js?v=12';
@@ -7,7 +7,7 @@ import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=12';
 import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=15';
 import {duelGame} from './duel.js?v=4';
 import {adventureGame} from './adventure.js?v=3';
-import {smallMagicGame} from './small-magic.js?v=2';
+import {smallMagicGame} from './small-magic.js?v=3';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 
 const $ = id => document.getElementById(id);
@@ -19,9 +19,9 @@ const games = [
   {id:'freestyle', title:'自由热舞', en:'FREE DANCE', tag:'自由舞动', detail:'上传喜欢的歌曲，手脚自带闪亮小星星与流星拖尾，随音乐自由热舞即可实时打分！', short:'手脚定位闪亮小星星，挥舞画流星随音乐自由热舞得分。', meta:'自由热舞', game:freestyleGame, art:'assets/freestyle.svg'},
   {id:'duel', title:'魔法对决', en:'MAGIC DUEL', tag:'雷火对战', detail:'左边雷电法师 vs 右边烈焰法师！追踪画面内棒子最高点，大幅度挥动发射慢速雷电或烈焰；双方魔法碰撞后快速晃动魔杖互相推挤，推到对手位置即可引爆！', short:'街霸风血条雷火魔法对战，大幅挥动施法并碰撞推挤引爆。', meta:'雷火对决', playersLabel:'1–2 人', game:duelGame, art:'assets/duel.svg'},
   {id:'adventure', title:'魔法冒险', en:'MAGIC ADVENTURE', tag:'魔杖绘阵', detail:'油画风魔法草原绘阵！挥动魔法棒画出随机魔法图案，2人以上自动按人数分区（如左右各一），先画完得分，全员完成后进入下一关！', short:'油画草原魔杖绘阵，多人按人数分区竞速，先画完得分、全员结束进下一关。', meta:'多人绘阵', game:adventureGame, art:'assets/adventure.svg?v=2'},
-  {id:'smallmagic', title:'奇幻魔法', en:'SMALL MAGIC', tag:'手势法术', detail:'油画风可破坏魔法草原！挥手施放裂空斩、爆裂火球、紫渊奇点、烈焰龙卷、宙斯雷矛、极寒冰封与万物复苏，畅玩草原沙盒或挑战烈日巨人 Boss！', short:'油画草原手势施法沙盒与烈日巨人 Boss 战，7 大酷炫法术自由破坏与复苏。', meta:'7 大法术', playersLabel:'1–4 人', game:smallMagicGame, art:'assets/small-magic.svg'}
+  {id:'smallmagic', title:'奇幻魔法', en:'SMALL MAGIC', tag:'五指施法', detail:'实时识别 5 支手指与手掌骨骼！在油画风阳光魔法草原中，用单指、双指、握拳举高/下压、张掌与弹指释放 6 大炫酷魔法，还可按 R 重置草原或挑战烈日巨人 Boss！', short:'精准识别 5 支手指骨骼！油画风阳光草原五指施法与烈日巨人 Boss 战。', meta:'五指追踪', playersLabel:'1–2 手', game:smallMagicGame, art:'assets/small-magic.svg?v=2'}
 ];
-const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动',cast:'大幅挥动 / 施法',drop:'收招',trace:'魔杖描线',skip:'换一个图案',next:'切换法术',growth:'复苏草原'};
+const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动',cast:'施放法术',drop:'收招',trace:'魔杖描线',skip:'换一个图案',next:'切换法术',growth:'重置草原'};
 const palette = ['#d5f75a','#ffb094','#9adfff','#dabaff'];
 const prefs = {players:1,points:2,camera:'user',rearMirror:'mirror'};
 try {
@@ -137,7 +137,7 @@ function renderPrefs() {
   gameOptions.render(games[chosen].id, prefs.players);
   const opts = gameOptions.values();
   const playersField = $('players-field');
-  if (playersField) playersField.hidden = isDuel || (isSmallMagic && opts.smallMagicMode === 'boss');
+  if (playersField) playersField.hidden = isDuel || isSmallMagic;
   const pointsField = $('points-field');
   if (pointsField) pointsField.hidden = isDuel || isAdventure || isSmallMagic;
   const rearField = $('rear-mirror-field');
@@ -258,7 +258,8 @@ async function begin(requestMode) {
   overlay('准备镜头','请在浏览器中允许使用相机。',[button('返回设置',setupAgain)]);
   try {
     const useMirror = prefs.camera === 'user' ? true : prefs.rearMirror === 'mirror';
-    await tracker.start({...prefs, players: requiredPlayers(), mirror: useMirror, onStatus:message => {
+    const handMode = game === smallMagicGame;
+    await tracker.start({...prefs, players: handMode ? 2 : requiredPlayers(), mirror: useMirror, trackerMode: handMode ? 'hand' : 'pose', onStatus:message => {
       if (token === revision && phase === 'loading') $('inter-desc').textContent = message;
     },onError:error => { if (token === revision) fail(error); }});
     if (revision !== token) return;
@@ -268,16 +269,19 @@ async function begin(requestMode) {
       if (game === danceGame || game === freestyleGame) game.unlockAudio();
     }
     fitCamera();
+    if (handMode) {
+      // Small Magic shows the live 5-finger camera PiP directly inside the meadow stage!
+      await startRound(token);
+      return;
+    }
     phase = 'calibrate';
     const calibrateDesc = game === duelGame
       ? '请手持魔杖或棒状道具入镜（' + (requiredPlayers() === 2 ? '左侧雷电法师、右侧烈焰法师分站两侧' : '站在画面左侧迎战电脑烈焰法师') + '），识别齐全后自动开战！'
       : game === adventureGame
         ? '请手持魔法棒（或抬起手）入镜，挥动魔法棒描出屏幕上的随机魔法图案即可施法闯关！'
-        : game === smallMagicGame
-          ? '请站入画面让双手与肩膀入镜！单手快劈释放裂空斩、双手外推爆裂火球、高举合掌紫渊奇点，下蹲起身即可复苏草原！'
-          : game === runnerGame
-            ? '请让头 (A) 和左右肩 (B、C) 入镜并站直，识别齐全后自动开始。'
-            : '所有玩家并肩站直，保持手脚入镜。识别齐全后自动开始。';
+        : game === runnerGame
+          ? '请让头 (A) 和左右肩 (B、C) 入镜并站直，识别齐全后自动开始。'
+          : '所有玩家并肩站直，保持手脚入镜。识别齐全后自动开始。';
     overlay('请玩家站好', calibrateDesc, [button('返回设置',setupAgain)]);
     raf = requestAnimationFrame(function calibrate(t) {
       if (token !== revision || phase !== 'calibrate') return;
@@ -467,16 +471,23 @@ function tick(now) {
   const dt = lastTime ? Math.min(.2,(now-lastTime)/1000) : 0; lastTime = now; elapsed += dt;
   const w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(window.devicePixelRatio || 1,2);
   if (canvas.width !== Math.round(w*dpr) || canvas.height !== Math.round(h*dpr)) {canvas.width = Math.round(w*dpr); canvas.height = Math.round(h*dpr);}
-  const players = mode === 'camera' ? tracker.getPlayers() : [];
+  const isHandGame = game === smallMagicGame;
+  const players = mode === 'camera' && !isHandGame ? tracker.getPlayers() : [];
+  const hands = mode === 'camera' && isHandGame ? tracker.getHands() : [];
   if (mode === 'camera') {
-    cameraCount(players);
+    if (isHandGame) {
+      const label = hands.length ? '识别 ' + hands.length + ' 只手' : '请伸出手掌';
+      if ($('camera-count').textContent !== label) $('camera-count').textContent = label;
+    } else {
+      cameraCount(players);
+    }
   }
-  const frame = {w,h,dt,time:elapsed,players,cameraVisible:mode === 'camera'};
+  const frame = {w,h,dt,time:elapsed,players,hands,cameraEl:mode === 'camera' ? camera : null,cameraVisible:mode === 'camera'};
   game.update(frame);
   if (phase !== 'playing') return;
   if (w && h) {
     ctx.setTransform(dpr,0,0,dpr,0,0);
-    if (frame.cameraVisible) ctx.clearRect(0,0,w,h);
+    if (frame.cameraVisible && !isHandGame) ctx.clearRect(0,0,w,h);
     ctx.save(); game.draw(ctx,frame); ctx.restore();
     if (game === balloonGame && mode === 'camera') markers(players,w,h);
   }
@@ -490,7 +501,7 @@ function pause(title,description = '准备好后继续本局。') {
 }
 async function resume() {
   if (phase !== 'paused') return;
-  if (mode === 'camera' && !ready(tracker.getPlayers())) {
+  if (mode === 'camera' && game !== smallMagicGame && !ready(tracker.getPlayers())) {
     cameraCount(tracker.getPlayers()); $('inter-desc').textContent = '请让所有玩家入镜，站稳后再点继续。'; return;
   }
   const token = revision; phase = 'resuming';
@@ -543,7 +554,7 @@ function buildControls() {
     if (advTwo) root.append(button(actions.skip, () => input('skip', 0)));
     return;
   }
-  if (prefs.players > 1 && game !== duelGame && !(game === smallMagicGame && roundOptions?.smallMagicMode === 'boss')) {
+  if (prefs.players > 1 && game !== duelGame && game !== smallMagicGame) {
     const picker = document.createElement('select'); picker.setAttribute('aria-label','控制玩家');
     for (let i = 0; i < prefs.players; i++) picker.add(new Option('玩家 ' + (i+1),String(i)));
     picker.onchange = () => {demoPlayer = Number(picker.value);}; root.append(picker);
@@ -552,11 +563,13 @@ function buildControls() {
   for (const a of names) root.append(button(actions[a],() => input(a)));
 }
 function input(a, player = demoPlayer) {
-  if (phase === 'playing' && mode === 'demo') game.action?.(player,a);
+  if (phase === 'playing' && (mode === 'demo' || game === smallMagicGame)) game.action?.(player,a);
 }
 canvas.addEventListener('pointerdown',e => {
-  if (phase !== 'playing' || mode !== 'demo') return;
+  if (phase !== 'playing') return;
+  if (mode !== 'demo' && game !== smallMagicGame) return;
   const r = canvas.getBoundingClientRect();
+  if (!r.width || !r.height) return;
   if (game === balloonGame) game.tap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer);
   else if (game === danceGame) input('hit');
   else if (game === freestyleGame) game.pointer?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer,true);
@@ -573,7 +586,8 @@ canvas.addEventListener('pointermove',e => {
   game.pointer?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer,false,false);
 });
 canvas.addEventListener('pointerup',e => {
-  if (phase !== 'playing' || mode !== 'demo' || game !== smallMagicGame) return;
+  if (phase !== 'playing' || game !== smallMagicGame) return;
+  if (mode !== 'demo' && !e.isPrimary) return;
   const r = canvas.getBoundingClientRect();
   if (!r.width || !r.height) return;
   game.pointer?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer,false,true);
@@ -600,12 +614,14 @@ window.addEventListener('keydown',e => {
       if (a) { e.preventDefault(); input(a, 0); return; }
     }
   }
-  if (mode === 'demo' && game === smallMagicGame) {
-    if (e.key >= '1' && e.key <= '7') { e.preventDefault(); input('spell:' + (Number(e.key) - 1), 0); return; }
+  if (game === smallMagicGame) {
+    if (e.key >= '1' && e.key <= '6') { e.preventDefault(); input('spell:' + (Number(e.key) - 1), 0); return; }
     if (e.code === 'KeyR') { e.preventDefault(); input('growth', 0); return; }
-    if (e.code === 'KeyA' || e.key === 'ArrowLeft') { e.preventDefault(); input('left', 0); return; }
-    if (e.code === 'KeyD' || e.key === 'ArrowRight') { e.preventDefault(); input('right', 0); return; }
-    if (e.key === ' ') { e.preventDefault(); input('cast', 0); return; }
+    if (mode === 'demo') {
+      if (e.code === 'KeyA' || e.key === 'ArrowLeft') { e.preventDefault(); input('left', 0); return; }
+      if (e.code === 'KeyD' || e.key === 'ArrowRight') { e.preventDefault(); input('right', 0); return; }
+      if (e.key === ' ') { e.preventDefault(); input('cast', 0); return; }
+    }
   }
   const a = {ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',ArrowDown:'duck',' ':game === danceGame ? 'hit' : game === freestyleGame ? 'groove' : game === adventureGame ? 'trace' : 'jump'}[e.key];
   if (a && mode === 'demo') {e.preventDefault(); input(a);}

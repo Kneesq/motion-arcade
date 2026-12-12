@@ -125,4 +125,40 @@ check('runner-world exposes all 5 themed scenes including 奇幻草原', () => {
   }
 });
 
+check('MediaPipe hand_landmarker.task model is bundled', () => {
+  const modelPath = path.join(distDir, 'vendor/mediapipe/hand_landmarker.task');
+  assert.ok(fs.existsSync(modelPath) && fs.statSync(modelPath).size > 1_000_000, 'Missing hand_landmarker.task');
+});
+
+const trackerMod = await import(pathToFileURL(path.join(distDir, 'tracker.js')).href);
+check('tracker classifyHandLandmarks recognizes 5-finger poses (point, two_fingers, fist_up, fist_low, open_hand_up)', () => {
+  const makeHand = (wy, ext) => {
+    const lm = Array.from({length: 21}, () => ({x: 0.5, y: wy, z: 0}));
+    lm[0] = {x: 0.50, y: wy, z: 0};
+    // Thumb (1..4)
+    lm[1] = {x: 0.44, y: wy - 0.04, z: 0};
+    lm[2] = {x: 0.40, y: wy - 0.08, z: 0};
+    lm[3] = {x: ext.thumb ? 0.34 : 0.45, y: wy - (ext.thumb ? 0.12 : 0.08), z: 0};
+    lm[4] = {x: ext.thumb ? 0.28 : 0.48, y: wy - (ext.thumb ? 0.16 : 0.07), z: 0};
+    const specs = [
+      [5, 0.44, ext.index],
+      [9, 0.49, ext.middle],
+      [13, 0.54, ext.ring],
+      [17, 0.59, ext.pinky]
+    ];
+    for (const [base, fx, up] of specs) {
+      lm[base]     = {x: fx, y: wy - 0.14, z: 0};
+      lm[base + 1] = {x: fx, y: wy - 0.22, z: 0};
+      lm[base + 2] = {x: fx, y: wy - (up ? 0.28 : 0.16), z: 0};
+      lm[base + 3] = {x: fx, y: wy - (up ? 0.34 : 0.12), z: 0};
+    }
+    return lm;
+  };
+  assert.equal(trackerMod.classifyHandLandmarks(makeHand(0.65, {thumb: true, index: true, middle: true, ring: true, pinky: true}), false).gesture, 'open_hand_up');
+  assert.equal(trackerMod.classifyHandLandmarks(makeHand(0.65, {thumb: false, index: true, middle: false, ring: false, pinky: false}), false).gesture, 'point');
+  assert.equal(trackerMod.classifyHandLandmarks(makeHand(0.65, {thumb: false, index: true, middle: true, ring: false, pinky: false}), false).gesture, 'two_fingers');
+  assert.equal(trackerMod.classifyHandLandmarks(makeHand(0.45, {thumb: false, index: false, middle: false, ring: false, pinky: false}), false).gesture, 'fist_up');
+  assert.equal(trackerMod.classifyHandLandmarks(makeHand(0.75, {thumb: false, index: false, middle: false, ring: false, pinky: false}), false).gesture, 'fist_low');
+});
+
 console.log(`\nAll ${passed} checks passed.`);

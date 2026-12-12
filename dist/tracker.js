@@ -29,6 +29,116 @@ function openModel(count, active) {
   return next;
 }
 
+function openHandModel(numHands, active) {
+  const next = loading.then(async () => {
+    if (!active()) throw cancelled();
+    const {FilesetResolver, HandLandmarker} = await import('./vendor/mediapipe/vision_bundle.mjs');
+    const files = await FilesetResolver.forVisionTasks(asset('wasm'));
+    const options = {
+      baseOptions: {modelAssetPath: asset('hand_landmarker.task'), delegate: 'GPU'},
+      numHands: clamp(Math.trunc(+numHands) || 1, 1, 2),
+      runningMode: 'VIDEO',
+      minHandDetectionConfidence: 0.45,
+      minHandPresenceConfidence: 0.45,
+      minTrackingConfidence: 0.45
+    };
+    if (!active()) throw cancelled();
+    try {
+      return await HandLandmarker.createFromOptions(files, options);
+    } catch {
+      if (!active()) throw cancelled();
+      options.baseOptions.delegate = 'CPU';
+      return await HandLandmarker.createFromOptions(files, options);
+    }
+  });
+  loading = next.catch(() => {});
+  return next;
+}
+
+function dist2(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+// Pure 21-landmark 5-finger extension, curl, and Small Magic gesture classifier.
+export function classifyHandLandmarks(rawLandmarks, mirror = true, handedness = 'Right') {
+  if (!Array.isArray(rawLandmarks) || rawLandmarks.length < 21) return null;
+  const lm = rawLandmarks.map(p => ({
+    x: clamp(mirror ? 1 - p.x : p.x, 0, 1),
+    y: clamp(p.y, 0, 1),
+    z: p.z || 0
+  }));
+  const wrist = lm[0];
+  const palmCenter = {
+    x: (lm[0].x + lm[5].x + lm[9].x + lm[13].x + lm[17].x) / 5,
+    y: (lm[0].y + lm[5].y + lm[9].y + lm[13].y + lm[17].y) / 5
+  };
+  const palmScale = Math.max(0.035, dist2(wrist, lm[9]));
+
+  // Finger extension via ratio of tip distance vs PIP joint distance from wrist (orientation-invariant!)
+  const fingerState = (mcpIdx, pipIdx, dipIdx, tipIdx) => {
+    const dTip = dist2(wrist, lm[tipIdx]);
+    const dPip = dist2(wrist, lm[pipIdx]);
+    const dMcp = dist2(wrist, lm[mcpIdx]);
+    const ratio = (dTip - dMcp) / Math.max(0.015, dPip - dMcp + palmScale * 0.25);
+    const extended = dTip > dPip * 1.07 && dTip > dMcp * 1.15;
+    const curl = clamp(1 - (ratio - 0.55) / 0.85, 0, 1);
+    return {extended, curl, tip: lm[tipIdx], mcp: lm[mcpIdx], pip: lm[pipIdx], dip: lm[dipIdx]};
+  };
+
+  // Thumb extends sideways away from pinky MCP (17) and index MCP (5)
+  const thumbTip = lm[4], thumbIp = lm[3], thumbMcp = lm[2];
+  const thumbSpread = dist2(thumbTip, lm[17]) / palmScale;
+  const thumbOut = dist2(thumbTip, lm[5]) / palmScale;
+  const thumbExtended = thumbSpread > 1.15 && thumbOut > 0.42 && dist2(thumbTip, wrist) > dist2(thumbIp, wrist) * 0.96;
+  const thumbCurl = clamp(1 - (thumbSpread - 0.88) / 0.65, 0, 1);
+
+  const fingers = {
+    thumb: {extended: thumbExtended, curl: thumbCurl, tip: thumbTip, mcp: thumbMcp, pip: thumbIp},
+    index: fingerState(5, 6, 7, 8),
+    middle: fingerState(9, 10, 11, 12),
+    ring: fingerState(13, 14, 15, 16),
+    pinky: fingerState(17, 18, 19, 20)
+  };
+
+  const extendedCount =
+    (fingers.thumb.extended ? 1 : 0) +
+    (fingers.index.extended ? 1 : 0) +
+    (fingers.middle.extended ? 1 : 0) +
+    (fingers.ring.extended ? 1 : 0) +
+    (fingers.pinky.extended ? 1 : 0);
+
+  const nonThumbExtended =
+    (fingers.index.extended ? 1 : 0) +
+    (fingers.middle.extended ? 1 : 0) +
+    (fingers.ring.extended ? 1 : 0) +
+    (fingers.pinky.extended ? 1 : 0);
+
+  let gesture = 'idle';
+  if (nonThumbExtended === 0 && !fingers.thumb.extended) {
+    gesture = palmCenter.y < 0.52 ? 'fist_up' : 'fist_low';
+  } else if (fingers.index.extended && !fingers.middle.extended && !fingers.ring.extended && !fingers.pinky.extended) {
+    gesture = 'point';
+  } else if (fingers.index.extended && fingers.middle.extended && !fingers.ring.extended && !fingers.pinky.extended) {
+    gesture = 'two_fingers';
+  } else if (nonThumbExtended >= 4 || extendedCount >= 4) {
+    gesture = palmCenter.y < 0.66 ? 'open_hand_up' : 'open_hand';
+  } else if (nonThumbExtended === 0) {
+    gesture = palmCenter.y < 0.52 ? 'fist_up' : 'fist_low';
+  }
+
+  return {
+    landmarks: lm,
+    handedness,
+    wrist,
+    palmCenter,
+    palmScale,
+    indexTip: lm[8],
+    fingers,
+    extendedCount,
+    gesture
+  };
+}
+
 function measure(landmarks, mirror, points, region = {x: 0, y: 0, w: 1, h: 1}) {
   function point(index) {
     const p = landmarks[index];
@@ -343,6 +453,8 @@ export class MotionTracker {
     this.video = video;
     this.tracks = new Map();
     this.players = [];
+    this.hands = [];
+    this.handUpdated = -Infinity;
     this.session = 0;
   }
 
@@ -350,12 +462,17 @@ export class MotionTracker {
     return performance.now() - this.updated < 1000 ? this.players : [];
   }
 
-  async start({camera = 'user', mirror: mirrorOption, players = 1, points = 2, onStatus = () => {}, onError = () => {}} = {}) {
+  getHands() {
+    return performance.now() - this.handUpdated < 850 ? this.hands : [];
+  }
+
+  async start({camera = 'user', mirror: mirrorOption, players = 1, points = 2, trackerMode = 'pose', onStatus = () => {}, onError = () => {}} = {}) {
     this.stop();
     const session = this.session;
     const active = () => this.session === session;
     const count = clamp(Math.trunc(+players) || 1, 1, 4);
     const pointCount = +points === 4 ? 4 : 2;
+    const handOnly = trackerMode === 'hand';
     const ultraWide = camera === 'environment-wide';
     const targetFacing = camera === 'user' ? 'user' : 'environment';
     const video = this.video;
@@ -467,41 +584,63 @@ export class MotionTracker {
         }, 200);
       }
       stage = 'model';
-      onStatus('正在载入动作模型…');
-      const detector = await openModel(count, active);
+      onStatus(handOnly ? '正在载入五指手势模型…' : '正在载入动作模型…');
+      const detector = handOnly
+        ? await openHandModel(Math.min(2, count), active)
+        : await openModel(count, active);
       if (!active()) {
         detector.close();
         throw cancelled();
       }
       this.detector = detector;
-      const scanGroup = count > 1 ? groupScanner(detector, video, count, mirror, pointCount) : null;
+      const scanGroup = (!handOnly && count > 1) ? groupScanner(detector, video, count, mirror, pointCount) : null;
       let previousVideoTime = -1, previousRun = -Infinity, previousCount = -1;
+      const minIntervalMs = handOnly ? 33 : 50;
       const frame = now => {
         if (!active()) return;
-        if (video.readyState >= 2 && video.videoWidth && video.currentTime !== previousVideoTime && now - previousRun >= 50) {
+        if (video.readyState >= 2 && video.videoWidth && video.currentTime !== previousVideoTime && now - previousRun >= minIntervalMs) {
           previousVideoTime = video.currentTime;
           previousRun = now;
           try {
-            const poses = scanGroup ? scanGroup(now) :
-              detector.detectForVideo(video, now).landmarks.map(p => measure(p, mirror, pointCount)).filter(Boolean);
-            this.update(poses, count, now);
-            if (this.players.length !== previousCount) {
-              previousCount = this.players.length;
-              onStatus(previousCount ? '已识别 ' + previousCount + ' / ' + count + ' 位玩家' : '请面向镜头，让身体进入画面。');
+            if (handOnly) {
+              const res = detector.detectForVideo(video, now);
+              const rawHands = res?.landmarks || [];
+              const handed = res?.handednesses || [];
+              const measured = [];
+              for (let i = 0; i < rawHands.length; i++) {
+                const label = handed[i]?.[0]?.categoryName || 'Right';
+                const h = classifyHandLandmarks(rawHands[i], mirror, label);
+                if (h) measured.push(h);
+              }
+              measured.sort((a, b) => a.palmCenter.x - b.palmCenter.x);
+              this.hands = measured;
+              this.handUpdated = performance.now();
+              if (measured.length !== previousCount) {
+                previousCount = measured.length;
+                onStatus(previousCount ? `已识别 ${previousCount} 只手` : '请将手掌伸到镜头前！');
+              }
+            } else {
+              const poses = scanGroup ? scanGroup(now) :
+                detector.detectForVideo(video, now).landmarks.map(p => measure(p, mirror, pointCount)).filter(Boolean);
+              this.update(poses, count, now);
+              if (this.players.length !== previousCount) {
+                previousCount = this.players.length;
+                onStatus(previousCount ? '已识别 ' + previousCount + ' / ' + count + ' 位玩家' : '请面向镜头，让身体进入画面。');
+              }
             }
           } catch {
-            fail('动作识别已中断。请退出本局后重新开启相机。');
+            fail(handOnly ? '五指手势识别已中断。请退出本局后重新开启相机。' : '动作识别已中断。请退出本局后重新开启相机。');
             return;
           }
         }
         if (active()) this.frameId = requestAnimationFrame(frame);
       };
-      onStatus('请站直片刻，让镜头记住你的起始位置。');
+      onStatus(handOnly ? '请把手掌伸到镜头前，五指施法！' : '请站直片刻，让镜头记住你的起始位置。');
       this.frameId = requestAnimationFrame(frame);
     } catch (error) {
       if (!active()) throw cancelled();
       this.stop();
-      if (stage === 'model') throw new Error('动作模型无法载入。请确认游戏文件已完整下载，并更新浏览器后重试。');
+      if (stage === 'model') throw new Error(handOnly ? '五指手势模型无法载入。请确认网络或刷新后重试。' : '动作模型无法载入。请确认游戏文件已完整下载，并更新浏览器后重试。');
       throw new Error(cameraErrors[error.name] || error.message || '无法打开相机。');
     }
   }
@@ -547,6 +686,8 @@ export class MotionTracker {
     }
     this.tracks.clear();
     this.players = [];
+    this.hands = [];
     this.updated = -Infinity;
+    this.handUpdated = -Infinity;
   }
 }
