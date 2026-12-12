@@ -1,14 +1,14 @@
 import {MotionTracker} from './tracker.js?v=11';
-import {balloonGame, balloonPalette} from './arcade.js';
+import {balloonGame, balloonPalette} from './arcade.js?v=2';
 import {runnerGame} from './runner.js?v=6';
-import {mountGameOptions} from './game-options.js?v=11';
-import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=10';
-import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=11';
-import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=14';
-import {duelGame} from './duel.js?v=3';
-import {adventureGame} from './adventure.js?v=2';
-import {smallMagicGame} from './small-magic.js?v=1';
-import {startCelebration, stopCelebration} from './celebration.js?v=1';
+import {mountGameOptions} from './game-options.js?v=12';
+import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=11';
+import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=12';
+import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=15';
+import {duelGame} from './duel.js?v=4';
+import {adventureGame} from './adventure.js?v=3';
+import {smallMagicGame} from './small-magic.js?v=2';
+import {startCelebration, stopCelebration} from './celebration.js?v=2';
 
 const $ = id => document.getElementById(id);
 const icon = name => '<svg aria-hidden="true"><use href="#i-' + name + '"/></svg>';
@@ -52,7 +52,7 @@ camera.addEventListener('resize', fitCamera);
 new ResizeObserver(fitCamera).observe(surface);
 const gameOptions = mountGameOptions($('game-options'), {onOptionChange: () => renderPrefs()});
 let featured = 0, chosen = 0, phase = 'lobby', mode = 'demo', revision = 0;
-let raf = 0, lastTime = 0, elapsed = 0, loseSince = 0, readySince = 0, demoPlayer = 0;
+let raf = 0, lastTime = 0, elapsed = 0, readySince = 0, demoPlayer = 0;
 let game = games[0].game;
 let roundOptions, markerPalette = palette;
 let editorMounted = false, freestyleMounted = false;
@@ -98,7 +98,7 @@ function renderFeature(index) {
 games.forEach((g,index) => {
   const card = document.createElement('button');
   card.className = 'game-card ' + g.id; card.setAttribute('aria-label','游玩' + g.title);
-  card.innerHTML = '<span class="card-art"><img src="' + img(g) + '" alt=""><span class="category">' + g.tag + '</span></span><span class="card-body"><span class="card-title"><strong>' + g.title + '</strong><small lang="en">' + g.en + '</small></span><span class="card-desc">' + g.short + '</span><span class="card-bottom"><span class="card-meta">' + icon('people') + (g.playersLabel || '1–4 人') + '</span><i class="sep"></i><span class="card-meta">' + g.meta + '</span><span class="card-go">' + icon('play') + '</span></span></span>';
+  card.innerHTML = '<span class="card-art"><img src="' + img(g) + '" alt="" loading="lazy" decoding="async"><span class="category">' + g.tag + '</span></span><span class="card-body"><span class="card-title"><strong>' + g.title + '</strong><small lang="en">' + g.en + '</small></span><span class="card-desc">' + g.short + '</span><span class="card-bottom"><span class="card-meta">' + icon('people') + (g.playersLabel || '1–4 人') + '</span><i class="sep"></i><span class="card-meta">' + g.meta + '</span><span class="card-go">' + icon('play') + '</span></span></span>';
   card.onclick = () => openSetup(index); $('cards').append(card);
   if (heroRail) {
     const thumb = document.createElement('button');
@@ -106,7 +106,7 @@ games.forEach((g,index) => {
     thumb.className = 'hero-thumb';
     thumb.setAttribute('aria-label', '切换到 ' + g.title);
     thumb.setAttribute('aria-pressed', String(index === 0));
-    thumb.innerHTML = '<img src="' + img(g) + '" alt=""><span>' + g.title + '</span>';
+    thumb.innerHTML = '<img src="' + img(g) + '" alt="" decoding="async"><span>' + g.title + '</span>';
     thumb.onclick = () => renderFeature(index);
     heroRail.append(thumb);
     heroThumbs.push(thumb);
@@ -206,7 +206,7 @@ function closeRound() {
   gameAudio.stop();
   fitCamera(); $('camera-count').hidden = true; stage.classList.remove('calibrating');
   $('controls').hidden = true; $('intermission').hidden = true;
-  lastTime = 0; elapsed = 0; loseSince = 0; readySince = 0;
+  lastTime = 0; elapsed = 0; readySince = 0;
 }
 function lobby() {
   closeRound(); phase = 'lobby'; stage.hidden = true; $('lobby').hidden = false;
@@ -240,7 +240,6 @@ async function begin(requestMode) {
     : palette;
   stage.dataset.game = games[chosen].id;
   const token = revision;
-  phase = 'starting';
   if (gameAudio.enabled) {
     enablePlaybackAudioSession();
     gameAudio.unlock();
@@ -501,7 +500,7 @@ async function resume() {
       gameAudio.unlock(true);
     }
     await game.resume?.(); if (token !== revision) return;
-    lastTime = 0; loseSince = 0; phase = 'playing'; $('pause').disabled = false;
+    lastTime = 0; phase = 'playing'; $('pause').disabled = false;
     $('intermission').hidden = true;
     if (document.hidden || panel.open) pause('游戏已暂停');
     else {

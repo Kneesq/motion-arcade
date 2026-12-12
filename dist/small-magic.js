@@ -513,7 +513,7 @@ function castSpell(g, spellId, x, y, extra = {}) {
   if (spell.id === 'growth') {
     g.rewindUntil = g.elapsed + 1.85;
     g.growthWaves.push({x: tx, y: ty, life: 1.35, maxLife: 1.35});
-    g.groundMarks = g.groundMarks.filter(m => m.type === 'frost' && false); // Clear all scorches & frost!
+    g.groundMarks.length = 0; // Clear all scorches & frost!
     // Remove slice fragments and restore every original stone/roof/tree smoothly to its home!
     g.pieces = g.pieces.filter(p => !p.isSliceFragment);
     let restored = 0;
@@ -1729,11 +1729,11 @@ function drawHud(ctx, w, h, unit, g) {
     ctx.save();
     ctx.font = `800 ${clamp(unit * 0.025, 11, 15)}px system-ui, "PingFang SC", sans-serif`;
     ctx.textAlign = 'center';
+    const bossTitle = `☀ ${b.name}  (${Math.ceil(b.hp)} / ${b.maxHp})`;
+    ctx.fillStyle = 'rgba(0,0,0,0.82)';
+    ctx.fillText(bossTitle, w * 0.5 + 1.2, by - 2.8);
     ctx.fillStyle = '#fff5cc';
-    ctx.shadowColor = 'rgba(0,0,0,0.85)';
-    ctx.shadowBlur = 4;
-    ctx.fillText(`☀ ${b.name}  (${Math.ceil(b.hp)} / ${b.maxHp})`, w * 0.5, by - 4);
-    ctx.shadowBlur = 0;
+    ctx.fillText(bossTitle, w * 0.5, by - 4);
     panel(ctx, bx, by + 6, bw, bh, 7, 'rgba(24, 12, 16, 0.85)', '#ffaa38');
     const hpFrac = clamp(b.hp / b.maxHp, 0, 1);
     const trailFrac = clamp(b.trailHp / b.maxHp, hpFrac, 1);

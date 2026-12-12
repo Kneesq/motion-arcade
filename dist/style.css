@@ -169,7 +169,7 @@ h1, h2, h3, p {
   gap: 6px;
 }
 
-.nav-link, .cast-button, .settings-button, .primary, .secondary, .secondary-dark, .featured, .chosen-game, .privacy, .modal-link {
+.nav-link, .cast-button, .settings-button, .primary, .secondary, .secondary-dark, .featured, .chosen-game, .privacy {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -974,7 +974,7 @@ dialog::backdrop {
   color: var(--ps-body-light);
 }
 
-.info-block a, .modal-link {
+.info-block a {
   display: inline-block;
   font-size: 14px;
   font-weight: 600;
@@ -982,12 +982,8 @@ dialog::backdrop {
   margin-top: 6px;
 }
 
-.info-block a:hover, .modal-link:hover {
+.info-block a:hover {
   text-decoration: underline;
-}
-
-.info-footer {
-  margin-top: 20px;
 }
 
 /* ---------- Fullscreen Gameplay Stage (PlayStation Dark Console Chrome) ---------- */

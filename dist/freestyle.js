@@ -1,12 +1,12 @@
 import {panel} from './canvas-shapes.js';
 import {
-  listSongs, addSongFile, removeSong, getSongPreviewUrl, getSongStreamUrl,
+  listSongs, addSongFile, getSongPreviewUrl, getSongStreamUrl,
   getSelectedSongId, setSelectedSongId, onLibraryChange, formatSongTime,
   getSongTrim, onTrimChange
-} from './song-library.js?v=7';
-import {mountSongTrimmer} from './song-trimmer.js?v=7';
-import {mountSongListUI} from './song-list-ui.js?v=7';
-import {enablePlaybackAudioSession, getSharedAudioContext, gameAudio} from './sound.js?v=10';
+} from './song-library.js?v=8';
+import {mountSongTrimmer} from './song-trimmer.js?v=8';
+import {mountSongListUI} from './song-list-ui.js?v=8';
+import {enablePlaybackAudioSession, getSharedAudioContext, gameAudio} from './sound.js?v=11';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const colors = ['#d5f75a', '#74e4ff', '#ff92c8', '#ffd26a'];
@@ -20,7 +20,6 @@ let songChange = 0;
 let mediaLoading = false;
 let editor = null;
 let context;
-let decoded = null;
 let game = null;
 let generation = 0;
 
@@ -55,15 +54,13 @@ async function syncSongs() {
   if (wantedId) {
     const match = savedSongs.find(s => s.id === wantedId);
     if (match) {
-      if (song?.id !== match.id) decoded = null;
       song = match;
     } else if (song?.id === wantedId) {
       song = null;
-      decoded = null;
     }
   } else if (song && !savedSongs.some(s => s.id === song.id)) {
     // Keep unsaved in-memory song only if persistence failed; otherwise clear.
-    if (song.persisted) { song = null; decoded = null; }
+    if (song.persisted) song = null;
   }
   editor?.refreshSong();
 }
@@ -119,7 +116,6 @@ export function mountFreestyleEditor(container) {
     onNotify: notify,
     onSelect(found) {
       song = found;
-      decoded = null;
       setSelectedSongId('freestyle', found.id);
       refreshSong();
       notify('已选择「' + found.name + '」，可直接开始热舞！');
@@ -131,7 +127,6 @@ export function mountFreestyleEditor(container) {
     onDeleted(id) {
       if (song?.id === id) {
         song = null;
-        decoded = null;
         setSelectedSongId('freestyle', '');
       }
       syncSongs();
@@ -182,7 +177,6 @@ export function mountFreestyleEditor(container) {
       }
       if (lastRecord) {
         song = lastRecord;
-        decoded = null;
         if (lastRecord.persisted) setSelectedSongId('freestyle', lastRecord.id);
         await syncSongs();
         notify(allCloud
@@ -201,7 +195,6 @@ export function mountFreestyleEditor(container) {
     songChange++;
     mediaLoading = false;
     song = null;
-    decoded = null;
     setSelectedSongId('freestyle', '');
     refreshSong();
     notify('已切换到内置动感节拍（已保存的歌单仍会保留）。');
@@ -318,12 +311,6 @@ async function unlockAudio() {
   } catch { return false; }
 }
 
-function stopSource(source) {
-  if (!source) return;
-  try { source.stop(); } catch {}
-  source.disconnect();
-}
-
 function seekAndPlayMedia(g) {
   const el = g.mediaEl;
   if (!el) return;
@@ -351,19 +338,8 @@ function seekAndPlayMedia(g) {
 }
 
 function attachMusic(g) {
-  const remaining = g.duration - g.elapsed;
-  if (remaining <= 0.02) return;
-  if (g.mediaEl) {
-    seekAndPlayMedia(g);
-    return;
-  }
-  const offset = (g.clipStart || 0) + g.elapsed;
-  if (!g.buffer || !g.master || offset >= g.buffer.duration) return;
-  const source = context.createBufferSource();
-  source.buffer = g.buffer;
-  source.connect(g.master);
-  source.start(0, offset, Math.min(remaining, g.buffer.duration - offset));
-  g.source = source;
+  if (g.duration - g.elapsed <= 0.02 || !g.mediaEl) return;
+  seekAndPlayMedia(g);
 }
 
 function stop() {
@@ -372,7 +348,6 @@ function stop() {
   if (game.mediaEl) {
     try { game.mediaEl.pause(); } catch {}
   }
-  stopSource(game.source);
   game.analyser?.disconnect();
   game.master?.disconnect();
   game = null;
@@ -439,88 +414,14 @@ function discoBeat(g, at, step) {
 const MAX_STAR_PARTICLES = 180;
 const praises = ['炫酷舞姿!', '超燃律动!', '节奏满分!', '自由舞王!', '活力爆表!', '帅气连击!'];
 
-function extractSongBeats(buffer, clipStart, duration) {
+function extractSongBeats(_unused, _clipStart, duration) {
+  // 124 BPM rhythmic beat pulses every 2 beats
   const beats = [];
-  if (!buffer) {
-    // Built-in 124 BPM disco beat: strong downbeats every 2 beats
-    const twoBeats = (60 / 124) * 2;
-    for (let t = twoBeats * 1.5; t < duration - 0.35; t += twoBeats) {
-      beats.push(Number(t.toFixed(3)));
-    }
-    return beats;
+  const twoBeats = (60 / 124) * 2;
+  for (let t = twoBeats * 1.5; t < duration - 0.35; t += twoBeats) {
+    beats.push(Number(t.toFixed(3)));
   }
-  const sr = buffer.sampleRate || 44100;
-  const chCount = Math.min(2, buffer.numberOfChannels || 1);
-  const startIdx = Math.max(0, Math.floor(clipStart * sr));
-  const endIdx = Math.min(buffer.length, Math.floor((clipStart + duration) * sr));
-  const winSec = 0.025;
-  const step = Math.max(1, Math.floor(sr * winSec));
-  const totalWins = Math.floor((endIdx - startIdx) / step);
-  if (totalWins < 10) {
-    for (let t = 1.1; t < duration - 0.35; t += 0.96) beats.push(Number(t.toFixed(3)));
-    return beats;
-  }
-  const ch0 = buffer.getChannelData(0);
-  const ch1 = chCount > 1 ? buffer.getChannelData(1) : null;
-  const energy = new Float32Array(totalWins);
-  for (let w = 0; w < totalWins; w++) {
-    const base = startIdx + w * step;
-    let sum = 0;
-    const stride = Math.max(1, Math.floor(step / 64));
-    let n = 0;
-    for (let i = 0; i < step; i += stride) {
-      const s = ch1 ? (ch0[base + i] + ch1[base + i]) * 0.5 : ch0[base + i];
-      sum += s * s;
-      n++;
-    }
-    energy[w] = Math.sqrt(sum / Math.max(1, n));
-  }
-  const flux = new Float32Array(totalWins);
-  for (let w = 1; w < totalWins; w++) {
-    let prevSum = 0;
-    const look = Math.min(w, 12);
-    for (let k = 1; k <= look; k++) prevSum += energy[w - k];
-    flux[w] = Math.max(0, energy[w] - prevSum / look);
-  }
-  const minGap = 0.82;
-  let lastBeat = -1;
-  for (let w = 2; w < totalWins - 2; w++) {
-    const t = w * winSec;
-    if (t < 0.95 || t > duration - 0.35) continue;
-    if (t - lastBeat < minGap) continue;
-    const v = flux[w];
-    if (v <= 0.008 || energy[w] < 0.018) continue;
-    if (v < flux[w - 1] || v < flux[w + 1]) continue;
-    const lo = Math.max(0, w - 36), hi = Math.min(totalWins - 1, w + 36);
-    let mean = 0;
-    for (let k = lo; k <= hi; k++) mean += flux[k];
-    mean /= (hi - lo + 1);
-    let variance = 0;
-    for (let k = lo; k <= hi; k++) {
-      const d = flux[k] - mean;
-      variance += d * d;
-    }
-    const std = Math.sqrt(variance / (hi - lo + 1));
-    if (v > mean + std * 0.72) {
-      beats.push(Number(t.toFixed(3)));
-      lastBeat = t;
-    }
-  }
-  const filled = [];
-  let cursor = 1.05;
-  for (const b of beats) {
-    while (b - cursor > 1.85) {
-      filled.push(Number(cursor.toFixed(3)));
-      cursor += 1.02;
-    }
-    filled.push(b);
-    cursor = b + 1.02;
-  }
-  while (duration - 0.45 - cursor > 0.2) {
-    filled.push(Number(cursor.toFixed(3)));
-    cursor += 1.02;
-  }
-  return filled;
+  return beats;
 }
 
 function makeDancerState(id, count) {
@@ -628,7 +529,6 @@ async function start(options = {}) {
 
   const selected = song;
   let mediaEl = null;
-  let buffer = null;
   let mediaDuration = Number(selected?.duration) || 0;
 
   if (selected && audible) {
@@ -683,12 +583,12 @@ async function start(options = {}) {
   const trim = selected ? getSongTrim(selected, fullDuration) : null;
   const clipStart = trim ? trim.start : 0;
   const duration = trim ? Math.max(0.5, trim.end - trim.start) : fullDuration;
-  const beatSchedule = extractSongBeats(buffer, clipStart, duration);
+  const beatSchedule = extractSongBeats(null, clipStart, duration);
   game = {
-    master, analyser, freqData, buffer, mediaEl, clock,
+    master, analyser, freqData, mediaEl, clock,
     noise: master ? createNoiseBuffer(context) : null,
     songTitle: selected ? selected.name : '内置动感节拍',
-    hasSong: Boolean(selected), source: null,
+    hasSong: Boolean(selected),
     clipStart, duration, points: Number(options.points) === 4 ? 4 : 2,
     elapsed: 0, origin: clock(), paused: false, nextStep: 0,
     audioEnergy: 0, beatPulse: 0,
@@ -743,7 +643,7 @@ function update(frame) {
   g.elapsed = tickTime(g);
 
   // Built-in upbeat groove if user didn't upload a song
-  if (g.master && !g.buffer && !g.mediaEl && context) {
+  if (g.master && !g.mediaEl && context) {
     const eighth = 60 / 124 / 2;
     const curr = Math.floor(g.elapsed / eighth);
     g.nextStep = Math.max(g.nextStep, curr);
@@ -884,23 +784,29 @@ function update(frame) {
     }
   }
 
-  // Decay trails, combos & star particles
+  // Decay trails, combos & star particles in-place
   for (const st of g.dancers) {
     if (g.elapsed - st.lastMoveAt > 4.2) st.combo = 0;
     for (const key of limbKeys) {
-      st.trails[key] = st.trails[key].filter(pt => g.elapsed - pt.t < 0.46);
+      const tr = st.trails[key];
+      let cut = 0;
+      while (cut < tr.length && g.elapsed - tr[cut].t >= 0.46) cut++;
+      if (cut > 0) tr.splice(0, cut);
     }
   }
 
-  for (const sp of g.starParticles) {
+  let write = 0;
+  for (let i = 0; i < g.starParticles.length; i++) {
+    const sp = g.starParticles[i];
     sp.x += sp.vx * dt;
     sp.y += sp.vy * dt;
     sp.vx *= Math.exp(-dt * 2.2);
     sp.vy = sp.vy * Math.exp(-dt * 1.8) + 0.10 * dt;
     sp.rot += sp.vrot * dt;
     sp.life -= dt;
+    if (sp.life > 0) g.starParticles[write++] = sp;
   }
-  g.starParticles = g.starParticles.filter(sp => sp.life > 0);
+  g.starParticles.length = write;
 
   if (g.elapsed >= g.duration) {
     const scores = g.dancers.map(d => d.score);
@@ -958,8 +864,6 @@ function pause() {
   if (g.mediaEl) {
     try { g.mediaEl.pause(); } catch {}
   }
-  stopSource(g.source);
-  g.source = null;
 }
 
 async function resume() {
@@ -1136,11 +1040,10 @@ function draw(ctx, {w, h, cameraVisible, players = []}) {
     const twinkle = 0.58 + 0.42 * Math.sin(g.elapsed * sp.twinkle + sp.phase);
     const outerR = Math.max(2, sp.size * unit * (0.45 + 0.55 * lifeFrac) * twinkle);
     const innerR = outerR * (sp.points === 4 ? 0.28 : 0.45);
-    ctx.save();
     ctx.globalAlpha = lifeFrac * twinkle;
     drawStar(ctx, sp.x * w, sp.y * h, outerR, innerR, sp.points, sp.rot, sp.color);
-    ctx.restore();
   }
+  ctx.globalAlpha = 1;
 
   // Limb-pinned glowing stars (手上与4点模式下脚上的定位闪亮小星星)
   for (const st of g.dancers) {

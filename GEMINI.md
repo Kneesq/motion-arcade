@@ -10,6 +10,12 @@ Serve `dist/` over any static HTTP server (HTTPS is required on mobile for camer
 python -m http.server 8000 --bind 127.0.0.1 --directory dist
 ```
 
+Run the zero-dependency regression self-check (JS syntax, `?v=` module consistency, asset existence, mobile GPU guard, and game lifecycle checks):
+
+```sh
+node scripts/check.mjs
+```
+
 ## Architecture (`dist/`)
 
 - `DESIGN.md`, `index.html`, `style.css`, `app.js`, `celebration.js` — PlayStation `DESIGN.md` console storefront UI (adapted from `VoltAgent/awesome-design-md`: dark `#000000` nav & full-bleed hero with 6-game thumbnail switcher rail, light `#ffffff` editorial catalog with flat `#f5f7fa` cool-tinted 8px cards, PlayStation Blue `#0070d1` full-pill CTAs & footer anchor), setup dialog, camera lifecycle (`user` mirrored; `environment` 1× and `environment-wide` 0.5× ultra-wide with user-selectable `普通画面` / `镜像（左右反）` persisted in `localStorage`), touch/keyboard demo fallback, continuous gameplay without mid-round player-loss auto-pause, round management, and finish-screen celebratory fireworks/confetti/ribbons + congrats badge.

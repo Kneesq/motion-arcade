@@ -1,5 +1,5 @@
 // Short procedural effects keep the game self-contained on mobile.
-import {getSongById, getSongBuffer, getSongTrim} from './song-library.js?v=7';
+import {getSongById, getSongBuffer, getSongTrim} from './song-library.js?v=8';
 
 const preferenceKey = 'motion-arcade-sound-v1';
 const effects = new Set(['balloon', 'bubble', 'minion', 'wrong', 'coin', 'star', 'clear', 'miss', 'finish', 'zap', 'fire', 'boom', 'cleave', 'singularity', 'tornado', 'frost', 'growth']);

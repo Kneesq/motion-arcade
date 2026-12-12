@@ -6,10 +6,10 @@ import {
   listSongs, addSongFile, removeSong, getSongPreviewUrl, getSongBuffer,
   getSelectedSongId, setSelectedSongId, onLibraryChange, formatSongTime,
   getSongTrim, onTrimChange
-} from './song-library.js?v=7';
-import {mountSongTrimmer} from './song-trimmer.js?v=7';
-import {mountSongListUI} from './song-list-ui.js?v=7';
-import {enablePlaybackAudioSession, getSharedAudioContext, gameAudio} from './sound.js?v=10';
+} from './song-library.js?v=8';
+import {mountSongTrimmer} from './song-trimmer.js?v=8';
+import {mountSongListUI} from './song-list-ui.js?v=8';
+import {enablePlaybackAudioSession, getSharedAudioContext, gameAudio} from './sound.js?v=11';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const colors = ['#c6fa69', '#74d8ff', '#ff9dc6', '#ffcc72'];
@@ -411,7 +411,7 @@ async function start(options = {}) {
   if (generation !== rev) return;
   const selected = song;
   let buffer = null;
-  if (selected && audible) {
+  if (selected && audible && context) {
     if (decoded?.songId === selected.id) buffer = decoded.buffer;
     else {
       options.onStatus?.('正在下载「' + selected.name + '」…');
@@ -419,15 +419,17 @@ async function start(options = {}) {
       if (generation !== rev) return;
       if (!bytes) throw Error('读取歌曲失败，请重新选择歌曲或切换到内置节拍。');
       options.onStatus?.('正在解码音频…');
+      let decodeTimer = 0;
       try {
         buffer = await Promise.race([
           new Promise((resolve, reject) => {
             const p = context.decodeAudioData(bytes, resolve, reject);
             if (p && typeof p.then === 'function') p.then(resolve, reject);
           }),
-          new Promise((_, reject) => setTimeout(() => reject(Error('decode timeout')), 12000))
+          new Promise((_, reject) => { decodeTimer = setTimeout(() => reject(Error('decode timeout')), 12000); })
         ]);
       } catch { throw Error('音频解码超时或格式不支援。请重试或切换到内置节拍。'); }
+      finally { if (decodeTimer) clearTimeout(decodeTimer); }
       if (generation !== rev) return;
       if (song?.id === selected.id) decoded = {songId: selected.id, buffer};
     }
@@ -441,9 +443,9 @@ async function start(options = {}) {
   const songDuration = trim ? Math.max(0.5, trim.end - trim.start) : undefined;
   if (selected && !(songDuration >= firstCue)) throw Error('所选片段太短，无法容纳第一步。请拉长播放区间、缩短前奏或减少每步拍数。');
   const cueCount = selected ? Math.max(1, 1 + Math.floor((songDuration - firstCue) / interval)) : settings.steps.length;
-  const master = audible ? context.createGain() : null;
+  const master = audible && context ? context.createGain() : null;
   if (master) master.connect(context.destination);
-  const clock = audible ? () => context.currentTime : () => performance.now() / 1000;
+  const clock = audible && context ? () => context.currentTime : () => performance.now() / 1000;
   game = {
     master, buffer, clock, hasSong: Boolean(selected), source: null, beat, interval, firstCue, cueCount, offset,
     clipStart,

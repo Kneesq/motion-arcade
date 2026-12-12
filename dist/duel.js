@@ -32,15 +32,35 @@ const fighterThemes = [
   {name: 'P2 烈焰法师', element: 'fire', icon: '🔥', main: '#ff5a1f', glow: '#ffb84d', core: '#fff5bf', hp: '#ff6b35', bar: '#ff6a2b'}
 ];
 
+const PROBE_N = 56;
+const PROBE_SIZE = PROBE_N * PROBE_N;
+const probeGray = new Float32Array(PROBE_SIZE);
+const probeGx = new Float32Array(PROBE_SIZE);
+const probeGy = new Float32Array(PROBE_SIZE);
+const UPWARD_RAYS = [];
+for (let deg = -168; deg <= -12; deg += 6.5) {
+  const a = (deg * Math.PI) / 180;
+  UPWARD_RAYS.push({rx: Math.cos(a), ry: Math.sin(a)});
+}
+
 let game = null;
 let probeCanvas = null;
 let probeCtx = null;
+let cachedCameraEl = null;
+
+function getCameraVideo() {
+  if (typeof document === 'undefined') return null;
+  if (!cachedCameraEl || !cachedCameraEl.isConnected) {
+    cachedCameraEl = document.getElementById('camera');
+  }
+  return cachedCameraEl;
+}
 
 function ensureProbeCanvas() {
   if (!probeCanvas && typeof document !== 'undefined') {
     probeCanvas = document.createElement('canvas');
-    probeCanvas.width = 56;
-    probeCanvas.height = 56;
+    probeCanvas.width = PROBE_N;
+    probeCanvas.height = PROBE_N;
     probeCtx = probeCanvas.getContext('2d', {willReadFrequently: true});
   }
   return probeCtx;
@@ -73,8 +93,8 @@ function detectWandHighestTip(video, hand, wrist, elbow, side, prevTip) {
   const vh = video.videoHeight;
   const mirrored = (video.style.transform || '').includes('-1');
   const minDim = Math.min(vw, vh);
-  const cropW = clamp(Math.round(minDim * 0.36), 56, vw);
-  const cropH = clamp(Math.round(minDim * 0.42), 56, vh);
+  const cropW = clamp(Math.round(minDim * 0.36), PROBE_N, vw);
+  const cropH = clamp(Math.round(minDim * 0.42), PROBE_N, vh);
 
   // Bias crop upward from hand so an upright or tilted wand fits inside the top of the crop
   const handSrcX = (mirrored ? 1 - hand.x : hand.x) * vw;
@@ -87,7 +107,7 @@ function detectWandHighestTip(video, hand, wrist, elbow, side, prevTip) {
   if (sw < 20 || sh < 20) return {tip: fallbackTip, propDetected: false, confidence: 0};
 
   try {
-    const N = 56;
+    const N = PROBE_N;
     pctx.save();
     if (mirrored) {
       pctx.translate(N, 0);
@@ -97,8 +117,8 @@ function detectWandHighestTip(video, hand, wrist, elbow, side, prevTip) {
     pctx.restore();
 
     const img = pctx.getImageData(0, 0, N, N).data;
-    const gray = new Float32Array(N * N);
-    for (let i = 0; i < N * N; i++) {
+    const gray = probeGray;
+    for (let i = 0; i < PROBE_SIZE; i++) {
       const o = i * 4;
       gray[i] = img[o] * 0.299 + img[o + 1] * 0.587 + img[o + 2] * 0.114;
     }
@@ -108,9 +128,9 @@ function detectWandHighestTip(video, hand, wrist, elbow, side, prevTip) {
     const handLocalX = clamp((mirrored ? 1 - handRelX : handRelX) * N, 3, N - 4);
     const handLocalY = clamp(((handSrcY - sy) / sh) * N, 6, N - 3);
 
-    // Precompute Sobel gradients for fast upward ray-tracing
-    const gxArr = new Float32Array(N * N);
-    const gyArr = new Float32Array(N * N);
+    // Precompute Sobel gradients into reusable buffers for fast upward ray-tracing
+    const gxArr = probeGx;
+    const gyArr = probeGy;
     for (let y = 1; y < N - 1; y++) {
       const row = y * N;
       for (let x = 1; x < N - 1; x++) {
@@ -120,22 +140,15 @@ function detectWandHighestTip(video, hand, wrist, elbow, side, prevTip) {
       }
     }
 
-    // Build candidate upward rays fanning across the upper hemisphere + forearm axis
-    const angles = [];
-    for (let deg = -168; deg <= -12; deg += 6.5) {
-      angles.push((deg * Math.PI) / 180);
-    }
-    const forearmAngle = Math.atan2(uy, ux);
-    if (uy < 0.18) angles.push(forearmAngle);
-
     let bestScore = 0;
     let bestHits = 0;
     let bestTipPx = handLocalX;
     let bestTipPy = handLocalY;
 
-    for (let ai = 0; ai < angles.length; ai++) {
-      const a = angles[ai];
-      const rx = Math.cos(a), ry = Math.sin(a);
+    const totalRays = uy < 0.18 ? UPWARD_RAYS.length + 1 : UPWARD_RAYS.length;
+    for (let ai = 0; ai < totalRays; ai++) {
+      const rx = ai < UPWARD_RAYS.length ? UPWARD_RAYS[ai].rx : ux;
+      const ry = ai < UPWARD_RAYS.length ? UPWARD_RAYS[ai].ry : uy;
       const nx = -ry, ny = rx;
       let score = 0;
       let hits = 0;
@@ -325,7 +338,7 @@ function updateHumanCameraFighter(g, f, tracked, dt) {
   // Probe camera frame at ~18Hz for the highest visible tip of the held stick/wand
   if (g.elapsed - f.lastProbeAt >= 0.055) {
     f.lastProbeAt = g.elapsed;
-    const video = typeof document !== 'undefined' ? document.getElementById('camera') : null;
+    const video = getCameraVideo();
     const probe = detectWandHighestTip(video, chosen.hand, chosen.wrist, chosen.elbow, f.side, f.wandTip);
     if (probe.propDetected) {
       f.wandProp = true;
@@ -782,9 +795,6 @@ function drawStreetFighterHud(ctx, w, h, unit, g) {
     const labelY = barY + barH + fz * 0.95;
     ctx.font = `850 ${fz}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffffff';
-    ctx.shadowColor = 'rgba(0,0,0,0.85)';
-    ctx.shadowBlur = 5;
     ctx.textAlign = alignRight ? 'right' : 'left';
     const statusTag = g.clash.active
       ? `${theme.icon} 晃动推挤中!`
@@ -794,10 +804,18 @@ function drawStreetFighterHud(ctx, w, h, unit, g) {
     const nameText = alignRight
       ? `${statusTag} · ${f.name}`
       : `${f.name} · ${statusTag}`;
-    ctx.fillText(nameText, alignRight ? x + barW : x, labelY, barW - 44);
+    const nameX = alignRight ? x + barW : x;
+    ctx.fillStyle = 'rgba(0,0,0,0.82)';
+    ctx.fillText(nameText, nameX + 1.2, labelY + 1.2, barW - 44);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(nameText, nameX, labelY, barW - 44);
     ctx.textAlign = alignRight ? 'left' : 'right';
+    const hpText = `${Math.ceil(f.hp)}`;
+    const hpX = alignRight ? x + 2 : x + barW - 2;
+    ctx.fillStyle = 'rgba(0,0,0,0.82)';
+    ctx.fillText(hpText, hpX + 1.2, labelY + 1.2);
     ctx.fillStyle = theme.glow;
-    ctx.fillText(`${Math.ceil(f.hp)}`, alignRight ? x + 2 : x + barW - 2, labelY);
+    ctx.fillText(hpText, hpX, labelY);
     ctx.restore();
   };
 
