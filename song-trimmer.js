@@ -1,6 +1,6 @@
 import {
   formatSongTime, getSongTrim, setSongTrim, clearSongTrim, normalizeTrim, onTrimChange
-} from './song-library.js?v=7';
+} from './song-library.js?v=8';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
@@ -284,7 +284,9 @@ export function mountSongTrimmer(container, {preview, onNotify, onSaved} = {}) {
       preview.preload = 'auto';
       preview.load();
       await new Promise(resolve => {
+        let timer = 0;
         const done = () => {
+          if (timer) { clearTimeout(timer); timer = 0; }
           preview.removeEventListener('loadedmetadata', done);
           preview.removeEventListener('canplay', done);
           preview.removeEventListener('error', done);
@@ -293,7 +295,7 @@ export function mountSongTrimmer(container, {preview, onNotify, onSaved} = {}) {
         preview.addEventListener('loadedmetadata', done, {once: true});
         preview.addEventListener('canplay', done, {once: true});
         preview.addEventListener('error', done, {once: true});
-        setTimeout(done, 4000);
+        timer = setTimeout(done, 4000);
       });
     }
     if (!currentSong) return;

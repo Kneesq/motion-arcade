@@ -317,7 +317,7 @@ export async function addSongFile(file) {
     if (bytes.byteLength > 25 * 1024 * 1024) {
       throw Error('歌曲超过 25 MB 云端上限');
     }
-    const uploadRes = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${encodeURIComponent(storagePath)}`, {
+    const uploadRes = await fetchWithTimeout(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${encodeURIComponent(storagePath)}`, {
       method: 'POST',
       headers: {
         apikey: SUPABASE_KEY,
@@ -325,12 +325,12 @@ export async function addSongFile(file) {
         'x-upsert': 'true'
       },
       body: bytes
-    });
+    }, 30000);
     if (!uploadRes.ok) {
       const txt = await uploadRes.text().catch(() => '');
       throw Error(txt || '云端存储上传失败');
     }
-    const dbRes = await fetch(`${SUPABASE_URL}/rest/v1/songs`, {
+    const dbRes = await fetchWithTimeout(`${SUPABASE_URL}/rest/v1/songs`, {
       method: 'POST',
       headers: {
         apikey: SUPABASE_KEY,
@@ -344,7 +344,7 @@ export async function addSongFile(file) {
         mime_type: mimeType,
         duration
       })
-    });
+    }, 10000);
     if (!dbRes.ok) {
       const txt = await dbRes.text().catch(() => '');
       throw Error(txt || '云端歌单写入失败');
@@ -377,7 +377,7 @@ export async function renameSong(id, newName) {
   if (!id || !cleanName) return {ok: false, cloud: false};
   let cloud = false;
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/songs?id=eq.${encodeURIComponent(id)}`, {
+    const res = await fetchWithTimeout(`${SUPABASE_URL}/rest/v1/songs?id=eq.${encodeURIComponent(id)}`, {
       method: 'PATCH',
       headers: {
         apikey: SUPABASE_KEY,
@@ -385,7 +385,7 @@ export async function renameSong(id, newName) {
         Prefer: 'return=representation'
       },
       body: JSON.stringify({name: cleanName})
-    });
+    }, 10000);
     if (res.ok) {
       const rows = await res.json().catch(() => []);
       if (Array.isArray(rows) && rows.length > 0) cloud = true;
@@ -416,15 +416,15 @@ export async function removeSong(id, storagePath) {
     writeNameMap(map);
   }
   try {
-    await fetch(`${SUPABASE_URL}/rest/v1/songs?id=eq.${encodeURIComponent(id)}`, {
+    await fetchWithTimeout(`${SUPABASE_URL}/rest/v1/songs?id=eq.${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: {apikey: SUPABASE_KEY}
-    });
+    }, 10000);
     if (storagePath) {
-      await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${encodeURIComponent(storagePath)}`, {
+      await fetchWithTimeout(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${encodeURIComponent(storagePath)}`, {
         method: 'DELETE',
         headers: {apikey: SUPABASE_KEY}
-      });
+      }, 10000);
     }
   } catch {}
   notifyLibraryChange();

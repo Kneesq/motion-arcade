@@ -535,5 +535,3 @@ export const balloonGame = {
   get scores() { return balloons?.scores.slice() || []; },
   stop() { balloons=null; }
 };
-
-export {runnerGame} from './runner.js';

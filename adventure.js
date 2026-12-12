@@ -120,6 +120,17 @@ function ensureProbeCanvas() {
   return probeCtx;
 }
 
+const probeGray = new Float32Array(48 * 48);
+let cachedCameraEl = null;
+
+function getCameraVideo() {
+  if (typeof document === 'undefined') return null;
+  if (!cachedCameraEl || !cachedCameraEl.isConnected) {
+    cachedCameraEl = document.getElementById('camera');
+  }
+  return cachedCameraEl;
+}
+
 // Lightweight 48x48 Sobel structure-tensor wand/stick prop detector around the player's hand
 function detectWandTip(video, hand, wrist, elbow) {
   const dirX = wrist?.score >= 0.35
@@ -161,7 +172,7 @@ function detectWandTip(video, hand, wrist, elbow) {
     pctx.drawImage(video, sx, sy, sw, sh, 0, 0, 48, 48);
     pctx.restore();
     const img = pctx.getImageData(0, 0, 48, 48).data;
-    const gray = new Float32Array(48 * 48);
+    const gray = probeGray;
     for (let i = 0; i < 48 * 48; i++) {
       const o = i * 4;
       gray[i] = img[o] * 0.299 + img[o + 1] * 0.587 + img[o + 2] * 0.114;
@@ -717,7 +728,7 @@ export const adventureGame = {
         ? [...players].sort((a, b) => (a.center?.x ?? 0.5) - (b.center?.x ?? 0.5))
         : players;
       const seen = new Set();
-      const video = typeof document !== 'undefined' ? document.getElementById('camera') : null;
+      const video = getCameraVideo();
       const smooth = 1 - Math.exp(-step * 20);
       ordered.forEach((p, idx) => {
         const slotId = g.playersCount > 1 ? idx : p.id;

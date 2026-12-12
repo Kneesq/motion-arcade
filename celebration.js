@@ -205,7 +205,6 @@ export function startCelebration(canvas, {victory = true} = {}) {
         if (sp.life <= 0) { state.sparks.splice(i, 1); continue; }
         const f = sp.life / sp.maxLife;
         const twinkle = 0.65 + 0.35 * Math.sin(state.elapsed * 18 + sp.phase);
-        ctx.save();
         ctx.globalAlpha = f * twinkle;
         if (sp.star) {
           drawMiniStar(ctx, sp.x * w, sp.y * h, sp.size * (0.7 + f * 0.7), state.elapsed * 5 + sp.phase, sp.color);
@@ -215,8 +214,8 @@ export function startCelebration(canvas, {victory = true} = {}) {
           ctx.arc(sp.x * w, sp.y * h, sp.size * (0.45 + 0.55 * f), 0, tau);
           ctx.fill();
         }
-        ctx.restore();
       }
+      ctx.globalAlpha = 1;
 
       // Update & draw tumbling confetti and ribbons
       for (const c of state.confetti) {

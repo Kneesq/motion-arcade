@@ -1,7 +1,7 @@
-import {balloonPalette} from './arcade.js';
-import {gameAudio, nurserySongList} from './sound.js?v=10';
-import {listSongs, onLibraryChange, onTrimChange} from './song-library.js?v=7';
-import {mountSongListUI} from './song-list-ui.js?v=7';
+import {balloonPalette} from './arcade.js?v=2';
+import {gameAudio, nurserySongList} from './sound.js?v=11';
+import {listSongs, onLibraryChange, onTrimChange} from './song-library.js?v=8';
+import {mountSongListUI} from './song-list-ui.js?v=8';
 
 const storageKey = 'motion-arcade-game-options-v1';
 const paletteKeys = balloonPalette.map(color => color.key);
