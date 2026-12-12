@@ -532,19 +532,38 @@ function hitTestReset(nx, ny, w, h) {
 function updateFiveFingerInput(g, hands, dt) {
   const primary = hands[0] || null;
   g.liveHands = hands;
-  const smooth = 1 - Math.exp(-dt * 18);
+  const smooth = 1 - Math.exp(-dt * 20);
 
   if (!primary) {
     g.detectedGesture = 'none';
     g.detectedFingers = 0;
     g.gestureHold = 0;
-    // Relax foreground purple hand gently when no hand is in frame
+    g.gestureProgress = 0;
+    g.lastHeldGesture = '';
+    g.firedGesture = '';
+    g.prevTipDist = null;
+    g.handVisual.hasLive = false;
+    // Gently relax foreground hand when no real hand is in frame
     const idlePose = DEMO_POSES.open_hand_up;
     for (let i = 0; i < 5; i++) g.handVisual.curls[i] += (idlePose[i] - g.handVisual.curls[i]) * (1 - Math.exp(-dt * 5));
     return;
   }
 
-  // Smoothly mirror all 5 individual fingers onto the foreground purple wizard hand!
+  // Smoothly mirror all 21 real hand landmarks + palmFacing (front palm vs back of hand!)
+  g.handVisual.hasLive = true;
+  g.handVisual.palmFacing = primary.palmFacing !== false;
+  if (!g.handVisual.landmarks || g.handVisual.landmarks.length !== 21) {
+    g.handVisual.landmarks = primary.landmarks.map(p => ({x: p.x, y: p.y, z: p.z || 0}));
+  } else {
+    const lmSmooth = 1 - Math.exp(-dt * 24);
+    for (let i = 0; i < 21; i++) {
+      const dst = g.handVisual.landmarks[i];
+      const src = primary.landmarks[i];
+      dst.x += (src.x - dst.x) * lmSmooth;
+      dst.y += (src.y - dst.y) * lmSmooth;
+      dst.z += ((src.z || 0) - dst.z) * lmSmooth;
+    }
+  }
   const f = primary.fingers;
   const targetCurls = [f.thumb.curl, f.index.curl, f.middle.curl, f.ring.curl, f.pinky.curl];
   for (let i = 0; i < 5; i++) {
@@ -552,61 +571,91 @@ function updateFiveFingerInput(g, hands, dt) {
   }
   g.detectedFingers = primary.extendedCount;
 
-  // Map index fingertip / palm position to meadow aim target (leaving bottom-left PiP out of aim bias)
+  // Map index fingertip / palm position to meadow aim target
   const rawAimX = clamp(0.18 + (primary.indexTip.x - 0.12) * 1.05, 0.12, 0.92);
   const rawAimY = clamp(0.18 + (primary.indexTip.y - 0.10) * 0.92, 0.16, 0.80);
   g.aim.x += (rawAimX - g.aim.x) * smooth;
   g.aim.y += (rawAimY - g.aim.y) * smooth;
-  g.handVisual.x += (lerp(0.42, 0.62, primary.palmCenter.x) - g.handVisual.x) * smooth;
-  g.handVisual.y += (lerp(0.86, 0.98, primary.palmCenter.y) - g.handVisual.y) * smooth;
+  g.handVisual.x += (lerp(0.40, 0.64, primary.palmCenter.x) - g.handVisual.x) * smooth;
+  g.handVisual.y += (lerp(0.84, 0.98, primary.palmCenter.y) - g.handVisual.y) * smooth;
   g.playerX = clamp(0.20 + primary.palmCenter.x * 0.64, 0.16, 0.84);
 
-  // Measure fingertip snap / flick velocity across frames to detect FLICK gesture!
+  // True FLICK detection: ONLY triggers on a genuine curled (<=2) -> snapped-open (>=4) finger snap!
+  // Moving, rotating, or flipping an open palm will NEVER false-trigger FLICK.
   const safeDt = Math.max(0.016, dt);
-  let tipSpeed = 0;
-  if (g.prevIndexTip) {
-    tipSpeed = Math.hypot(primary.indexTip.x - g.prevIndexTip.x, primary.indexTip.y - g.prevIndexTip.y) / safeDt;
+  const tipDist = Math.hypot(primary.indexTip.x - primary.wrist.x, primary.indexTip.y - primary.wrist.y);
+  let radialSnapSpeed = 0;
+  if (g.prevTipDist != null) {
+    radialSnapSpeed = (tipDist - g.prevTipDist) / safeDt;
   }
-  const fingersOpenedFast = primary.extendedCount - g.prevExtendedCount >= 2;
-  g.prevIndexTip = {x: primary.indexTip.x, y: primary.indexTip.y};
-  g.prevExtendedCount = primary.extendedCount;
+  g.prevTipDist = tipDist;
 
-  let gesture = primary.gesture;
-  if ((tipSpeed > 1.55 && primary.extendedCount >= 2) || (fingersOpenedFast && tipSpeed > 0.72)) {
-    gesture = 'flick';
+  if (primary.extendedCount <= 2) {
+    g.curledUntil = g.elapsed + 0.24;
   }
-  if (gesture === 'open_hand') gesture = 'open_hand_up';
+  const fingerFlick = g.elapsed <= g.curledUntil && primary.extendedCount >= 4 && radialSnapSpeed > 0.35;
+
+  let gesture = primary.gesture || 'idle';
+  if (fingerFlick) {
+    gesture = 'flick';
+    g.curledUntil = -9;
+  }
 
   g.detectedGesture = gesture;
   const spellIdx = GESTURE_TO_SPELL_IDX[gesture];
-  if (spellIdx !== undefined) {
-    g.activeSpell = spellIdx;
-    const spell = SMALL_MAGIC_SPELLS[spellIdx];
-    const tx = g.boss && !g.boss.defeated && gesture !== 'point' ? lerp(g.aim.x, g.boss.x, 0.55) : g.aim.x;
-    const ty = g.boss && !g.boss.defeated && gesture !== 'point' ? lerp(g.aim.y, g.boss.y, 0.55) : g.aim.y;
 
-    if (gesture === 'flick') {
-      if (g.elapsed - g.lastGestureCastAt >= spell.cooldown) {
-        g.lastGestureCastAt = g.elapsed;
-        castSpell(g, 'flick', tx, ty, {playerId: 0});
-      }
-      g.gestureHold = 0;
-    } else {
-      if (g.lastHeldGesture === gesture) {
-        g.gestureHold += dt;
-      } else {
-        g.lastHeldGesture = gesture;
-        g.gestureHold = dt;
-      }
-      const holdNeeded = gesture === 'point' ? 0.14 : 0.22;
-      if (g.gestureHold >= holdNeeded && g.elapsed - g.lastGestureCastAt >= spell.cooldown) {
-        g.lastGestureCastAt = g.elapsed;
-        castSpell(g, spell.id, tx, ty, {playerId: 0});
-      }
-    }
-  } else {
+  // Neutral / resting hand (idle): NEVER fire spells, and re-arm discrete triggers cleanly!
+  if (spellIdx === undefined) {
     g.gestureHold = 0;
+    g.gestureProgress = 0;
     g.lastHeldGesture = '';
+    g.firedGesture = '';
+    return;
+  }
+
+  g.activeSpell = spellIdx;
+  const spell = SMALL_MAGIC_SPELLS[spellIdx];
+  const tx = g.boss && !g.boss.defeated && gesture !== 'point' ? lerp(g.aim.x, g.boss.x, 0.55) : g.aim.x;
+  const ty = g.boss && !g.boss.defeated && gesture !== 'point' ? lerp(g.aim.y, g.boss.y, 0.55) : g.aim.y;
+
+  if (gesture === 'flick') {
+    g.gestureHold = 0;
+    g.gestureProgress = 1;
+    if (g.elapsed - g.lastGestureCastAt >= 0.65) {
+      g.lastGestureCastAt = g.elapsed;
+      g.firedGesture = 'flick';
+      castSpell(g, 'flick', tx, ty, {playerId: 0});
+    }
+    return;
+  }
+
+  // Stability lock: require holding the exact same gesture steadily for holdNeeded seconds
+  // so 1-2 frame transitions (e.g. closing open hand -> fist) NEVER misfire wrong spells!
+  if (g.lastHeldGesture === gesture) {
+    g.gestureHold += dt;
+  } else {
+    g.lastHeldGesture = gesture;
+    g.gestureHold = dt;
+    if (g.firedGesture && g.firedGesture !== gesture) g.firedGesture = '';
+  }
+
+  const holdNeeded = gesture === 'point' ? 0.16 : 0.22;
+  g.gestureProgress = clamp(g.gestureHold / holdNeeded, 0, 1);
+
+  if (g.gestureHold >= holdNeeded) {
+    if (gesture === 'point') {
+      // POINT fires deliberately while pointing at your target (every 0.48s), stops the instant you un-point!
+      if (g.elapsed - g.lastGestureCastAt >= 0.48) {
+        g.lastGestureCastAt = g.elapsed;
+        g.firedGesture = 'point';
+        castSpell(g, 'point', tx, ty, {playerId: 0});
+      }
+    } else if (g.firedGesture !== gesture && g.elapsed - g.lastGestureCastAt >= spell.cooldown) {
+      // Discrete spells (FIST UP, FIST LOW, OPEN HAND UP, TWO FINGERS) edge-trigger ONCE per gesture!
+      g.lastGestureCastAt = g.elapsed;
+      g.firedGesture = gesture;
+      castSpell(g, spell.id, tx, ty, {playerId: 0});
+    }
   }
 }
 
@@ -1528,131 +1577,230 @@ function drawSpellEffects(ctx, w, h, unit, g) {
 }
 
 // =====================================================================
-// FIRST-PERSON 3D-SHADED PURPLE WIZARD HAND (mirrors all 5 fingers live!)
+// FIRST-PERSON 3D-SHADED PURPLE WIZARD HAND (1:1 live 21-landmark mirror + palm flip!)
 // =====================================================================
-function drawPurpleWizardHand(ctx, w, h, unit, g) {
-  const s = clamp(unit * 0.22, 84, 155);
+function drawPurpleWizardHand(ctx, w, h, unit, g, cameraEl) {
+  const s = clamp(unit * 0.23, 88, 165);
   const cx = g.handVisual.x * w;
-  const cy = g.handVisual.y * h + Math.sin(g.elapsed * 2.2) * 3;
-  const curls = g.handVisual.curls; // [thumb, index, middle, ring, pinky] in [0..1]
+  const cy = g.handVisual.y * h + Math.sin(g.elapsed * 2.2) * 2.5;
+
+  // Use real 21 MediaPipe hand landmarks in camera mode, or synthetic 21 landmarks in demo mode!
+  const active = SMALL_MAGIC_SPELLS[g.activeSpell] || SMALL_MAGIC_SPELLS[0];
+  const srcLm = (g.handVisual.hasLive && g.handVisual.landmarks?.length === 21)
+    ? g.handVisual.landmarks
+    : buildDemoSkeleton(active.id, g.aim, g.elapsed);
+  const palmFacing = g.handVisual.hasLive ? Boolean(g.handVisual.palmFacing) : true;
+
+  // Use true camera sensor aspect ratio (not wide viewport w/h!) so the hand is never stretched wide
+  const aspect = (g.handVisual.hasLive && cameraEl?.videoWidth && cameraEl?.videoHeight)
+    ? (cameraEl.videoWidth / cameraEl.videoHeight)
+    : (4 / 3);
+  const rawW = srcLm[0], rawM = srcLm[9];
+  const rawPalmLen = Math.max(0.04, Math.hypot((rawM.x - rawW.x) * aspect, rawM.y - rawW.y));
+  const scalePx = (s * 0.62) / rawPalmLen;
+
+  // Map all 21 landmarks into canvas pixel coordinates anchored cleanly at the wrist (cx, cy)!
+  const pts = new Array(21);
+  for (let i = 0; i < 21; i++) {
+    pts[i] = {
+      x: cx + (srcLm[i].x - rawW.x) * aspect * scalePx,
+      y: cy + (srcLm[i].y - rawW.y) * scalePx
+    };
+  }
+
+  // Real palm center & wrist-to-knuckle direction vector (rotates forearm 1:1 with your wrist!)
+  const palmCx = (pts[0].x + pts[5].x + pts[9].x + pts[13].x + pts[17].x) / 5;
+  const palmCy = (pts[0].y + pts[5].y + pts[9].y + pts[13].y + pts[17].y) / 5;
+  const palmDx = pts[9].x - pts[0].x;
+  const palmDy = pts[9].y - pts[0].y;
+  const palmLen = Math.max(12, Math.hypot(palmDx, palmDy));
+  const ux = palmDx / palmLen, uy = palmDy / palmLen; // Wrist -> Middle MCP unit vector
+  const px = -uy, py = ux;                             // Perpendicular across wrist
 
   ctx.save();
-  ctx.translate(cx, cy);
-  const tilt = (g.aim.x - 0.5) * 0.28;
-  ctx.rotate(tilt);
 
   // Elemental glow behind the hand when casting!
   if (g.handGlow > 0.05) {
-    const aura = ctx.createRadialGradient(0, -s * 0.55, s * 0.08, 0, -s * 0.55, s * 1.15);
+    const aura = ctx.createRadialGradient(palmCx, palmCy, s * 0.08, palmCx, palmCy, s * 1.15);
     aura.addColorStop(0, g.handGlowColor + 'aa');
     aura.addColorStop(1, g.handGlowColor + '00');
     ctx.fillStyle = aura;
     ctx.globalAlpha = g.handGlow * 0.75;
     ctx.beginPath();
-    ctx.arc(0, -s * 0.55, s * 1.15, 0, tau);
+    ctx.arc(palmCx, palmCy, s * 1.15, 0, tau);
     ctx.fill();
     ctx.globalAlpha = 1;
   }
 
-  // Cream linen-wrapped forearm (matches IMG_6679.png wrist wraps!)
-  const armGrad = ctx.createLinearGradient(-s * 0.22, 0, s * 0.26, 0);
+  // Cream linen-wrapped forearm extending naturally opposite the real wrist->middle axis!
+  const armLen = s * 0.78;
+  const wHalf = s * 0.20;
+  const bHalf = s * 0.25;
+  const wx = pts[0].x - ux * (s * 0.04);
+  const wy = pts[0].y - uy * (s * 0.04);
+  const ex = wx - ux * armLen;
+  const ey = wy - uy * armLen;
+  const armGrad = ctx.createLinearGradient(wx - px * wHalf, wy - py * wHalf, wx + px * wHalf, wy + py * wHalf);
   armGrad.addColorStop(0, '#968162');
   armGrad.addColorStop(0.45, '#e8d7b7');
   armGrad.addColorStop(1, '#b89f79');
   ctx.fillStyle = armGrad;
   ctx.beginPath();
-  ctx.moveTo(-s * 0.16, -s * 0.04);
-  ctx.lineTo(s * 0.18, -s * 0.08);
-  ctx.lineTo(s * 0.34, s * 0.62);
-  ctx.lineTo(-s * 0.08, s * 0.66);
+  ctx.moveTo(wx - px * wHalf, wy - py * wHalf);
+  ctx.lineTo(wx + px * wHalf, wy + py * wHalf);
+  ctx.lineTo(ex + px * bHalf, ey + py * bHalf);
+  ctx.lineTo(ex - px * bHalf, ey - py * bHalf);
   ctx.closePath();
   ctx.fill();
-  // Diagonal bandage wrap folds
   ctx.strokeStyle = 'rgba(112, 92, 66, 0.55)';
-  ctx.lineWidth = Math.max(2, s * 0.024);
+  ctx.lineWidth = Math.max(2, s * 0.022);
   for (let b = 0; b < 4; b++) {
-    const by = s * (0.04 + b * 0.13);
+    const f = 0.12 + b * 0.20;
+    const rx = lerp(wx, ex, f), ry = lerp(wy, ey, f);
+    const hw = lerp(wHalf, bHalf, f);
     ctx.beginPath();
-    ctx.moveTo(-s * 0.14 + b * s * 0.02, by);
-    ctx.quadraticCurveTo(s * 0.06, by - s * 0.05, s * 0.21 + b * s * 0.03, by - s * 0.02);
+    ctx.moveTo(rx - px * hw, ry - py * hw);
+    ctx.quadraticCurveTo(rx - ux * s * 0.04, ry - uy * s * 0.04, rx + px * hw, ry + py * hw);
     ctx.stroke();
   }
 
-  // All 5 articulated finger descriptors (Thumb, Index, Middle, Ring, Pinky)
-  const fingerSpecs = [
-    {idx: 0, bx: -s * 0.28, by: -s * 0.22, angle: -Math.PI * 0.78 + curls[0] * 0.42, len: s * 0.42, thick: s * 0.160},
-    {idx: 1, bx: -s * 0.24, by: -s * 0.54, angle: -Math.PI * 0.58, len: s * 0.50, thick: s * 0.138},
-    {idx: 2, bx: -s * 0.05, by: -s * 0.60, angle: -Math.PI * 0.50, len: s * 0.56, thick: s * 0.142},
-    {idx: 3, bx:  s * 0.14, by: -s * 0.56, angle: -Math.PI * 0.43, len: s * 0.51, thick: s * 0.134},
-    {idx: 4, bx:  s * 0.28, by: -s * 0.44, angle: -Math.PI * 0.34, len: s * 0.40, thick: s * 0.120}
+  // 5 finger bone chains with realistic tapered phalanx widths
+  const fingerChains = [
+    {ids: [0, 1, 2, 3, 4], w: [0.19, 0.175, 0.155, 0.135]},   // Thumb
+    {ids: [5, 6, 7, 8],    w: [0.145, 0.132, 0.115]},         // Index
+    {ids: [9, 10, 11, 12], w: [0.150, 0.136, 0.118]},         // Middle
+    {ids: [13, 14, 15, 16],w: [0.140, 0.126, 0.110]},         // Ring
+    {ids: [17, 18, 19, 20],w: [0.122, 0.110, 0.095]}          // Pinky
   ];
 
-  const palmPath = () => {
+  // Organic rounded palm polygon following real wrist -> thumb base -> knuckles -> pinky base!
+  const tracePalm = () => {
+    const p0 = pts[0], p1 = pts[1], p2 = pts[2], p5 = pts[5], p9 = pts[9], p13 = pts[13], p17 = pts[17];
     ctx.beginPath();
-    ctx.moveTo(-s * 0.18, -s * 0.02);
-    ctx.quadraticCurveTo(-s * 0.41, -s * 0.24, -s * 0.32, -s * 0.54);
-    ctx.quadraticCurveTo(0, -s * 0.66, s * 0.34, -s * 0.46);
-    ctx.quadraticCurveTo(s * 0.39, -s * 0.20, s * 0.20, -s * 0.04);
+    ctx.moveTo(p0.x, p0.y);
+    ctx.quadraticCurveTo(p1.x, p1.y, p2.x, p2.y);
+    ctx.lineTo(p5.x, p5.y);
+    ctx.lineTo(p9.x, p9.y);
+    ctx.lineTo(p13.x, p13.y);
+    ctx.lineTo(p17.x, p17.y);
+    ctx.quadraticCurveTo(lerp(p17.x, p0.x, 0.55), lerp(p17.y, p0.y, 0.55), p0.x, p0.y);
     ctx.closePath();
   };
 
-  const fingerCurve = fs => {
-    const curl = curls[fs.idx];
-    const len = fs.len * lerp(1.0, 0.35, curl);
-    const tipX = fs.bx + Math.cos(fs.angle) * len;
-    const tipY = fs.by + Math.sin(fs.angle) * len;
-    const midX = (fs.bx + tipX) * 0.5 + Math.cos(fs.angle) * (curl * fs.thick * 0.25);
-    const midY = (fs.by + tipY) * 0.5 + Math.sin(fs.angle) * (curl * fs.thick * 0.25);
-    return {tipX, tipY, midX, midY};
+  const strokeAllFingers = (style, extraW) => {
+    ctx.strokeStyle = style;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const chain of fingerChains) {
+      for (let k = 0; k < chain.ids.length - 1; k++) {
+        const a = pts[chain.ids[k]], b = pts[chain.ids[k + 1]];
+        ctx.lineWidth = s * chain.w[k] + extraW;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+    }
   };
 
-  // Pass 1: Unified soft rim-shadow silhouette behind the whole hand (seamless organic 3D join!)
-  ctx.lineCap = 'round';
-  ctx.fillStyle = '#403475';
-  palmPath();
+  // Pass 1: Unified soft rim-shadow silhouette behind palm + all 5 articulated fingers
+  const rimCol = palmFacing ? '#3c2f70' : '#2e235c';
+  ctx.fillStyle = rimCol;
+  ctx.strokeStyle = rimCol;
+  ctx.lineWidth = s * 0.14;
+  ctx.lineJoin = 'round';
+  tracePalm();
   ctx.fill();
-  ctx.strokeStyle = '#403475';
-  for (const fs of fingerSpecs) {
-    const {tipX, tipY, midX, midY} = fingerCurve(fs);
-    ctx.lineWidth = fs.thick + 4.5;
-    ctx.beginPath();
-    ctx.moveTo(fs.bx, fs.by);
-    ctx.quadraticCurveTo(midX, midY, tipX, tipY);
-    ctx.stroke();
-  }
+  ctx.stroke();
+  strokeAllFingers(rimCol, 4.5);
 
-  // Pass 2: Seamless sunlit purple flesh on all 5 fingers + palm
-  const handGrad = ctx.createRadialGradient(-s * 0.06, -s * 0.52, s * 0.08, 0, -s * 0.36, s * 0.92);
-  handGrad.addColorStop(0, '#8d7fd4');
-  handGrad.addColorStop(0.52, '#695aad');
-  handGrad.addColorStop(1, '#493c82');
-
-  ctx.strokeStyle = handGrad;
-  for (const fs of fingerSpecs) {
-    const {tipX, tipY, midX, midY} = fingerCurve(fs);
-    ctx.lineWidth = fs.thick;
-    ctx.beginPath();
-    ctx.moveTo(fs.bx, fs.by);
-    ctx.quadraticCurveTo(midX, midY, tipX, tipY);
-    ctx.stroke();
+  // Pass 2: Seamless 3D purple flesh (distinct tone for Palm Front vs Back of Hand!)
+  const handGrad = ctx.createRadialGradient(
+    palmCx - ux * s * 0.08, palmCy - uy * s * 0.08, s * 0.08,
+    palmCx, palmCy, s * 0.95
+  );
+  if (palmFacing) {
+    // Warm sunlit lavender-purple inner palm!
+    handGrad.addColorStop(0, '#9a8be2');
+    handGrad.addColorStop(0.55, '#6e5eb5');
+    handGrad.addColorStop(1, '#4c3e87');
+  } else {
+    // Richer dorsal violet-indigo back of hand!
+    handGrad.addColorStop(0, '#7c6dc8');
+    handGrad.addColorStop(0.55, '#58489c');
+    handGrad.addColorStop(1, '#392c6e');
   }
 
   ctx.fillStyle = handGrad;
-  palmPath();
+  ctx.strokeStyle = handGrad;
+  ctx.lineWidth = s * 0.11;
+  tracePalm();
   ctx.fill();
+  ctx.stroke();
+  strokeAllFingers(handGrad, 0);
 
-  // Pass 3: Subtle warm rim-light highlights along top edges & knuckles (soft painted 3D volume!)
-  for (const fs of fingerSpecs) {
-    const {tipX, tipY} = fingerCurve(fs);
-    ctx.fillStyle = 'rgba(186, 174, 245, 0.28)';
+  // Pass 3: Front-Palm vs Back-of-Hand Anatomical Details so flipping your palm is INSTANTLY obvious!
+  if (palmFacing) {
+    // Inner palm creases / lifelines + soft thumb-pad highlight!
+    ctx.strokeStyle = 'rgba(48, 34, 92, 0.36)';
+    ctx.lineWidth = Math.max(1.6, s * 0.016);
+    ctx.lineCap = 'round';
+    // Heart / head crease across upper palm
     ctx.beginPath();
-    ctx.arc(lerp(fs.bx, tipX, 0.78), lerp(fs.by, tipY, 0.78), fs.thick * 0.24, 0, tau);
+    ctx.moveTo(lerp(pts[17].x, pts[0].x, 0.22), lerp(pts[17].y, pts[0].y, 0.22));
+    ctx.quadraticCurveTo(palmCx, palmCy - uy * s * 0.04, lerp(pts[5].x, pts[2].x, 0.42), lerp(pts[5].y, pts[2].y, 0.42));
+    ctx.stroke();
+    // Life crease curving around thumb base
+    ctx.beginPath();
+    ctx.moveTo(lerp(pts[5].x, pts[2].x, 0.35), lerp(pts[5].y, pts[2].y, 0.35));
+    ctx.quadraticCurveTo(lerp(palmCx, pts[2].x, 0.42), lerp(palmCy, pts[0].y, 0.38), lerp(pts[0].x, pts[1].x, 0.35), lerp(pts[0].y, pts[1].y, 0.35));
+    ctx.stroke();
+    // Soft lavender-pink fleshy thumb pad
+    ctx.fillStyle = 'rgba(202, 186, 255, 0.24)';
+    ctx.beginPath();
+    ctx.arc(lerp(pts[1].x, pts[2].x, 0.45), lerp(pts[1].y, pts[2].y, 0.45), s * 0.13, 0, tau);
     ctx.fill();
+    // Soft fingertip pad highlights
+    ctx.fillStyle = 'rgba(216, 204, 255, 0.26)';
+    for (const tipIdx of [4, 8, 12, 16, 20]) {
+      ctx.beginPath();
+      ctx.arc(pts[tipIdx].x, pts[tipIdx].y, s * 0.036, 0, tau);
+      ctx.fill();
+    }
+  } else {
+    // BACK OF HAND: visible dorsal tendons, 4 sculpted knuckle domes, and lavender-pearl fingernails!
+    ctx.strokeStyle = 'rgba(182, 170, 240, 0.26)';
+    ctx.lineWidth = Math.max(1.8, s * 0.018);
+    ctx.lineCap = 'round';
+    for (const kIdx of [5, 9, 13, 17]) {
+      ctx.beginPath();
+      ctx.moveTo(lerp(pts[0].x, pts[kIdx].x, 0.26), lerp(pts[0].y, pts[kIdx].y, 0.26));
+      ctx.lineTo(lerp(pts[0].x, pts[kIdx].x, 0.88), lerp(pts[0].y, pts[kIdx].y, 0.88));
+      ctx.stroke();
+      // Rounded dorsal knuckle dome highlight
+      ctx.fillStyle = 'rgba(192, 180, 248, 0.34)';
+      ctx.beginPath();
+      ctx.arc(pts[kIdx].x, pts[kIdx].y, s * 0.052, 0, tau);
+      ctx.fill();
+    }
+    // Crisp lavender-pearl fingernails at each fingertip (visible when back of hand faces camera!)
+    const nailPairs = [[3, 4, 0.046], [7, 8, 0.038], [11, 12, 0.040], [15, 16, 0.036], [19, 20, 0.030]];
+    for (const [dipIdx, tipIdx, nr] of nailPairs) {
+      const a = pts[dipIdx], b = pts[tipIdx];
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      ctx.save();
+      ctx.translate(lerp(a.x, b.x, 0.82), lerp(a.y, b.y, 0.82));
+      ctx.rotate(ang);
+      ctx.fillStyle = 'rgba(222, 214, 255, 0.68)';
+      ctx.strokeStyle = 'rgba(64, 48, 120, 0.45)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, s * nr * 1.15, s * nr * 0.72, 0, 0, tau);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
   }
-  ctx.fillStyle = 'rgba(186, 174, 245, 0.18)';
-  ctx.beginPath();
-  ctx.ellipse(-s * 0.04, -s * 0.36, s * 0.22, s * 0.16, -0.2, 0, tau);
-  ctx.fill();
 
   ctx.restore();
 
@@ -1811,12 +1959,12 @@ function buildDemoSkeleton(poseKey, aim, elapsed) {
   lm[0] = {x: cx, y: wy};
 
   const makeChain = (baseIdx, bx, by, ang, len, curl) => {
-    const s1 = len * 0.42;
-    const s2 = len * 0.31 * lerp(1, 0.45, curl);
-    const s3 = len * 0.27 * lerp(1, 0.25, curl);
+    const s1 = len * 0.42 * lerp(1, 0.42, curl);
+    const s2 = len * 0.31 * lerp(1, 0.34, curl);
+    const s3 = len * 0.27 * lerp(1, 0.32, curl);
     const a1 = ang;
-    const a2 = ang + (curl * 0.55);
-    const a3 = ang + (curl * 1.15);
+    const a2 = lerp(ang, Math.PI * 0.52, curl * 0.85);
+    const a3 = lerp(ang, Math.PI * 0.58, curl);
     lm[baseIdx]     = {x: bx, y: by};
     lm[baseIdx + 1] = {x: bx + Math.cos(a1) * s1, y: by + Math.sin(a1) * s1};
     lm[baseIdx + 2] = {x: lm[baseIdx + 1].x + Math.cos(a2) * s2, y: lm[baseIdx + 1].y + Math.sin(a2) * s2};
@@ -1887,14 +2035,28 @@ function drawHandCameraPip(ctx, w, h, unit, g, cameraEl, cameraVisible) {
       drawGlowingHandSkeleton(ctx, pts);
     }
 
+    // Live status bar inside PiP: shows palm/back orientation + recognized gesture + hold-charge bar!
+    ctx.fillStyle = 'rgba(16, 13, 24, 0.64)';
+    ctx.fillRect(pip.x, pip.y + pip.h - 28, pip.w, 28);
+    if (g.liveHands.length && g.gestureProgress > 0.02) {
+      ctx.fillStyle = 'rgba(255, 224, 110, 0.85)';
+      ctx.fillRect(pip.x, pip.y + pip.h - 3, pip.w * clamp(g.gestureProgress, 0, 1), 3);
+    }
+    ctx.font = `700 ${Math.max(10.5, fz * 0.82)}px system-ui, "PingFang SC", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     if (!g.liveHands.length) {
-      ctx.fillStyle = 'rgba(18, 14, 24, 0.52)';
-      ctx.fillRect(pip.x, pip.y + pip.h - 28, pip.w, 28);
-      ctx.font = `700 ${Math.max(11, fz * 0.85)}px system-ui, "PingFang SC", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
       ctx.fillStyle = '#fff2c4';
       ctx.fillText('请伸出 5 支手指到镜头前', pip.x + pip.w * 0.5, pip.y + pip.h - 14);
+    } else {
+      const sideTag = g.handVisual.palmFacing ? '掌心' : '手背';
+      const idx = GESTURE_TO_SPELL_IDX[g.detectedGesture];
+      const sp = idx !== undefined ? SMALL_MAGIC_SPELLS[idx] : null;
+      const msg = sp
+        ? `${sideTag} · ${sp.cn} (${sp.name})`
+        : `${sideTag} · ${g.detectedFingers}指 · 待机（高举张掌/单指/双指/握拳/弹指）`;
+      ctx.fillStyle = sp ? '#ffe985' : '#ece4d4';
+      ctx.fillText(msg, pip.x + pip.w * 0.5, pip.y + pip.h - 14, pip.w - 14);
     }
   } else {
     // Demo mode interactive 5-finger preview inside the rounded PiP!
@@ -2102,15 +2264,16 @@ export const smallMagicGame = {
       handGlow: 0, handGlowColor: SMALL_MAGIC_SPELLS[0].color,
       activeSpell: 3, // Start on Open Hand Up matching IMG_6679.png's iconic 5-finger open pose!
       lastCastAt: -9, lastGestureCastAt: -9,
-      lastHeldGesture: '', gestureHold: 0,
+      lastHeldGesture: '', gestureHold: 0, gestureProgress: 0,
+      firedGesture: '', curledUntil: -9,
       detectedGesture: 'none', detectedFingers: 0,
-      prevIndexTip: null, prevExtendedCount: 0,
+      prevTipDist: null,
       castsTotal: 0, rewindUntil: -9,
       playerX: 0.52, playerHp: PLAYER_MAX_HP,
       scores: [0],
       liveHands: [],
       aim: {x: 0.52, y: 0.56},
-      handVisual: {x: 0.50, y: 0.94, curls: [...DEMO_POSES.open_hand_up]},
+      handVisual: {x: 0.50, y: 0.94, curls: [...DEMO_POSES.open_hand_up], landmarks: null, palmFacing: true, hasLive: false},
       dragStart: null, dragCurr: null,
       lastSize: {w: 1280, h: 720},
       pieces: world.pieces,
@@ -2200,7 +2363,7 @@ export const smallMagicGame = {
     drawPiecesAndMeadowForeground(ctx, w, h, g);
     if (g.boss) drawBossHyperion(ctx, w, h, unit, g);
     drawSpellEffects(ctx, w, h, unit, g);
-    drawPurpleWizardHand(ctx, w, h, unit, g);
+    drawPurpleWizardHand(ctx, w, h, unit, g, cameraEl);
 
     if (g.flash > 0.02) {
       ctx.fillStyle = `rgba(255, 252, 232, ${(g.flash * 0.40).toFixed(3)})`;
