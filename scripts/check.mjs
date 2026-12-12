@@ -154,11 +154,61 @@ check('tracker classifyHandLandmarks recognizes 5-finger poses (point, two_finge
     }
     return lm;
   };
-  assert.equal(trackerMod.classifyHandLandmarks(makeHand(0.65, {thumb: true, index: true, middle: true, ring: true, pinky: true}), false).gesture, 'open_hand_up');
+  // Resting open hand at normal height stays 'idle' (prevents accidental explosion spam!)
+  assert.equal(trackerMod.classifyHandLandmarks(makeHand(0.65, {thumb: true, index: true, middle: true, ring: true, pinky: true}), false, 'Right').gesture, 'idle');
+  // Raised open hand triggers 'open_hand_up'
+  const openUp = trackerMod.classifyHandLandmarks(makeHand(0.45, {thumb: true, index: true, middle: true, ring: true, pinky: true}), false, 'Right');
+  assert.equal(openUp.gesture, 'open_hand_up');
+  assert.equal(openUp.palmFacing, true);
+  // Flipping thumb/index <-> pinky across x flips palmFacing cleanly!
+  const flippedLm = makeHand(0.45, {thumb: true, index: true, middle: true, ring: true, pinky: true}).map(p => ({x: 1 - p.x, y: p.y, z: p.z}));
+  assert.equal(trackerMod.classifyHandLandmarks(flippedLm, false, 'Right').palmFacing, false);
   assert.equal(trackerMod.classifyHandLandmarks(makeHand(0.65, {thumb: false, index: true, middle: false, ring: false, pinky: false}), false).gesture, 'point');
   assert.equal(trackerMod.classifyHandLandmarks(makeHand(0.65, {thumb: false, index: true, middle: true, ring: false, pinky: false}), false).gesture, 'two_fingers');
   assert.equal(trackerMod.classifyHandLandmarks(makeHand(0.45, {thumb: false, index: false, middle: false, ring: false, pinky: false}), false).gesture, 'fist_up');
   assert.equal(trackerMod.classifyHandLandmarks(makeHand(0.75, {thumb: false, index: false, middle: false, ring: false, pinky: false}), false).gesture, 'fist_low');
+});
+
+const smallMagicMod = await import(pathToFileURL(path.join(distDir, 'small-magic.js')).href);
+check('small-magic 5-finger gestures ignore resting/flipping hand and fire exact deliberate spells', () => {
+  const mk = (cx, wy, ext, flip = false) => {
+    const lm = Array.from({length: 21}, () => ({x: cx, y: wy, z: 0}));
+    const dir = flip ? -1 : 1;
+    lm[0] = {x: cx, y: wy, z: 0};
+    lm[1] = {x: cx - 0.06 * dir, y: wy - 0.04, z: 0};
+    lm[2] = {x: cx - 0.10 * dir, y: wy - 0.08, z: 0};
+    lm[3] = {x: cx - (ext.thumb ? 0.16 : 0.05) * dir, y: wy - (ext.thumb ? 0.12 : 0.08), z: 0};
+    lm[4] = {x: cx - (ext.thumb ? 0.22 : 0.02) * dir, y: wy - (ext.thumb ? 0.16 : 0.07), z: 0};
+    for (const [base, dx, up] of [[5, -0.06, ext.index], [9, -0.01, ext.middle], [13, 0.04, ext.ring], [17, 0.09, ext.pinky]]) {
+      const fx = cx + dx * dir;
+      lm[base] = {x: fx, y: wy - 0.14, z: 0};
+      lm[base + 1] = {x: fx, y: wy - 0.22, z: 0};
+      lm[base + 2] = {x: fx, y: wy - (up ? 0.28 : 0.16), z: 0};
+      lm[base + 3] = {x: fx, y: wy - (up ? 0.34 : 0.12), z: 0};
+    }
+    return trackerMod.classifyHandLandmarks(lm, false, 'Right');
+  };
+  const sfx = [];
+  smallMagicMod.smallMagicGame.start({smallMagicMode: 'sandbox', onSfx: n => sfx.push(n)});
+  // Resting, waving, and flipping an open palm must NOT fire random spells
+  for (let i = 0; i < 60; i++) {
+    smallMagicMod.smallMagicGame.update({
+      dt: 1 / 30, cameraVisible: true,
+      hands: [mk(0.5 + Math.sin(i * 0.2) * 0.12, 0.65, {thumb: true, index: true, middle: true, ring: true, pinky: true}, i > 30)]
+    });
+  }
+  assert.deepEqual(sfx, []);
+  // Held FIST UP edge-triggers exactly one lightning strike
+  for (let i = 0; i < 60; i++) {
+    smallMagicMod.smallMagicGame.update({dt: 1 / 30, cameraVisible: true, hands: [mk(0.5, 0.44, {thumb: false, index: false, middle: false, ring: false, pinky: false})]});
+  }
+  assert.deepEqual(sfx, ['zap']);
+  // Deliberate FLICK (curled -> snap open after cooldown) fires twin fireballs
+  for (let i = 0; i < 3; i++) {
+    smallMagicMod.smallMagicGame.update({dt: 1 / 30, cameraVisible: true, hands: [mk(0.5, 0.65, {thumb: true, index: true, middle: true, ring: true, pinky: true})]});
+  }
+  assert.equal(sfx[1], 'fire');
+  smallMagicMod.smallMagicGame.stop();
 });
 
 console.log(`\nAll ${passed} checks passed.`);

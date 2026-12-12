@@ -1,4 +1,4 @@
-import {MotionTracker} from './tracker.js?v=12';
+import {MotionTracker} from './tracker.js?v=13';
 import {balloonGame, balloonPalette} from './arcade.js?v=2';
 import {runnerGame} from './runner.js?v=6';
 import {mountGameOptions} from './game-options.js?v=12';
@@ -7,7 +7,7 @@ import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=12';
 import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=15';
 import {duelGame} from './duel.js?v=4';
 import {adventureGame} from './adventure.js?v=3';
-import {smallMagicGame} from './small-magic.js?v=3';
+import {smallMagicGame} from './small-magic.js?v=4';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 
 const $ = id => document.getElementById(id);

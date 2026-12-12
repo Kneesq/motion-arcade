@@ -59,13 +59,13 @@ function dist2(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-// Pure 21-landmark 5-finger extension, curl, and Small Magic gesture classifier.
+// Pure 21-landmark 5-finger extension, curl, palm-facing (front/back), and Small Magic gesture classifier.
 export function classifyHandLandmarks(rawLandmarks, mirror = true, handedness = 'Right') {
   if (!Array.isArray(rawLandmarks) || rawLandmarks.length < 21) return null;
   const lm = rawLandmarks.map(p => ({
     x: clamp(mirror ? 1 - p.x : p.x, 0, 1),
     y: clamp(p.y, 0, 1),
-    z: p.z || 0
+    z: Number.isFinite(p.z) ? p.z : 0
   }));
   const wrist = lm[0];
   const palmCenter = {
@@ -74,26 +74,50 @@ export function classifyHandLandmarks(rawLandmarks, mirror = true, handedness = 
   };
   const palmScale = Math.max(0.035, dist2(wrist, lm[9]));
 
-  // Finger extension via ratio of tip distance vs PIP joint distance from wrist (orientation-invariant!)
+  // Detect palm-front vs back-of-hand via 2D palm winding cross product (flips sign when user flips hand!)
+  const vxI = lm[5].x - wrist.x, vyI = lm[5].y - wrist.y;
+  const vxP = lm[17].x - wrist.x, vyP = lm[17].y - wrist.y;
+  const palmCross = vxI * vyP - vyI * vxP;
+  // On raw unmirrored video MediaPipe labels real Right hand as 'Left' (selfie convention).
+  const rawIsRightHand = handedness === 'Left';
+  const palmFacing = mirror
+    ? (rawIsRightHand ? palmCross > 0 : palmCross < 0)
+    : (rawIsRightHand ? palmCross < 0 : palmCross > 0);
+
+  // Rotation- & flip-invariant 2D joint cosine between (a->b) and (b->c)
+  const jointCos = (a, b, c) => {
+    const ux = b.x - a.x, uy = b.y - a.y;
+    const vx = c.x - b.x, vy = c.y - b.y;
+    const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
+    if (lu < 1e-4 || lv < 1e-4) return 0;
+    return (ux * vx + uy * vy) / (lu * lv);
+  };
+
+  // Combine joint-angle straightness + wrist-distance ratio so tilted/flipped hands stay rock-solid
   const fingerState = (mcpIdx, pipIdx, dipIdx, tipIdx) => {
     const dTip = dist2(wrist, lm[tipIdx]);
     const dPip = dist2(wrist, lm[pipIdx]);
     const dMcp = dist2(wrist, lm[mcpIdx]);
+    const cos1 = jointCos(lm[mcpIdx], lm[pipIdx], lm[dipIdx]);
+    const cos2 = jointCos(lm[pipIdx], lm[dipIdx], lm[tipIdx]);
+    const straight = cos1 > 0.62 && cos2 > 0.55;
+    const extended = dTip > dPip * 1.06 && dTip > dMcp * 1.18 && (straight || dTip > dPip * 1.24);
+    const curled = dTip < dPip * 1.04 || cos1 < 0.35;
     const ratio = (dTip - dMcp) / Math.max(0.015, dPip - dMcp + palmScale * 0.25);
-    const extended = dTip > dPip * 1.07 && dTip > dMcp * 1.15;
     const curl = clamp(1 - (ratio - 0.55) / 0.85, 0, 1);
-    return {extended, curl, tip: lm[tipIdx], mcp: lm[mcpIdx], pip: lm[pipIdx], dip: lm[dipIdx]};
+    return {extended, curled, curl, tip: lm[tipIdx], mcp: lm[mcpIdx], pip: lm[pipIdx], dip: lm[dipIdx]};
   };
 
   // Thumb extends sideways away from pinky MCP (17) and index MCP (5)
   const thumbTip = lm[4], thumbIp = lm[3], thumbMcp = lm[2];
   const thumbSpread = dist2(thumbTip, lm[17]) / palmScale;
   const thumbOut = dist2(thumbTip, lm[5]) / palmScale;
-  const thumbExtended = thumbSpread > 1.15 && thumbOut > 0.42 && dist2(thumbTip, wrist) > dist2(thumbIp, wrist) * 0.96;
+  const thumbCos = jointCos(lm[1], thumbMcp, thumbTip);
+  const thumbExtended = thumbSpread > 1.16 && thumbOut > 0.45 && dist2(thumbTip, wrist) > dist2(thumbIp, wrist) * 0.98 && thumbCos > 0.45;
   const thumbCurl = clamp(1 - (thumbSpread - 0.88) / 0.65, 0, 1);
 
   const fingers = {
-    thumb: {extended: thumbExtended, curl: thumbCurl, tip: thumbTip, mcp: thumbMcp, pip: thumbIp},
+    thumb: {extended: thumbExtended, curled: !thumbExtended, curl: thumbCurl, tip: thumbTip, mcp: thumbMcp, pip: thumbIp},
     index: fingerState(5, 6, 7, 8),
     middle: fingerState(9, 10, 11, 12),
     ring: fingerState(13, 14, 15, 16),
@@ -113,22 +137,24 @@ export function classifyHandLandmarks(rawLandmarks, mirror = true, handedness = 
     (fingers.ring.extended ? 1 : 0) +
     (fingers.pinky.extended ? 1 : 0);
 
+  // Require clear separation between gestures; relaxed open hand at normal height stays 'idle' (no random spam!)
   let gesture = 'idle';
-  if (nonThumbExtended === 0 && !fingers.thumb.extended) {
-    gesture = palmCenter.y < 0.52 ? 'fist_up' : 'fist_low';
-  } else if (fingers.index.extended && !fingers.middle.extended && !fingers.ring.extended && !fingers.pinky.extended) {
+  const allFourCurled = fingers.index.curled && fingers.middle.curled && fingers.ring.curled && fingers.pinky.curled;
+  if (nonThumbExtended === 0 && allFourCurled) {
+    gesture = palmCenter.y < 0.48 ? 'fist_up' : 'fist_low';
+  } else if (fingers.index.extended && fingers.middle.curled && fingers.ring.curled && fingers.pinky.curled) {
     gesture = 'point';
-  } else if (fingers.index.extended && fingers.middle.extended && !fingers.ring.extended && !fingers.pinky.extended) {
+  } else if (fingers.index.extended && fingers.middle.extended && fingers.ring.curled && fingers.pinky.curled) {
     gesture = 'two_fingers';
-  } else if (nonThumbExtended >= 4 || extendedCount >= 4) {
-    gesture = palmCenter.y < 0.66 ? 'open_hand_up' : 'open_hand';
-  } else if (nonThumbExtended === 0) {
-    gesture = palmCenter.y < 0.52 ? 'fist_up' : 'fist_low';
+  } else if (nonThumbExtended === 4 && extendedCount >= 4) {
+    gesture = palmCenter.y < 0.43 ? 'open_hand_up' : 'idle';
   }
 
   return {
     landmarks: lm,
     handedness,
+    palmFacing,
+    palmCross,
     wrist,
     palmCenter,
     palmScale,
