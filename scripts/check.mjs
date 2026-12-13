@@ -102,7 +102,8 @@ const gameImports = [
   ['freestyleGame', 'freestyle.js'],
   ['duelGame', 'duel.js'],
   ['adventureGame', 'adventure.js'],
-  ['smallMagicGame', 'small-magic.js']
+  ['smallMagicGame', 'small-magic.js'],
+  ['fishingGame', 'fishing.js']
 ];
 for (const [exportName, file] of gameImports) {
   const mod = await import(pathToFileURL(path.join(distDir, file)).href);
@@ -209,6 +210,28 @@ check('small-magic 5-finger gestures ignore resting/flipping hand and fire exact
   }
   assert.equal(sfx[1], 'fire');
   smallMagicMod.smallMagicGame.stop();
+});
+
+const fishingMod = await import(pathToFileURL(path.join(distDir, 'fishing.js')).href);
+check('fishingGame detects upward hand pull-up and awards catch strictly to the first puller', () => {
+  const sfx = [];
+  fishingMod.fishingGame.start({players: 2, onSfx: n => sfx.push(n)});
+  // Advance past cast phase into float
+  for (let i = 0; i < 20; i++) fishingMod.fishingGame.update({dt: 0.04, players: [], cameraVisible: true});
+  // P1 pulls too early during float -> wrong SFX & 0 score
+  fishingMod.fishingGame.action(0, 'pull');
+  assert.equal(sfx[sfx.length - 1], 'wrong');
+  assert.deepEqual(fishingMod.fishingGame.scores, [0, 0]);
+  // Force bite (bobber sinks!) and simulate P2 yanking hand UP via camera pose tracking!
+  fishingMod.fishingGame._forceBiteForTest();
+  const mkPlayer = (id, cx, hy) => ({id, center: {x: cx, y: 0.5}, rightHand: {x: cx, y: hy, score: 0.9}});
+  fishingMod.fishingGame.update({dt: 0.05, cameraVisible: true, players: [mkPlayer(0, 0.25, 0.70), mkPlayer(1, 0.75, 0.70)]});
+  fishingMod.fishingGame.update({dt: 0.05, cameraVisible: true, players: [mkPlayer(0, 0.25, 0.70), mkPlayer(1, 0.75, 0.55)]});
+  const [p1Score, p2Score] = fishingMod.fishingGame.scores;
+  assert.equal(p1Score, 0, 'P1 did not pull up so P1 must have 0 score');
+  assert.ok(p2Score >= 10, 'P2 pulled up first during sink so P2 must catch the fish');
+  assert.ok(sfx.includes('hook'));
+  fishingMod.fishingGame.stop();
 });
 
 console.log(`\nAll ${passed} checks passed.`);

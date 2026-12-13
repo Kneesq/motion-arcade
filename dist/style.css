@@ -1080,7 +1080,8 @@ dialog::backdrop {
   pointer-events: none;
 }
 
-#stage[data-game="runner"]:not(.calibrating) #camera {
+#stage[data-game="runner"]:not(.calibrating) #camera,
+#stage[data-game="fishing"]:not(.calibrating) #camera {
   inset: 10px 10px auto auto;
   width: clamp(86px, 16vw, 156px);
   height: auto;
