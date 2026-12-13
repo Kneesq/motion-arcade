@@ -1,10 +1,10 @@
 import {MotionTracker} from './tracker.js?v=13';
 import {balloonGame, balloonPalette} from './arcade.js?v=2';
 import {runnerGame} from './runner.js?v=6';
-import {mountGameOptions} from './game-options.js?v=13';
-import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=12';
-import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=12';
-import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=15';
+import {mountGameOptions} from './game-options.js?v=14';
+import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=13';
+import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=13';
+import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=16';
 import {duelGame} from './duel.js?v=4';
 import {adventureGame} from './adventure.js?v=3';
 import {smallMagicGame} from './small-magic.js?v=4';
@@ -180,10 +180,19 @@ function openSetup(index) {
   renderPrefs(); showPanel('游玩设置', true); panel.scrollTop = 0;
 }
 const guide = '<p class="intro">把手机放稳，让镜头同时看到所有玩家。横屏游玩时，左右移动的空间更大。</p><section class="info-block"><h3>选择人数和镜头</h3><p>可选 1 至 4 人、前置或后置镜头。面向镜头并肩站好，保持双手、双脚可见，站直片刻完成定位。</p></section><section class="info-block"><h3>选择侦测点</h3><p>双手模式用左右手玩游戏，四点模式加入两只脚。跑酷会同时参考身体中心，识别跳跃、下蹲和侧移。</p></section><section class="info-block"><h3>开始游玩</h3><p>气球或透明泡泡会从上方落下。多人可选「指定颜色」，碰对加 10 分，碰错扣 5 分。舞蹈可选歌编舞，跟随自己的小舞者做动作。跑酷可以躲障碍、收集金币和星星，双人各有一条跑道，可合作闯关或对战。魔法对决左边是雷电法师、右边是烈焰法师，支持 1P 对决电脑或双人对决。魔法冒险用魔法棒描出随机图案施法闯关。奇幻魔法（Small Magic）进入油画风可破坏草原，单手快劈释放裂空斩、双手外推爆裂火球、高举合掌紫渊奇点、双臂平展冰封、下蹲起身复苏草原，还可挑战烈日巨人 Boss！</p></section><section class="info-block"><h3>相机权限</h3><p>用 Safari 或 Chrome 打开 HTTPS 游戏网址，并在浏览器提示时允许相机。画面在手机本机分析，返回大厅后镜头会关闭。</p></section>';
-const cast = '<p class="intro">手机负责识别动作，电视同步显示整场游戏。先让手机和电视连接同一个 Wi-Fi。</p><section class="info-block"><h3>iPhone · AirPlay</h3><p>打开控制中心，点「屏幕镜像」，选择 Apple TV 或支持 AirPlay 的电视，再回到游戏横屏游玩。</p><a href="https://support.apple.com/zh-cn/102661" target="_blank" rel="noopener">Apple 屏幕镜像说明</a></section><section class="info-block"><h3>Android · Google Cast</h3><p>打开 Google Home，长按支持 Google Cast 的电视或 Chromecast，选择投放屏幕。若系统询问分享范围，选择整个屏幕或正在玩的浏览器，再回到 Chrome。</p><a href="https://support.google.com/googlecast/answer/6059461?hl=zh-Hans" target="_blank" rel="noopener">Google 投屏说明</a></section>';
+const cast = '<p class="intro">手机负责识别动作，电视同步显示整场游戏。先让手机和电视连接同一个 Wi-Fi。</p><section class="info-block"><h3>投屏声音一键修复</h3><p>如果先打开游戏再开启投屏导致电视没声音，点下方按钮立即重新把音频通道切到电视并播放测试音。</p><button type="button" class="primary" id="test-cast-audio" style="margin-top:8px">🔊 测试 / 重置投屏声音</button></section><section class="info-block"><h3>iPhone · AirPlay</h3><p>打开控制中心，点「屏幕镜像」，选择 Apple TV 或支持 AirPlay 的电视，再回到游戏横屏游玩。</p><a href="https://support.apple.com/zh-cn/102661" target="_blank" rel="noopener">Apple 屏幕镜像说明</a></section><section class="info-block"><h3>Android · Google Cast</h3><p>打开 Google Home，长按支持 Google Cast 的电视或 Chromecast，选择投放屏幕。若系统询问分享范围，选择整个屏幕或正在玩的浏览器，再回到 Chrome。</p><a href="https://support.google.com/googlecast/answer/6059461?hl=zh-Hans" target="_blank" rel="noopener">Google 投屏说明</a></section>';
 document.querySelectorAll('[data-dialog]').forEach(b => b.onclick = () => {
   if (phase === 'playing') pause('游戏已暂停');
   const tv = b.dataset.dialog === 'cast'; $('info-content').innerHTML = tv ? cast : guide;
+  if (tv) {
+    const testBtn = $('test-cast-audio');
+    if (testBtn) testBtn.onclick = async () => {
+      if (!gameAudio.enabled) { gameAudio.setEnabled(true); renderSound(); }
+      testBtn.textContent = '正在切换音频通道…';
+      const ok = await gameAudio.resetForOutputRoute(true);
+      testBtn.textContent = ok ? '🔊 已重置并播放测试音 ✓' : '🔊 请再点一次重试';
+    };
+  }
   showPanel(tv ? '投屏到电视' : '游玩指南'); panel.scrollTop = 0;
 });
 function overlay(title,description,buttons = [],celebrateBadge = '') {

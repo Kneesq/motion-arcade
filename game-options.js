@@ -1,5 +1,5 @@
 import {balloonPalette} from './arcade.js?v=2';
-import {gameAudio, nurserySongList} from './sound.js?v=12';
+import {gameAudio, nurserySongList} from './sound.js?v=13';
 import {listSongs, onLibraryChange, onTrimChange} from './song-library.js?v=8';
 import {mountSongListUI} from './song-list-ui.js?v=8';
 

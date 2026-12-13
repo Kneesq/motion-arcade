@@ -6,7 +6,7 @@ import {
 } from './song-library.js?v=8';
 import {mountSongTrimmer} from './song-trimmer.js?v=8';
 import {mountSongListUI} from './song-list-ui.js?v=8';
-import {enablePlaybackAudioSession, getSharedAudioContext, gameAudio} from './sound.js?v=12';
+import {enablePlaybackAudioSession, getSharedAudioContext, onAudioContextReset, gameAudio} from './sound.js?v=13';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const colors = ['#d5f75a', '#74e4ff', '#ff92c8', '#ffd26a'];
@@ -232,13 +232,22 @@ function ensureSongAudio() {
     const el = document.createElement('audio');
     el.setAttribute('playsinline', '');
     el.setAttribute('webkit-playsinline', '');
-    // Keep AirPlay Screen Mirroring audio synced with TV & bypass iOS Silent switch
-    el.setAttribute('x-webkit-airplay', 'deny');
-    el.setAttribute('disableremoteplayback', '');
+    // Allow AirPlay Screen Mirroring to carry song audio cleanly to the TV.
+    el.setAttribute('x-webkit-airplay', 'allow');
     el.setAttribute('aria-hidden', 'true');
-    el.disableRemotePlayback = true;
     el.preload = 'auto';
     el.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
+    el.addEventListener('pause', () => {
+      // iOS briefly pauses <audio> during AirPlay Screen Mirroring route handshakes;
+      // resume automatically if a round is still actively playing.
+      if (game && !game.paused && !game.finished && game.mediaEl === el && !document.hidden) {
+        setTimeout(() => {
+          if (game && !game.paused && !game.finished && game.mediaEl === el && el.paused && !document.hidden) {
+            el.play()?.catch?.(() => {});
+          }
+        }, 200);
+      }
+    });
     songAudio = el;
   }
   if (document.body && !songAudio.isConnected) {
@@ -246,6 +255,18 @@ function ensureSongAudio() {
   }
   return songAudio;
 }
+
+onAudioContextReset(nextCtx => {
+  context = nextCtx || null;
+  if (game && context && !game.mediaEl) {
+    try { game.master?.disconnect(); } catch {}
+    game.master = context.createGain();
+    game.master.gain.value = 0.85;
+    game.master.connect(context.destination);
+    game.noiseBuf = createNoiseBuffer(context);
+    game.audioOrigin = context.currentTime - game.elapsed;
+  }
+});
 
 function setSongAudioSource(url, revoke = false) {
   const el = ensureSongAudio();

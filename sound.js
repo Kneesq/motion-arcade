@@ -15,21 +15,41 @@ const bursts = new Map();
 // Switch iOS Safari into AVAudioSessionCategoryPlayback so Web Audio BGM, SFX,
 // and uploaded songs play on both iPhone and AirPlay Screen Mirroring TV even when
 // the phone's physical Silent/Mute switch is ON.
+// IMPORTANT: On iOS 16.4+/17+/18+/26+ where navigator.audioSession exists, we MUST NOT
+// loop a dummy <audio> element (especially with x-webkit-airplay="deny"), because an active
+// HTMLAudioElement hijacks or blocks AirPlay Screen Mirroring TV audio!
+const hasAudioSessionApi = typeof navigator !== 'undefined' && 'audioSession' in navigator;
+const isLegacyIOS = (() => {
+  if (hasAudioSessionApi || typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /iP(hone|od|ad)/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+})();
+
 let silentAudio = null;
 let silentWavUrl = null;
 let manualPause = false;
 let lastRecommitAt = 0;
+let activeBgmChoice = null;
+let routeNeedsCheck = false;
+let recoveryTimers = [];
+let clockCheckTimer = 0;
+let rebuilding = null;
+const resetListeners = new Set();
+
+export function onAudioContextReset(listener) {
+  if (typeof listener !== 'function') return () => {};
+  resetListeners.add(listener);
+  return () => resetListeners.delete(listener);
+}
 
 function createSilentWavUrl() {
   if (silentWavUrl) return silentWavUrl;
-  // Native 44.1kHz 16-bit stereo 1.0s digital silence matches AirPlay & iOS CoreAudio
-  // so Safari never downgrades audio quality or drops the session during AirPlay mirroring.
   const sampleRate = 44100;
   const channels = 2;
   const bitsPerSample = 16;
   const blockAlign = channels * (bitsPerSample / 8);
   const byteRate = sampleRate * blockAlign;
-  const dataBytes = sampleRate * blockAlign; // 1.0 second of signed 16-bit zeros
+  const dataBytes = sampleRate * blockAlign;
   const buf = new ArrayBuffer(44 + dataBytes);
   const view = new DataView(buf);
   const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
@@ -38,7 +58,7 @@ function createSilentWavUrl() {
   writeStr(8, 'WAVE');
   writeStr(12, 'fmt ');
   view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true); // PCM
+  view.setUint16(20, 1, true);
   view.setUint16(22, channels, true);
   view.setUint32(24, sampleRate, true);
   view.setUint32(28, byteRate, true);
@@ -46,63 +66,40 @@ function createSilentWavUrl() {
   view.setUint16(34, bitsPerSample, true);
   writeStr(36, 'data');
   view.setUint32(40, dataBytes, true);
-  // Imperceptible -90 dBFS (1 LSB out of 32767) keep-alive dither prevents AirPlay / iOS
-  // silence detectors from idling the AVAudioSessionCategoryPlayback media pipeline.
-  const pcm = new Int16Array(buf, 44);
-  for (let i = 0; i < pcm.length; i += 2048) pcm[i] = (i & 2048) ? 1 : -1;
   silentWavUrl = URL.createObjectURL(new Blob([buf], {type: 'audio/wav'}));
   return silentWavUrl;
 }
 
 function commitAudioSessionPlayback(force = false) {
   try {
-    if (!navigator?.audioSession) return;
-    const now = performance.now();
-    // On iOS Safari, Control Center / AirPlay mirroring / getUserMedia can reset the native
-    // AVAudioSession back to ambient while JS still reads 'playback'. Toggling auto -> playback
-    // forces WebKit to re-commit AVAudioSessionCategoryPlayback to CoreAudio.
-    if (force && now - lastRecommitAt > 250) {
+    if (!hasAudioSessionApi) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    // WebKit bug 323104: RemoteAudioSession dedups unchanged category IPCs after route
+    // changes or GPU relaunches. Cycling 'ambient' -> 'playback' forces WebKit to push
+    // AVAudioSessionCategoryPlayback down to CoreAudio for both Silent switch & AirPlay.
+    if (force && now - lastRecommitAt > 350) {
       lastRecommitAt = now;
-      try { navigator.audioSession.type = 'auto'; } catch {}
+      try { navigator.audioSession.type = 'ambient'; } catch {}
     }
-    navigator.audioSession.type = 'playback';
+    if (navigator.audioSession.type !== 'playback') {
+      navigator.audioSession.type = 'playback';
+    }
   } catch {}
 }
 
-function ensureSilentAudioElement() {
-  if (typeof document === 'undefined') return null;
+function ensureLegacySilentAudio() {
+  if (!isLegacyIOS || typeof document === 'undefined') return null;
   if (!silentAudio) {
     const el = document.createElement('audio');
     el.setAttribute('playsinline', '');
     el.setAttribute('webkit-playsinline', '');
-    // CRITICAL for AirPlay Screen Mirroring: prevent AirPlay from hijacking this
-    // silent session primer into remote audio-only mode while keeping mirrored TV audio active!
-    el.setAttribute('x-webkit-airplay', 'deny');
-    el.setAttribute('disableremoteplayback', '');
     el.setAttribute('aria-hidden', 'true');
-    el.disableRemotePlayback = true;
     el.loop = true;
     el.preload = 'auto';
     el.muted = false;
-    el.volume = 1;
+    el.volume = 0.001;
     el.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
     el.src = createSilentWavUrl();
-    el.addEventListener('pause', () => {
-      if (!manualPause && enabled && !document.hidden) {
-        commitAudioSessionPlayback(true);
-        setTimeout(() => {
-          if (!manualPause && enabled && !document.hidden && el.paused) {
-            el.play()?.catch?.(() => {});
-          }
-        }, 60);
-      }
-    });
-    el.addEventListener('ended', () => {
-      if (!manualPause && enabled && !document.hidden) {
-        el.currentTime = 0;
-        el.play()?.catch?.(() => {});
-      }
-    });
     silentAudio = el;
   }
   if (document.body && !silentAudio.isConnected) {
@@ -115,9 +112,9 @@ export function enablePlaybackAudioSession(forceRecommit = false) {
   if (!enabled) return;
   manualPause = false;
   commitAudioSessionPlayback(forceRecommit);
-  if (typeof document === 'undefined' || document.hidden) return;
+  if (!isLegacyIOS || typeof document === 'undefined' || document.hidden) return;
   try {
-    const el = ensureSilentAudioElement();
+    const el = ensureLegacySilentAudio();
     if (el && el.paused) {
       const p = el.play();
       if (p && typeof p.catch === 'function') p.catch(() => {});
@@ -127,7 +124,70 @@ export function enablePlaybackAudioSession(forceRecommit = false) {
 
 function pausePlaybackAudioSession() {
   manualPause = true;
+  clearRecoveryTimers();
   try { silentAudio?.pause(); } catch {}
+}
+
+function clearRecoveryTimers() {
+  for (const id of recoveryTimers) clearTimeout(id);
+  recoveryTimers = [];
+  if (clockCheckTimer) {
+    clearTimeout(clockCheckTimer);
+    clockCheckTimer = 0;
+  }
+}
+
+function verifyAudioClockOrRebuild() {
+  if (!enabled || !context || (typeof document !== 'undefined' && document.hidden)) return;
+  if (clockCheckTimer) {
+    clearTimeout(clockCheckTimer);
+    clockCheckTimer = 0;
+  }
+  if (context.state !== 'running') {
+    resetForOutputRoute(false);
+    return;
+  }
+  const trackedCtx = context;
+  const t0 = trackedCtx.currentTime;
+  clockCheckTimer = setTimeout(() => {
+    clockCheckTimer = 0;
+    if (!enabled || context !== trackedCtx || (typeof document !== 'undefined' && document.hidden)) return;
+    // If CoreAudio detached after switching Phone Speaker (48kHz) -> AirPlay TV (44.1kHz),
+    // AudioContext reports 'running' while currentTime stays completely frozen.
+    if (trackedCtx.state !== 'running' || trackedCtx.currentTime <= t0 + 0.001) {
+      resetForOutputRoute(false);
+    } else {
+      routeNeedsCheck = false;
+      if (bgmTimer) scheduleBgm();
+    }
+  }, 380);
+}
+
+function scheduleRouteRecovery() {
+  if (!enabled || !context || (typeof document !== 'undefined' && document.hidden)) return;
+  clearRecoveryTimers();
+  routeNeedsCheck = true;
+  // AirPlay Screen Mirroring handshakes take ~0.4-1.8s; immediate resume() rejects during
+  // Safari's 'interrupted' state, so retry with staged delays and verify the audio clock.
+  const delays = [180, 580, 1250, 2100];
+  delays.forEach((delay, idx) => {
+    const id = setTimeout(async () => {
+      if (!enabled || !context || (typeof document !== 'undefined' && document.hidden)) return;
+      commitAudioSessionPlayback(true);
+      if (context.state !== 'running') {
+        try { await context.resume(); } catch {}
+      }
+      if (!context) return;
+      if (context.state === 'running') {
+        clearRecoveryTimers();
+        if (bgmTimer) scheduleBgm();
+        verifyAudioClockOrRebuild();
+      } else if (idx === delays.length - 1) {
+        resetForOutputRoute(false);
+      }
+    }, delay);
+    recoveryTimers.push(id);
+  });
 }
 
 // Configure Web Audio Session API upfront on browsers that support it (iOS Safari 16.4+/17+)
@@ -137,6 +197,7 @@ function prepare() {
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (!Audio) return false;
   if (context && context.state !== 'closed') return true;
+  commitAudioSessionPlayback(false);
   context = new Audio();
   const compressor = context.createDynamicsCompressor();
   compressor.threshold.value = -14;
@@ -148,14 +209,15 @@ function prepare() {
   output.gain.value = .75;
   output.connect(compressor);
   compressor.connect(context.destination);
-  context.onstatechange = () => {
-    if (!enabled || !context) return;
-    if (context.state === 'running') {
+  const createdCtx = context;
+  createdCtx.onstatechange = () => {
+    if (!enabled || context !== createdCtx) return;
+    if (createdCtx.state === 'running') {
       if (bgmTimer) scheduleBgm();
-    } else if (context.state === 'interrupted' || (context.state === 'suspended' && typeof document !== 'undefined' && !document.hidden)) {
-      // AirPlay route change or getUserMedia camera startup can temporarily interrupt AudioContext.
-      commitAudioSessionPlayback(true);
-      context.resume().catch(() => {});
+      if (routeNeedsCheck) verifyAudioClockOrRebuild();
+    } else if (createdCtx.state === 'interrupted' || (createdCtx.state === 'suspended' && typeof document !== 'undefined' && !document.hidden)) {
+      // AirPlay route switch or getUserMedia camera startup can temporarily interrupt AudioContext.
+      scheduleRouteRecovery();
     }
   };
   popNoise = context.createBuffer(1, Math.ceil(context.sampleRate * .085), context.sampleRate);
@@ -186,6 +248,48 @@ async function unlock(forceRecommit = false) {
     }
     return context.state === 'running';
   } catch { return false; }
+}
+
+async function resetForOutputRoute(playTestChime = false) {
+  if (!enabled) return false;
+  if (rebuilding) return rebuilding;
+  rebuilding = (async () => {
+    clearRecoveryTimers();
+    const resumeChoice = activeBgmChoice;
+    stopBgm();
+    for (const [source, release] of sources) {
+      try { source.stop(); } catch {}
+      release();
+    }
+    bursts.clear();
+    cloudBufferCache.clear();
+    const oldCtx = context;
+    context = null;
+    output = null;
+    popNoise = null;
+    if (oldCtx) {
+      try { oldCtx.onstatechange = null; } catch {}
+      try { await Promise.race([oldCtx.close().catch(() => {}), new Promise(r => setTimeout(r, 200))]); } catch {}
+    }
+    // Re-commit AVAudioSessionCategoryPlayback BEFORE constructing the new AudioContext
+    // so WebKit binds directly to the active AirPlay TV output route & hardware sample rate.
+    commitAudioSessionPlayback(true);
+    const ok = await unlock(false);
+    routeNeedsCheck = false;
+    for (const listener of resetListeners) {
+      try { listener(context); } catch {}
+    }
+    if (enabled && resumeChoice && resumeChoice !== 'off') {
+      startBgm(resumeChoice);
+    }
+    if (playTestChime && enabled && context?.state === 'running') {
+      play('clear');
+    }
+    return ok;
+  })().finally(() => {
+    rebuilding = null;
+  });
+  return rebuilding;
 }
 
 function playSource(source, start, duration, volume, filter) {
@@ -848,8 +952,13 @@ function startBgm(choice = 'auto') {
   stopBgm();
   const sessionId = ++bgmSession;
   if (!enabled || choice === 'off') return;
+  activeBgmChoice = choice;
   if (!prepare()) return;
-  if (context.state !== 'running') unlock();
+  if (context.state !== 'running') {
+    unlock(true).then(ok => {
+      if (ok && bgmTimer) scheduleBgm();
+    });
+  }
   if (typeof choice === 'string' && choice.startsWith('cloud:')) {
     startCloudBgm(choice.slice(6), sessionId);
     return;
@@ -881,6 +990,7 @@ async function previewBgm(choice = 'auto') {
 }
 
 function stopBgm() {
+  activeBgmChoice = null;
   stopCloudBgm();
   if (bgmPreviewStop) {
     clearTimeout(bgmPreviewStop);
@@ -904,33 +1014,58 @@ function stop() {
 
 function wakeAudio() {
   if (!enabled) return;
-  const needsRecover = !silentAudio || silentAudio.paused || (context && context.state !== 'running');
-  enablePlaybackAudioSession(needsRecover);
-  if (context && context.state !== 'running') {
-    unlock(true).then(() => { if (bgmTimer) scheduleBgm(); });
+  const legacyNeeds = isLegacyIOS && (!silentAudio || silentAudio.paused);
+  const ctxPaused = Boolean(context && context.state !== 'running');
+  if (context && context.state === 'interrupted') {
+    // Rebuilding inside a direct user tap guarantees iOS Safari binds to the active AirPlay TV route.
+    resetForOutputRoute(false);
+    return;
+  }
+  enablePlaybackAudioSession(legacyNeeds || ctxPaused || routeNeedsCheck);
+  if (ctxPaused) {
+    unlock(true).then(ok => {
+      if (ok) {
+        if (bgmTimer) scheduleBgm();
+        if (routeNeedsCheck) verifyAudioClockOrRebuild();
+      } else {
+        resetForOutputRoute(false);
+      }
+    });
+  } else if (routeNeedsCheck && context) {
+    verifyAudioClockOrRebuild();
   }
 }
-function recoverAfterRouteOrFocus() {
+function recoverAfterRouteOrFocus(fromDeviceChange = false) {
   if (!enabled || (typeof document !== 'undefined' && document.hidden)) return;
+  routeNeedsCheck = true;
   enablePlaybackAudioSession(true);
-  if (context && context.state !== 'running') {
-    unlock(true).then(() => { if (bgmTimer) scheduleBgm(); });
+  if (!context) return;
+  if (fromDeviceChange || context.state !== 'running') {
+    scheduleRouteRecovery();
+  } else {
+    verifyAudioClockOrRebuild();
   }
 }
 if (typeof window !== 'undefined') {
-  // Capture-phase touchend & click are the exact user-activation gestures iOS Safari
-  // requires to unlock HTMLAudioElement.play() and lock AVAudioSessionCategoryPlayback.
   for (const evt of ['touchend', 'click', 'pointerup', 'touchstart', 'pointerdown', 'keydown']) {
     window.addEventListener(evt, wakeAudio, {capture: true, passive: true});
   }
-  window.addEventListener('focus', recoverAfterRouteOrFocus);
-  window.addEventListener('pageshow', recoverAfterRouteOrFocus);
+  // Opening Control Center on iPhone to toggle AirPlay Screen Mirroring fires blur -> focus
+  // without hiding the page; mark routeNeedsCheck so we verify/rebind AudioContext on return.
+  window.addEventListener('blur', () => { if (context) routeNeedsCheck = true; });
+  window.addEventListener('focus', () => recoverAfterRouteOrFocus(false));
+  window.addEventListener('pageshow', () => recoverAfterRouteOrFocus(false));
   window.addEventListener('pagehide', pausePlaybackAudioSession);
+}
+if (typeof navigator !== 'undefined' && navigator.mediaDevices?.addEventListener) {
+  try {
+    navigator.mediaDevices.addEventListener('devicechange', () => recoverAfterRouteOrFocus(true));
+  } catch {}
 }
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) pausePlaybackAudioSession();
-    else recoverAfterRouteOrFocus();
+    else recoverAfterRouteOrFocus(false);
   });
 }
 
@@ -941,10 +1076,12 @@ export const gameAudio = {
     if (!enabled) {
       stop();
       pausePlaybackAudioSession();
+    } else if (context) {
+      resetForOutputRoute(true);
     } else {
       enablePlaybackAudioSession(true);
     }
     try { localStorage.setItem(preferenceKey, enabled ? '1' : '0'); } catch {}
   },
-  unlock, play, stop, startBgm, stopBgm, previewBgm
+  unlock, play, stop, startBgm, stopBgm, previewBgm, resetForOutputRoute
 };
