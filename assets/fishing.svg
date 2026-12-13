@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3a84db"/>
+      <stop offset="65%" stop-color="#86c6f5"/>
+      <stop offset="100%" stop-color="#dcf2ff"/>
+    </linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#56c2d6"/>
+      <stop offset="35%" stop-color="#279ab5"/>
+      <stop offset="100%" stop-color="#0d4764"/>
+    </linearGradient>
+    <linearGradient id="dock" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#9e6d42"/>
+      <stop offset="100%" stop-color="#4c2f18"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff8bf" stop-opacity=".75"/>
+      <stop offset="100%" stop-color="#fff8bf" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Sky & painterly clouds -->
+  <rect width="1280" height="270" fill="url(#sky)"/>
+  <g fill="#fffbf4" opacity=".82">
+    <ellipse cx="320" cy="95" rx="125" ry="34"/><ellipse cx="260" cy="105" rx="80" ry="26"/>
+    <ellipse cx="940" cy="110" rx="145" ry="38"/><ellipse cx="1010" cy="120" rx="90" ry="28"/>
+  </g>
+
+  <!-- Emerald wooded shoreline -->
+  <path d="M0 250 Q280 175 610 220 Q960 165 1280 232 L1280 280 L0 280 Z" fill="#469452"/>
+  <g fill="#2e743c">
+    <circle cx="110" cy="238" r="56"/><circle cx="215" cy="242" r="46"/>
+    <circle cx="1075" cy="232" r="62"/><circle cx="1195" cy="240" r="50"/>
+  </g>
+
+  <!-- Sunlit sparkling lake water -->
+  <rect y="258" width="1280" height="462" fill="url(#water)"/>
+  <ellipse cx="640" cy="310" rx="420" ry="110" fill="url(#sun)"/>
+
+  <!-- Water glints & ripples -->
+  <g stroke="#e2faff" fill="none" opacity=".75">
+    <ellipse cx="640" cy="455" rx="165" ry="52" stroke-width="5"/>
+    <ellipse cx="640" cy="455" rx="102" ry="32" stroke-width="4"/>
+  </g>
+
+  <!-- Floating lily pads -->
+  <g transform="translate(170 430)">
+    <ellipse rx="56" ry="26" fill="#389948" stroke="#1f5e2c" stroke-width="3"/>
+    <circle cx="-12" cy="-6" r="12" fill="#ff9ec6"/><circle cx="-12" cy="-6" r="5" fill="#ffe966"/>
+  </g>
+  <g transform="translate(1100 415)">
+    <ellipse rx="52" ry="24" fill="#389948" stroke="#1f5e2c" stroke-width="3"/>
+    <circle cx="10" cy="-6" r="11" fill="#ff9ec6"/><circle cx="10" cy="-6" r="4.5" fill="#ffe966"/>
+  </g>
+
+  <!-- Iconic Red & White Fishing Bobber Ball -->
+  <g transform="translate(640 442)">
+    <line x1="0" y1="-64" x2="0" y2="-38" stroke="#fff9df" stroke-width="6" stroke-linecap="round"/>
+    <path d="M-42 0 A42 42 0 0 1 42 0 Z" fill="#e8382c"/>
+    <path d="M-42 0 A42 42 0 0 0 42 0 Z" fill="#f8fbff"/>
+    <circle r="42" fill="none" stroke="#3b1c18" stroke-width="4.5"/>
+    <ellipse cx="-14" cy="-16" rx="12" ry="7" transform="rotate(-25 -14 -16)" fill="#ffffff" opacity=".48"/>
+  </g>
+
+  <!-- Leaping Golden Koi Fish! -->
+  <g transform="translate(795 295) rotate(-28)">
+    <polygon points="-58,0 -116,-44 -96,0 -116,44" fill="#ff8a14"/>
+    <path d="M-22 -38 Q0 -80 28 -34 Z" fill="#ff8a14"/>
+    <ellipse rx="78" ry="44" fill="#ffd038" stroke="#e07410" stroke-width="4"/>
+    <ellipse cx="8" cy="14" rx="48" ry="16" fill="#fff8c8"/>
+    <circle cx="42" cy="-8" r="12" fill="#ffffff"/>
+    <circle cx="46" cy="-8" r="6" fill="#171c28"/>
+    <polygon points="-14,-44 -18,-72 0,-56 18,-72 14,-44" fill="#fff18c" stroke="#cc7a00" stroke-width="3"/>
+  </g>
+
+  <!-- Water splash droplets -->
+  <g fill="#ffffff" opacity=".9">
+    <circle cx="585" cy="405" r="7"/><circle cx="695" cy="395" r="8"/>
+    <circle cx="745" cy="365" r="6"/><circle cx="615" cy="365" r="5"/>
+    <circle cx="850" cy="355" r="6"/>
+  </g>
+
+  <!-- Wooden dock & two players' fishing rods -->
+  <rect y="625" width="1280" height="95" fill="url(#dock)"/>
+  <g stroke-linecap="round" fill="none">
+    <path d="M290 730 Q355 610 420 515" stroke="#3a2212" stroke-width="16"/>
+    <path d="M290 730 Q355 610 420 515" stroke="#b87f47" stroke-width="9"/>
+    <path d="M420 515 Q535 505 640 442" stroke="#ffffff" stroke-width="3" opacity=".8"/>
+    <circle cx="420" cy="515" r="9" fill="#d5f75a" stroke="#1c242b" stroke-width="3"/>
+
+    <path d="M990 730 Q925 600 860 495" stroke="#3a2212" stroke-width="16"/>
+    <path d="M990 730 Q925 600 860 495" stroke="#b87f47" stroke-width="9"/>
+    <path d="M860 495 Q765 480 640 442" stroke="#fff6a6" stroke-width="3.5"/>
+    <circle cx="860" cy="495" r="9" fill="#ff9d78" stroke="#1c242b" stroke-width="3"/>
+  </g>
+</svg>

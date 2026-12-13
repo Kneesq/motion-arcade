@@ -1,13 +1,14 @@
 import {MotionTracker} from './tracker.js?v=13';
 import {balloonGame, balloonPalette} from './arcade.js?v=2';
 import {runnerGame} from './runner.js?v=6';
-import {mountGameOptions} from './game-options.js?v=12';
-import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=11';
+import {mountGameOptions} from './game-options.js?v=13';
+import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=12';
 import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=12';
 import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=15';
 import {duelGame} from './duel.js?v=4';
 import {adventureGame} from './adventure.js?v=3';
 import {smallMagicGame} from './small-magic.js?v=4';
+import {fishingGame} from './fishing.js?v=1';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 
 const $ = id => document.getElementById(id);
@@ -19,9 +20,10 @@ const games = [
   {id:'freestyle', title:'自由热舞', en:'FREE DANCE', tag:'自由舞动', detail:'上传喜欢的歌曲，手脚自带闪亮小星星与流星拖尾，随音乐自由热舞即可实时打分！', short:'手脚定位闪亮小星星，挥舞画流星随音乐自由热舞得分。', meta:'自由热舞', game:freestyleGame, art:'assets/freestyle.svg'},
   {id:'duel', title:'魔法对决', en:'MAGIC DUEL', tag:'雷火对战', detail:'左边雷电法师 vs 右边烈焰法师！追踪画面内棒子最高点，大幅度挥动发射慢速雷电或烈焰；双方魔法碰撞后快速晃动魔杖互相推挤，推到对手位置即可引爆！', short:'街霸风血条雷火魔法对战，大幅挥动施法并碰撞推挤引爆。', meta:'雷火对决', playersLabel:'1–2 人', game:duelGame, art:'assets/duel.svg'},
   {id:'adventure', title:'魔法冒险', en:'MAGIC ADVENTURE', tag:'魔杖绘阵', detail:'油画风魔法草原绘阵！挥动魔法棒画出随机魔法图案，2人以上自动按人数分区（如左右各一），先画完得分，全员完成后进入下一关！', short:'油画草原魔杖绘阵，多人按人数分区竞速，先画完得分、全员结束进下一关。', meta:'多人绘阵', game:adventureGame, art:'assets/adventure.svg?v=2'},
-  {id:'smallmagic', title:'奇幻魔法', en:'SMALL MAGIC', tag:'五指施法', detail:'实时识别 5 支手指与手掌骨骼！在油画风阳光魔法草原中，用单指、双指、握拳举高/下压、张掌与弹指释放 6 大炫酷魔法，还可按 R 重置草原或挑战烈日巨人 Boss！', short:'精准识别 5 支手指骨骼！油画风阳光草原五指施法与烈日巨人 Boss 战。', meta:'五指追踪', playersLabel:'1–2 手', game:smallMagicGame, art:'assets/small-magic.svg?v=2'}
+  {id:'smallmagic', title:'奇幻魔法', en:'SMALL MAGIC', tag:'五指施法', detail:'实时识别 5 支手指与手掌骨骼！在油画风阳光魔法草原中，用单指、双指、握拳举高/下压、张掌与弹指释放 6 大炫酷魔法，还可按 R 重置草原或挑战烈日巨人 Boss！', short:'精准识别 5 支手指骨骼！油画风阳光草原五指施法与烈日巨人 Boss 战。', meta:'五指追踪', playersLabel:'1–2 手', game:smallMagicGame, art:'assets/small-magic.svg?v=2'},
+  {id:'fishing', title:'钓鱼大赛', en:'FISHING RUSH', tag:'抢竿竞速', detail:'红白浮球漂浮在阳光湖面！盯紧浮球，一旦下沉立刻向上拉竿，多人同屏比反应，谁先拉起来就抢先钓到大鱼与黄金锦鲤王！', short:'侦测玩家双手向上拉竿！红白浮球下沉瞬间，谁先拉起就钓到鱼。', meta:'反应抢竿', playersLabel:'1–4 人', game:fishingGame, art:'assets/fishing.svg'}
 ];
-const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动',cast:'施放法术',drop:'收招',trace:'魔杖描线',skip:'换一个图案',next:'切换法术',growth:'重置草原'};
+const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动',cast:'施放法术',drop:'收招',trace:'魔杖描线',skip:'换一个图案',next:'切换法术',growth:'重置草原',pull:'向上拉竿！'};
 const palette = ['#d5f75a','#ffb094','#9adfff','#dabaff'];
 const prefs = {players:1,points:2,camera:'user',rearMirror:'mirror'};
 try {
@@ -38,7 +40,7 @@ const tracker = new MotionTracker(camera);
 // and a target all use the same coordinates, including after rotating the phone.
 function fitCamera() {
   if (camera.hidden || !camera.videoWidth || !camera.videoHeight ||
-      ((game === runnerGame || game === smallMagicGame) && !stage.classList.contains('calibrating'))) {
+      ((game === runnerGame || game === smallMagicGame || game === fishingGame) && !stage.classList.contains('calibrating'))) {
     playfield.style.removeProperty('width');
     playfield.style.removeProperty('height');
     return;
@@ -134,12 +136,13 @@ function renderPrefs() {
   const isDuel = games[chosen].id === 'duel';
   const isAdventure = games[chosen].id === 'adventure';
   const isSmallMagic = games[chosen].id === 'smallmagic';
+  const isFishing = games[chosen].id === 'fishing';
   gameOptions.render(games[chosen].id, prefs.players);
   const opts = gameOptions.values();
   const playersField = $('players-field');
   if (playersField) playersField.hidden = isDuel || isSmallMagic;
   const pointsField = $('points-field');
-  if (pointsField) pointsField.hidden = isDuel || isAdventure || isSmallMagic;
+  if (pointsField) pointsField.hidden = isDuel || isAdventure || isSmallMagic || isFishing;
   const rearField = $('rear-mirror-field');
   if (rearField) rearField.hidden = prefs.camera === 'user';
   document.querySelectorAll('[data-opt]').forEach(group => {
@@ -170,7 +173,7 @@ function openSetup(index) {
     if (!freestyleMounted) { mountFreestyleEditor($('freestyle-editor')); freestyleMounted = true; }
     else refreshFreestyleSongs();
   }
-  if (g.id === 'balloon' || g.id === 'runner' || g.id === 'duel' || g.id === 'adventure' || g.id === 'smallmagic') {
+  if (g.id === 'balloon' || g.id === 'runner' || g.id === 'duel' || g.id === 'adventure' || g.id === 'smallmagic' || g.id === 'fishing') {
     gameOptions.refreshCloudSongs();
   }
   $('chosen-game').innerHTML = '<img alt="" src="' + img(g) + '"><span>' + g.title + '<small>' + g.en + '</small></span>';
@@ -279,9 +282,11 @@ async function begin(requestMode) {
       ? '请手持魔杖或棒状道具入镜（' + (requiredPlayers() === 2 ? '左侧雷电法师、右侧烈焰法师分站两侧' : '站在画面左侧迎战电脑烈焰法师') + '），识别齐全后自动开战！'
       : game === adventureGame
         ? '请手持魔法棒（或抬起手）入镜，挥动魔法棒描出屏幕上的随机魔法图案即可施法闯关！'
-        : game === runnerGame
-          ? '请让头 (A) 和左右肩 (B、C) 入镜并站直，识别齐全后自动开始。'
-          : '所有玩家并肩站直，保持手脚入镜。识别齐全后自动开始。';
+        : game === fishingGame
+          ? '请让所有玩家并肩入镜、双手可见！盯紧水面浮球，浮球下沉时立刻向上拉竿，谁先拉起就钓到鱼！'
+          : game === runnerGame
+            ? '请让头 (A) 和左右肩 (B、C) 入镜并站直，识别齐全后自动开始。'
+            : '所有玩家并肩站直，保持手脚入镜。识别齐全后自动开始。';
     overlay('请玩家站好', calibrateDesc, [button('返回设置',setupAgain)]);
     raf = requestAnimationFrame(function calibrate(t) {
       if (token !== revision || phase !== 'calibrate') return;
@@ -380,12 +385,22 @@ function finish(scores,details) {
       result = '共释放 ' + details.casts + ' 次奇幻法术';
     }
   }
+  if (details?.fishing) {
+    if (details.multiplayer) {
+      title = details.winner != null ? ('玩家 ' + (details.winner + 1) + ' 成为钓鱼王！') : '钓鱼大赛平局！';
+    } else {
+      title = details.totalFish > 0 ? '满载而归！' : '时间到，下次快拉竿！';
+    }
+    result = '本局共钓起 ' + details.totalFish + ' 条鱼';
+  }
   const victory = details?.completed !== false && !(details?.duel && details.duelMode === 'cpu' && details.winner === 1);
   let celebrateBadge = '🎉 恭喜完成！';
   if (details?.duel) {
     celebrateBadge = details.tie ? '⚡🔥 势均力敌！' : (victory ? '🎉 恭喜获胜！' : '✨ 再接再厉！');
   } else if (details?.adventure) {
     celebrateBadge = details.cleared > 0 ? '🎉 恭喜完成魔法冒险！' : '✨ 再试一次！';
+  } else if (details?.fishing) {
+    celebrateBadge = details.totalFish > 0 ? '🎣 满载而归！' : '🌊 再钓一局！';
   } else if (details?.smallMagic) {
     celebrateBadge = details.mode === 'boss'
       ? (details.completed ? '☀ 恭喜讨伐烈日巨人！' : '✨ 再战海伯利安！')
@@ -413,6 +428,7 @@ function finish(scores,details) {
     }
     const stats = details?.stats?.[id];
     const grade = details?.grades?.[id];
+    const caught = details?.catches?.[id];
     if (stats) {
       const items = document.createElement('small');
       items.textContent = '金币 ' + stats.coins + ' · ' + (details.starLabel || '星星') + ' ' + stats.stars;
@@ -420,6 +436,10 @@ function finish(scores,details) {
     } else if (grade) {
       const items = document.createElement('small');
       items.textContent = '评级 ' + grade.grade + ' · 最高 ' + grade.maxCombo + ' 连击 · 舞动 ' + grade.moves + ' 次';
+      row.append(items);
+    } else if (details?.fishing && caught != null) {
+      const items = document.createElement('small');
+      items.textContent = '🐟 钓起 ' + caught + ' 条鱼';
       row.append(items);
     }
     $('scores').append(row);
@@ -536,10 +556,11 @@ function buildControls() {
   const race = twoRunnerViews();
   const duelPvp = game === duelGame && roundOptions?.duelMode === 'pvp';
   const advTwo = game === adventureGame && prefs.players === 2;
-  root.classList.toggle('split-controls', race || duelPvp || advTwo);
+  const fishTwo = game === fishingGame && prefs.players === 2;
+  root.classList.toggle('split-controls', race || duelPvp || advTwo || fishTwo);
   if (mode !== 'demo') return;
-  if (race || duelPvp || advTwo) {
-    const padMoves = duelPvp ? ['cast','drop'] : advTwo ? ['trace'] : ['jump','duck'];
+  if (race || duelPvp || advTwo || fishTwo) {
+    const padMoves = duelPvp ? ['cast','drop'] : advTwo ? ['trace'] : fishTwo ? ['pull'] : ['jump','duck'];
     for (let id = 0; id < 2; id++) {
       const group = document.createElement('div'); group.className = 'race-pad';
       const label = document.createElement('strong'); label.textContent = 'P' + (id + 1);
@@ -559,7 +580,7 @@ function buildControls() {
     for (let i = 0; i < prefs.players; i++) picker.add(new Option('玩家 ' + (i+1),String(i)));
     picker.onchange = () => {demoPlayer = Number(picker.value);}; root.append(picker);
   }
-  const names = game === runnerGame ? ['jump','duck'] : game === danceGame ? ['hit'] : game === freestyleGame ? ['groove'] : game === duelGame ? ['cast','drop'] : game === adventureGame ? ['trace','skip'] : game === smallMagicGame ? ['cast','next','growth'] : [];
+  const names = game === runnerGame ? ['jump','duck'] : game === danceGame ? ['hit'] : game === freestyleGame ? ['groove'] : game === duelGame ? ['cast','drop'] : game === adventureGame ? ['trace','skip'] : game === smallMagicGame ? ['cast','next','growth'] : game === fishingGame ? ['pull'] : [];
   for (const a of names) root.append(button(actions[a],() => input(a)));
 }
 function input(a, player = demoPlayer) {
@@ -576,6 +597,7 @@ canvas.addEventListener('pointerdown',e => {
   else if (game === duelGame) game.tap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer);
   else if (game === adventureGame) game.pointer?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer,true);
   else if (game === smallMagicGame) game.pointer?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer,true,false);
+  else if (game === fishingGame) game.tap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer);
 });
 canvas.addEventListener('pointermove',e => {
   if (phase !== 'playing' || mode !== 'demo') return;
@@ -603,6 +625,10 @@ window.addEventListener('keydown',e => {
     if (e.code === 'KeyW' || e.code === 'KeyA' || e.code === 'KeyD') { e.preventDefault(); input('trace', 0); return; }
     if (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); input('trace', 1); return; }
   }
+  if (mode === 'demo' && game === fishingGame && prefs.players === 2) {
+    if (e.code === 'KeyW' || e.code === 'KeyA' || e.code === 'KeyD') { e.preventDefault(); input('pull', 0); return; }
+    if (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); input('pull', 1); return; }
+  }
   if (mode === 'demo' && game === duelGame) {
     if (roundOptions?.duelMode === 'pvp') {
       const p1 = {KeyW:'cast',KeyA:'cast',KeyD:'cast',KeyF:'cast',KeyS:'drop'}[e.code];
@@ -623,7 +649,8 @@ window.addEventListener('keydown',e => {
       if (e.key === ' ') { e.preventDefault(); input('cast', 0); return; }
     }
   }
-  const a = {ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',ArrowDown:'duck',' ':game === danceGame ? 'hit' : game === freestyleGame ? 'groove' : game === adventureGame ? 'trace' : 'jump'}[e.key];
+  const a = {ArrowLeft:'left',ArrowRight:'right',ArrowUp:game === fishingGame ? 'pull' : 'jump',ArrowDown:'duck',' ':game === danceGame ? 'hit' : game === freestyleGame ? 'groove' : game === adventureGame ? 'trace' : game === fishingGame ? 'pull' : 'jump'}[e.key]
+    || (game === fishingGame && e.code === 'KeyW' ? 'pull' : null);
   if (a && mode === 'demo') {e.preventDefault(); input(a);}
   if (e.key === 'Escape') pause('游戏已暂停');
 });

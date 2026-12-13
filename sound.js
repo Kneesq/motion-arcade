@@ -2,7 +2,7 @@
 import {getSongById, getSongBuffer, getSongTrim} from './song-library.js?v=8';
 
 const preferenceKey = 'motion-arcade-sound-v1';
-const effects = new Set(['balloon', 'bubble', 'minion', 'wrong', 'coin', 'star', 'clear', 'miss', 'finish', 'zap', 'fire', 'boom', 'cleave', 'singularity', 'tornado', 'frost', 'growth']);
+const effects = new Set(['balloon', 'bubble', 'minion', 'wrong', 'coin', 'star', 'clear', 'miss', 'finish', 'zap', 'fire', 'boom', 'cleave', 'singularity', 'tornado', 'frost', 'growth', 'splash', 'hook']);
 let enabled = true;
 try { enabled = localStorage.getItem(preferenceKey) !== '0'; } catch {}
 
@@ -397,6 +397,28 @@ function play(name, playerId) {
           tone(start + i * .055, .30, hz, hz, .17, 'triangle');
           tone(start + i * .055, .22, hz * 2, hz * 2, .05, 'sine');
         }
+        break;
+      }
+      case 'splash': {
+        // Crisp water plop + sparkling splash spray
+        tone(start, .10, 420, 175, .24, 'sine');
+        tone(start + .035, .09, 260, 520, .18, 'sine');
+        const spray = context.createBufferSource();
+        spray.buffer = popNoise;
+        const bp = context.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.value = 1.2;
+        bp.frequency.setValueAtTime(1900, start);
+        bp.frequency.exponentialRampToValueAtTime(650, start + .16);
+        playSource(spray, start, .18, .38, bp);
+        break;
+      }
+      case 'hook': {
+        // Crisp reel-zip + bright celebratory catch arpeggio
+        for (const [i, hz] of [523.25, 659.25, 783.99, 1046.5].entries()) {
+          tone(start + i * .05, i === 3 ? .28 : .14, hz, hz, .22, 'triangle');
+        }
+        tone(start + .16, .22, 1567.98, 1567.98, .12, 'sine');
         break;
       }
     }
