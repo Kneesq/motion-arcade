@@ -234,4 +234,16 @@ check('fishingGame detects upward hand pull-up and awards catch strictly to the 
   fishingMod.fishingGame.stop();
 });
 
+const soundMod = await import(pathToFileURL(path.join(distDir, 'sound.js')).href);
+check('AirPlay audio routing never sets x-webkit-airplay="deny" on <audio> and exposes resetForOutputRoute', () => {
+  const soundSrc = fs.readFileSync(path.join(distDir, 'sound.js'), 'utf8');
+  const freestyleSrc = fs.readFileSync(path.join(distDir, 'freestyle.js'), 'utf8');
+  assert.ok(!/x-webkit-airplay['"]\s*,\s*['"]deny/.test(soundSrc), 'sound.js must not deny AirPlay on <audio>');
+  assert.ok(!/disableRemotePlayback\s*=\s*true/.test(soundSrc), 'sound.js must not disableRemotePlayback on <audio>');
+  assert.ok(!/x-webkit-airplay['"]\s*,\s*['"]deny/.test(freestyleSrc), 'freestyle.js must not deny AirPlay on song <audio>');
+  assert.ok(!/disableRemotePlayback\s*=\s*true/.test(freestyleSrc), 'freestyle.js must not disableRemotePlayback on song <audio>');
+  assert.equal(typeof soundMod.gameAudio.resetForOutputRoute, 'function');
+  assert.equal(typeof soundMod.onAudioContextReset, 'function');
+});
+
 console.log(`\nAll ${passed} checks passed.`);

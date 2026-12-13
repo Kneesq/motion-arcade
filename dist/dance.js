@@ -9,7 +9,7 @@ import {
 } from './song-library.js?v=8';
 import {mountSongTrimmer} from './song-trimmer.js?v=8';
 import {mountSongListUI} from './song-list-ui.js?v=8';
-import {enablePlaybackAudioSession, getSharedAudioContext, gameAudio} from './sound.js?v=12';
+import {enablePlaybackAudioSession, getSharedAudioContext, onAudioContextReset, gameAudio} from './sound.js?v=13';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const colors = ['#c6fa69', '#74d8ff', '#ff9dc6', '#ffcc72'];
@@ -363,6 +363,20 @@ function unlockAudio() {
     return gameAudio.unlock(true).then(() => context?.state === 'running').catch(() => false);
   } catch { return Promise.resolve(false); }
 }
+
+onAudioContextReset(nextCtx => {
+  context = nextCtx || null;
+  decoded = null;
+  if (game && context) {
+    stopSource(game.source);
+    game.source = null;
+    try { game.master?.disconnect(); } catch {}
+    game.master = context.createGain();
+    game.master.connect(context.destination);
+    game.clock = () => context.currentTime;
+    game.origin = game.clock() - game.elapsed;
+  }
+});
 
 async function ensureAudio() {
   let timer;
