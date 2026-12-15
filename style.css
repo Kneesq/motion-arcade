@@ -49,8 +49,15 @@ html {
 
 body {
   margin: 0;
-  background: var(--ps-canvas-light);
-  color: var(--ps-ink);
+  background: var(--ps-canvas-dark);
+  color: var(--ps-on-dark);
+}
+
+#lobby {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--ps-canvas-dark);
 }
 
 button, a, input, select {
@@ -228,6 +235,9 @@ h1, h2, h3, p {
 
 /* ---------- Full-Bleed Dark Hero Band (PlayStation hero-band-dark) ---------- */
 .home {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   margin: 0;
   padding: 0;
@@ -237,8 +247,9 @@ h1, h2, h3, p {
   position: relative;
   isolation: isolate;
   overflow: hidden;
+  flex: 1;
   width: 100%;
-  min-height: 500px;
+  min-height: 520px;
   background: linear-gradient(180deg, var(--ps-canvas-dark) 0%, var(--ps-surface-dark-elevated) 100%);
   color: var(--ps-on-dark);
   display: flex;
@@ -277,14 +288,16 @@ h1, h2, h3, p {
 
 .hero-copy {
   max-width: 560px;
+  width: 100%;
   position: relative;
 }
 
 /* PlayStation badge-info */
 .featured {
+  height: 28px;
   background: var(--ps-primary);
   color: var(--ps-on-primary);
-  padding: 5px 12px;
+  padding: 0 12px;
   border-radius: var(--rounded-full);
   font-size: 12px;
   font-weight: 700;
@@ -302,9 +315,14 @@ h1, h2, h3, p {
   margin-top: 18px;
   font-size: 13px;
   font-weight: 700;
+  line-height: 1.25;
+  height: 1.25em;
   letter-spacing: .16em;
   color: var(--ps-link-dark);
   text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* PlayStation display-xl: weight 300 architectural headline */
@@ -313,23 +331,35 @@ h1, h2, h3, p {
   font-size: clamp(36px, 4.4vw, 54px);
   font-weight: 300;
   line-height: 1.2;
+  height: 1.2em;
   letter-spacing: -.01em;
   color: var(--ps-on-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
+/* Fixed 3-line box so switching games never shifts buttons or thumbnails vertically */
 .hero-desc {
   font-size: clamp(15px, 1.2vw, 18px);
   font-weight: 400;
-  line-height: 1.55;
+  line-height: 1.5;
+  height: 4.5em;
+  min-height: 4.5em;
+  max-height: 4.5em;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   color: var(--ps-body-dark);
 }
 
 .hero-cta-row {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 12px;
-  margin-top: 28px;
+  margin-top: 24px;
 }
 
 /* PlayStation button-primary (9999px pill, 48px, #0070d1) */
@@ -417,34 +447,42 @@ h1, h2, h3, p {
 
 .hero-rail {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(9, minmax(0, 1fr));
   gap: 9px;
   flex: 1;
-  max-width: 880px;
+  max-width: 1060px;
 }
 
 .hero-thumb {
   position: relative;
   display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
   padding: 0;
   border-radius: var(--rounded-md);
   overflow: hidden;
   aspect-ratio: 16 / 9;
   background: var(--ps-surface-dark-card);
-  border: 2px solid transparent;
-  opacity: .62;
-  transition: opacity .18s, transform .18s, border-color .18s;
+  border: 2px solid rgba(255, 255, 255, .14);
+  opacity: .68;
+  transition: opacity .18s, border-color .18s, box-shadow .18s;
 }
 
+/* Position image absolutely so intrinsic .webp vs .svg dimensions never distort tile height */
 .hero-thumb img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center;
   display: block;
 }
 
 .hero-thumb span {
   position: absolute;
+  z-index: 1;
   inset: auto 0 0 0;
   padding: 14px 7px 5px;
   background: linear-gradient(0deg, rgba(0, 0, 0, .86) 0%, transparent 100%);
@@ -458,14 +496,14 @@ h1, h2, h3, p {
 }
 
 .hero-thumb:hover {
-  opacity: .92;
-  transform: translateY(-2px);
+  opacity: .94;
+  border-color: rgba(255, 255, 255, .42);
 }
 
 .hero-thumb[aria-pressed="true"] {
   opacity: 1;
   border-color: var(--ps-primary);
-  transform: translateY(-3px);
+  box-shadow: 0 0 0 2px rgba(0, 112, 209, .45);
 }
 
 /* PlayStation carousel-paddle (48x48 circular) */
@@ -1319,8 +1357,24 @@ dialog::backdrop {
     gap: 18px;
   }
   .hero-rail {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-columns: repeat(9, minmax(0, 1fr));
     gap: 7px;
+  }
+}
+
+@media (max-width: 860px) {
+  .hero-bottom-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .hero-rail {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    max-width: none;
+  }
+  .carousel {
+    justify-content: flex-end;
   }
 }
 
@@ -1330,53 +1384,64 @@ dialog::backdrop {
   }
   .bar-inner {
     min-height: 56px;
-    gap: 10px;
+    gap: 6px;
+  }
+  .brand {
+    gap: 7px;
   }
   .brand img {
-    width: 30px;
-    height: 30px;
+    width: 28px;
+    height: 28px;
   }
   .brand > span {
-    font-size: 18px;
+    font-size: 16px;
   }
   .bar-inner nav {
     margin-left: auto;
+    gap: 2px;
   }
   .bar-inner nav a {
     display: none;
   }
   .bar-inner nav button {
-    padding: 8px;
+    padding: 6px;
     font-size: 0;
     gap: 0;
-    min-width: 40px;
+    min-width: 34px;
+    height: 34px;
+  }
+  .bar-inner nav button span {
+    display: none;
   }
   .cast-button {
-    padding: 0 12px;
-    min-height: 36px;
+    padding: 0 11px;
+    min-height: 34px;
     margin-left: 0;
     font-size: 12px;
     gap: 5px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
   .cast-button svg {
     width: 15px;
     height: 15px;
   }
   .hero {
-    min-height: 440px;
+    min-height: 0;
   }
   .hero-art {
     width: 100%;
-    height: 62%;
+    height: 320px;
     inset: 0 0 auto 0;
     object-position: 50% 34%;
   }
   .hero::before {
-    background: linear-gradient(0deg, #000000 32%, #000000cc 54%, #00000033 100%);
+    background: linear-gradient(0deg, #000000 42%, #000000cc 62%, #00000033 100%);
   }
   .hero-inner {
-    padding: 152px 0 24px;
-    gap: 22px;
+    padding: 132px 0 24px;
+    justify-content: flex-start;
+    gap: 20px;
   }
   .hero h1 {
     font-size: 34px;
@@ -1385,46 +1450,20 @@ dialog::backdrop {
     font-size: 14px;
   }
   .hero-cta-row {
-    margin-top: 18px;
+    margin-top: 16px;
   }
   .hero-play, .hero-opt-btn {
     min-height: 44px;
     padding: 10px 20px;
     font-size: 14px;
   }
-  .hero-bottom-bar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-  }
   .hero-rail {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 7px;
-  }
-  .carousel {
-    justify-content: flex-end;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
   }
   .carousel button {
     width: 38px;
     height: 38px;
-  }
-  .games-band {
-    padding: 40px 0 56px;
-  }
-  .section-head {
-    flex-direction: column;
-    align-items: flex-start;
-    margin-bottom: 20px;
-  }
-  .section-head p {
-    font-size: 14px;
-  }
-  .game-cards {
-    grid-template-columns: 1fr;
-    gap: 16px;
-  }
-  .card-body {
-    padding: 16px;
   }
   .dialog-inner {
     padding: 20px 16px;
