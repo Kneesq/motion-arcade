@@ -300,4 +300,50 @@ check('swingGame shoots left/right web ropes when hands extend and triggers Game
   swingMod.swingGame.stop();
 });
 
+check('swingGame supports 4 scenes, 5000/7000/9000m Finish Station completion, and 2P independent hands', () => {
+  assert.deepEqual(Object.keys(swingMod.SWING_SCENES).sort(), ['canyon', 'city', 'clouds', 'forest']);
+  assert.deepEqual(swingMod.SWING_DISTANCES, [5000, 7000, 9000]);
+  let finishPayload = null;
+  swingMod.swingGame.start({
+    swingMode: 'coop',
+    swingEnv: 'canyon',
+    swingDistance: 7000,
+    onFinish: (scores, details) => { finishPayload = {scores, details}; }
+  });
+  const mkP = (id, lY, rY) => ({
+    id,
+    center: {x: id === 0 ? 0.3 : 0.7, y: 0.55},
+    height: 0.30,
+    width: 0.16,
+    leftShoulder: {x: id === 0 ? 0.22 : 0.62, y: 0.40, score: 0.95},
+    rightShoulder: {x: id === 0 ? 0.38 : 0.78, y: 0.40, score: 0.95},
+    leftHand: {x: id === 0 ? 0.18 : 0.58, y: lY, score: 0.95},
+    rightHand: {x: id === 0 ? 0.42 : 0.82, y: rY, score: 0.95}
+  });
+  // P1 raises LEFT hand above shoulder; P2 raises RIGHT hand above shoulder independently!
+  for (let i = 0; i < 10; i++) {
+    swingMod.swingGame.update({dt: 0.04, cameraVisible: true, players: [mkP(0, 0.22, 0.70), mkP(1, 0.70, 0.22)]});
+  }
+  const st = swingMod.swingGame._stateForTest;
+  assert.equal(st.env, 'canyon');
+  assert.equal(st.targetDistance, 7000);
+  assert.equal(st.heroes.length, 2);
+  assert.equal(st.heroes[0].leftActive, true, 'P1 left rope must activate');
+  assert.equal(st.heroes[0].rightActive, false, 'P1 right rope must stay off');
+  assert.equal(st.heroes[1].leftActive, false, 'P2 left rope must stay off');
+  assert.equal(st.heroes[1].rightActive, true, 'P2 right rope must activate');
+  // Advance to Finish Station (7000m) -> triggers completed=true victory!
+  swingMod.swingGame._setDistanceForTest(6995);
+  for (let i = 0; i < 40 && !finishPayload; i++) {
+    swingMod.swingGame.update({dt: 0.04, cameraVisible: true, players: [mkP(0, 0.22, 0.70), mkP(1, 0.70, 0.22)]});
+  }
+  assert.ok(finishPayload, 'reaching Finish Station must call onFinish');
+  assert.equal(finishPayload.details.completed, true);
+  assert.equal(finishPayload.details.reachedFinish, true);
+  assert.equal(finishPayload.details.targetDistance, 7000);
+  assert.equal(finishPayload.details.multiplayer, true);
+  assert.equal(finishPayload.scores.length, 2);
+  swingMod.swingGame.stop();
+});
+
 console.log(`\nAll ${passed} checks passed.`);
