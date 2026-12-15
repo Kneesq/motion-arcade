@@ -34,27 +34,22 @@ const CAR_COLORS = ['#222733', '#38465e', '#d6a428', '#8c2e2e', '#d7dce5', '#2a5
 
 let game = null;
 
-// Pure detector: determines whether player's anatomical Left / Right hand is extended
-// (raised near/above shoulder OR stretched clearly outward away from torso).
+// Pure detector: hand must be strictly HIGHER than shoulder (smaller y) to shoot a web rope!
 export function detectSwingHands(player) {
   if (!player) return {left: false, right: false, hasPlayer: false};
   const center = player.center || {x: 0.5, y: 0.55};
   const bodyH = Math.max(0.12, player.height || 0.28);
-  const bodyW = Math.max(0.09, player.width || 0.16);
   const lSh = player.leftShoulder?.score >= 0.35 ? player.leftShoulder : null;
   const rSh = player.rightShoulder?.score >= 0.35 ? player.rightShoulder : null;
   const fallbackShY = center.y - bodyH * 0.44;
-  const halfW = Math.max(0.055, bodyW * 0.52);
+  const aboveMargin = Math.max(0.015, bodyH * 0.05);
 
   const checkSide = (hand, wrist, shoulder) => {
     const pt = hand?.score >= 0.38 ? hand : (wrist?.score >= 0.38 ? wrist : null);
     if (!pt) return false;
     const shY = shoulder ? shoulder.y : fallbackShY;
-    // 1. Hand raised up toward/above shoulder height (shooting web upward!)
-    const raised = pt.y <= shY + Math.max(0.04, bodyH * 0.14);
-    // 2. Hand stretched clearly out sideways away from torso centerline
-    const sideReach = Math.abs(pt.x - center.x) >= halfW * 1.62 && pt.y <= shY + bodyH * 0.48;
-    return raised || sideReach;
+    // Normalized screen Y decreases upward: hand must be clearly ABOVE shoulder.
+    return pt.y < shY - aboveMargin;
   };
 
   return {
@@ -783,7 +778,7 @@ function drawHud(ctx, w, h, unit, g) {
   const msg = g.crashed
     ? '💥 跌落地面！GAME OVER'
     : lowDanger
-      ? '⚠ 高度危险！快伸出左手或右手拉绳！'
+      ? '⚠ 高度危险！快把左手或右手举高过肩膀！'
       : (g.bannerTimer > 0 ? g.banner : '');
   if (msg) {
     const bfz = clamp(unit * 0.032, 14, 21);
@@ -798,7 +793,7 @@ function drawHud(ctx, w, h, unit, g) {
   }
 
   // Bottom left & right live hand status indicators (instant visual confirmation of Left / Right hand!)
-  const badgeW = clamp(w * 0.24, 114, 176);
+  const badgeW = clamp(w * 0.25, 126, 188);
   const badgeH = 38;
   const badgeY = h - pad - badgeH;
   const drawHandPill = (x, label, active) => {
@@ -813,8 +808,8 @@ function drawHud(ctx, w, h, unit, g) {
     ctx.fillStyle = active ? '#ffffff' : '#c6d6e8';
     ctx.fillText(label, x + badgeW * 0.5, badgeY + badgeH * 0.5, badgeW - 14);
   };
-  drawHandPill(pad, g.leftRope.active ? '🕸 左手拉升中！' : '✋ 伸左手射绳', g.leftRope.active);
-  drawHandPill(w - pad - badgeW, g.rightRope.active ? '🕸 右手拉升中！' : '✋ 伸右手射绳', g.rightRope.active);
+  drawHandPill(pad, g.leftRope.active ? '🕸 左手拉升中！' : '✋ 左手举过肩射绳', g.leftRope.active);
+  drawHandPill(w - pad - badgeW, g.rightRope.active ? '🕸 右手拉升中！' : '✋ 右手举过肩射绳', g.rightRope.active);
 
   ctx.restore();
 }
@@ -867,7 +862,7 @@ export const swingGame = {
       cars,
       rings,
       particles: [],
-      banner: '🏙 从高楼跃下！伸出左手或右手射绳拉升！',
+      banner: '🏙 从高楼跃下！将左手或右手举高过肩膀射绳！',
       bannerColor: '#fff5c2',
       bannerTimer: 2.6,
       screenShake: 0,
