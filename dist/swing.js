@@ -1159,7 +1159,9 @@ export const swingGame = {
     const scene = SWING_SCENES[env];
     const parsedDist = Number(options.swingDistance);
     const targetDistance = SWING_DISTANCES.includes(parsedDist) ? parsedDist : 5000;
-    const count = options.swingMode === 'coop' || Number(options.players) === 2 ? 2 : 1;
+    const count = options.swingMode
+      ? (options.swingMode === 'coop' ? 2 : 1)
+      : (Number(options.players) === 2 ? 2 : 1);
 
     const props = [];
     for (let z = 14; z < 235; z += 26) {

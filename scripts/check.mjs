@@ -330,9 +330,14 @@ check('swingGame shoots left/right web ropes when hands extend and triggers Game
 check('swingGame supports 4 scenes, 5000/7000/9000m Finish Station completion, and 2P independent hands', () => {
   assert.deepEqual(Object.keys(swingMod.SWING_SCENES).sort(), ['canyon', 'city', 'clouds', 'forest']);
   assert.deepEqual(swingMod.SWING_DISTANCES, [5000, 7000, 9000]);
+  // Regression check: explicit swingMode:'solo' must ALWAYS spawn strictly 1 hero even if stale prefs.players===2!
+  swingMod.swingGame.start({swingMode: 'solo', players: 2, swingEnv: 'city', swingDistance: 5000});
+  assert.equal(swingMod.swingGame._stateForTest.heroes.length, 1, 'solo mode must spawn strictly 1 hero even when players=2 is passed');
+  swingMod.swingGame.stop();
   let finishPayload = null;
   swingMod.swingGame.start({
     swingMode: 'coop',
+    players: 1,
     swingEnv: 'canyon',
     swingDistance: 7000,
     onFinish: (scores, details) => { finishPayload = {scores, details}; }

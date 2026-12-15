@@ -9,7 +9,7 @@ import {duelGame} from './duel.js?v=4';
 import {adventureGame} from './adventure.js?v=3';
 import {smallMagicGame} from './small-magic.js?v=4';
 import {fishingGame} from './fishing.js?v=2';
-import {swingGame} from './swing.js?v=3';
+import {swingGame} from './swing.js?v=4';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 
 const $ = id => document.getElementById(id);
@@ -341,7 +341,7 @@ async function startRound(token) {
       enablePlaybackAudioSession(true);
       gameAudio.unlock(true);
     }
-    await game.start({...prefs,...roundOptions,mode,soundEnabled:gameAudio.enabled,
+    await game.start({...prefs,...roundOptions,players:requiredPlayers(),mode,soundEnabled:gameAudio.enabled,
       onStatus:message => { if (revision === token && phase === 'starting') $('inter-desc').textContent = message; },
       onSfx:(name,id) => { if (revision === token) gameAudio.play(name,id); },
       onFinish:(scores,details) => { if (revision === token) finish(scores,details); }});
