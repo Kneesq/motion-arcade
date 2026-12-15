@@ -8,7 +8,7 @@ import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './free
 import {duelGame} from './duel.js?v=4';
 import {adventureGame} from './adventure.js?v=3';
 import {smallMagicGame} from './small-magic.js?v=4';
-import {fishingGame} from './fishing.js?v=1';
+import {fishingGame} from './fishing.js?v=2';
 import {swingGame} from './swing.js?v=3';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 
@@ -22,7 +22,7 @@ const games = [
   {id:'duel', title:'魔法对决', en:'MAGIC DUEL', tag:'雷火对战', detail:'左边雷电法师 vs 右边烈焰法师！追踪画面内棒子最高点，大幅度挥动发射慢速雷电或烈焰；双方魔法碰撞后快速晃动魔杖互相推挤，推到对手位置即可引爆！', short:'街霸风血条雷火魔法对战，大幅挥动施法并碰撞推挤引爆。', meta:'雷火对决', playersLabel:'1–2 人', game:duelGame, art:'assets/duel.svg'},
   {id:'adventure', title:'魔法冒险', en:'MAGIC ADVENTURE', tag:'魔杖绘阵', detail:'油画风魔法草原绘阵！挥动魔法棒画出随机魔法图案，2人以上自动按人数分区（如左右各一），先画完得分，全员完成后进入下一关！', short:'油画草原魔杖绘阵，多人按人数分区竞速，先画完得分、全员结束进下一关。', meta:'多人绘阵', game:adventureGame, art:'assets/adventure.svg?v=2'},
   {id:'smallmagic', title:'奇幻魔法', en:'SMALL MAGIC', tag:'五指施法', detail:'实时识别 5 支手指与手掌骨骼！在油画风阳光魔法草原中，用单指、双指、握拳举高/下压、张掌与弹指释放 6 大炫酷魔法，还可按 R 重置草原或挑战烈日巨人 Boss！', short:'精准识别 5 支手指骨骼！油画风阳光草原五指施法与烈日巨人 Boss 战。', meta:'五指追踪', playersLabel:'1–2 手', game:smallMagicGame, art:'assets/small-magic.svg?v=2'},
-  {id:'fishing', title:'钓鱼大赛', en:'FISHING RUSH', tag:'抢竿竞速', detail:'红白浮球漂浮在阳光湖面！盯紧浮球，一旦下沉立刻向上拉竿，多人同屏比反应，谁先拉起来就抢先钓到大鱼与黄金锦鲤王！', short:'侦测玩家双手向上拉竿！红白浮球下沉瞬间，谁先拉起就钓到鱼。', meta:'反应抢竿', playersLabel:'1–4 人', game:fishingGame, art:'assets/fishing.svg'},
+  {id:'fishing', title:'钓鱼大赛', en:'FISHING RUSH', tag:'抢竿竞速', detail:'每局 3-2-1 倒数开钓！盯紧水面浮球，一旦下沉立刻往上拉竿，谁先拉起就能展示大龙虾、大红蟹、珍珠扇贝、黄金锦鲤等随机海鲜战利品并收入口袋！', short:'3-2-1 倒数开钓！浮球下沉抢先拉竿，随机钓起大鱼与海鲜战利品装入口袋。', meta:'反应抢竿', playersLabel:'1–4 人', game:fishingGame, art:'assets/fishing.svg'},
   {id:'swing', title:'高空穿梭', en:'SKY SWING', tag:'蛛丝荡跃', detail:'支持单人与双人同屏！可选高楼大厦、森林、峡谷河上、云上 4 大场景及 5000m / 7000m / 9000m 终点站，将左手/右手举高过肩膀射绳拉升，冲过终点站即通关！', short:'4 大高空场景、5000/7000/9000m 终点站，支持单人或双人同屏举手射绳穿梭！', meta:'举手射绳', playersLabel:'1–2 人', game:swingGame, art:'assets/swing.svg'}
 ];
 const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动',cast:'施放法术',drop:'收招',trace:'魔杖描线',skip:'换一个图案',next:'切换法术',growth:'重置草原',pull:'向上拉竿！',webleft:'🕸 左手射绳',webboth:'⚡ 双手齐发',webright:'🕸 右手射绳'};

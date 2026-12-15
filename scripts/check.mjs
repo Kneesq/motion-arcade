@@ -214,11 +214,19 @@ check('small-magic 5-finger gestures ignore resting/flipping hand and fire exact
 });
 
 const fishingMod = await import(pathToFileURL(path.join(distDir, 'fishing.js')).href);
-check('fishingGame detects upward hand pull-up and awards catch strictly to the first puller', () => {
+check('fishingGame runs 3-2-1 countdown, slow seafood trophy showcase to pocket, and Round 2 countdown', () => {
   const sfx = [];
+  assert.ok(fishingMod.FISH_CATALOG.length >= 10, 'fishing catalog should include diverse fish & seafood');
   fishingMod.fishingGame.start({players: 2, onSfx: n => sfx.push(n)});
-  // Advance past cast phase into float
-  for (let i = 0; i < 20; i++) fishingMod.fishingGame.update({dt: 0.04, players: [], cameraVisible: true});
+  assert.equal(fishingMod.fishingGame._stateForTest.phase, 'countdown', 'round 1 must start with 3-2-1 countdown');
+  assert.equal(fishingMod.fishingGame._stateForTest.roundNum, 1);
+  // Pulls during 3-2-1 countdown must not penalize
+  const sfxBefore = sfx.length;
+  fishingMod.fishingGame.action(0, 'pull');
+  assert.equal(sfx.length, sfxBefore, 'pull during countdown should be ignored');
+  // Advance past 3-2-1 countdown (2.55s) + cast (0.52s) into float
+  for (let i = 0; i < 90; i++) fishingMod.fishingGame.update({dt: 0.04, players: [], cameraVisible: true});
+  assert.equal(fishingMod.fishingGame._stateForTest.phase, 'float');
   // P1 pulls too early during float -> wrong SFX & 0 score
   fishingMod.fishingGame.action(0, 'pull');
   assert.equal(sfx[sfx.length - 1], 'wrong');
@@ -230,8 +238,27 @@ check('fishingGame detects upward hand pull-up and awards catch strictly to the 
   fishingMod.fishingGame.update({dt: 0.05, cameraVisible: true, players: [mkPlayer(0, 0.25, 0.70), mkPlayer(1, 0.75, 0.55)]});
   const [p1Score, p2Score] = fishingMod.fishingGame.scores;
   assert.equal(p1Score, 0, 'P1 did not pull up so P1 must have 0 score');
-  assert.ok(p2Score >= 10, 'P2 pulled up first during sink so P2 must catch the fish');
+  assert.ok(p2Score >= 10, 'P2 pulled up first during sink so P2 must catch the seafood');
   assert.ok(sfx.includes('hook'));
+  const caughtState = fishingMod.fishingGame._stateForTest;
+  assert.equal(caughtState.phase, 'caught');
+  const firstFishId = caughtState.caught.fishId;
+  // Mid-showcase (~2.0s after catch): trophy must still be showcased on screen, NOT yet in pocket!
+  for (let i = 0; i < 40; i++) fishingMod.fishingGame.update({dt: 0.05, players: [], cameraVisible: false});
+  const midShowcase = fishingMod.fishingGame._stateForTest;
+  assert.equal(midShowcase.phase, 'caught');
+  assert.equal(midShowcase.caught.pocketed, false, 'trophy must linger on showcase before entering pocket');
+  // Finish slow pocket glide -> lands in P2 pocket, then transitions to Round 2 3-2-1 countdown!
+  for (let i = 0; i < 65; i++) fishingMod.fishingGame.update({dt: 0.05, players: [], cameraVisible: false});
+  const round2State = fishingMod.fishingGame._stateForTest;
+  assert.equal(round2State.pockets[0].length, 0);
+  assert.deepEqual(round2State.pockets[1], [firstFishId], 'caught seafood must be stored in P2 pocket');
+  assert.ok(sfx.includes('star'), 'landing in pocket should chime star SFX');
+  assert.equal(round2State.roundNum, 2, 'must advance to round 2 after trophy enters pocket');
+  assert.equal(round2State.phase, 'countdown', 'round 2 must start with 3-2-1 countdown');
+  // Advance past Round 2 countdown + cast and ensure next random seafood differs from Round 1!
+  for (let i = 0; i < 90; i++) fishingMod.fishingGame.update({dt: 0.04, players: [], cameraVisible: false});
+  assert.notEqual(fishingMod.fishingGame._stateForTest.nextFishId, firstFishId, 'consecutive rounds should pick a different seafood');
   fishingMod.fishingGame.stop();
 });
 
