@@ -1,7 +1,7 @@
 import {MotionTracker} from './tracker.js?v=13';
 import {balloonGame, balloonPalette} from './arcade.js?v=2';
 import {runnerGame} from './runner.js?v=6';
-import {mountGameOptions} from './game-options.js?v=15';
+import {mountGameOptions} from './game-options.js?v=16';
 import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=14';
 import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=14';
 import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=17';
@@ -9,7 +9,7 @@ import {duelGame} from './duel.js?v=4';
 import {adventureGame} from './adventure.js?v=3';
 import {smallMagicGame} from './small-magic.js?v=4';
 import {fishingGame} from './fishing.js?v=1';
-import {swingGame} from './swing.js?v=2';
+import {swingGame} from './swing.js?v=3';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 
 const $ = id => document.getElementById(id);
@@ -23,7 +23,7 @@ const games = [
   {id:'adventure', title:'魔法冒险', en:'MAGIC ADVENTURE', tag:'魔杖绘阵', detail:'油画风魔法草原绘阵！挥动魔法棒画出随机魔法图案，2人以上自动按人数分区（如左右各一），先画完得分，全员完成后进入下一关！', short:'油画草原魔杖绘阵，多人按人数分区竞速，先画完得分、全员结束进下一关。', meta:'多人绘阵', game:adventureGame, art:'assets/adventure.svg?v=2'},
   {id:'smallmagic', title:'奇幻魔法', en:'SMALL MAGIC', tag:'五指施法', detail:'实时识别 5 支手指与手掌骨骼！在油画风阳光魔法草原中，用单指、双指、握拳举高/下压、张掌与弹指释放 6 大炫酷魔法，还可按 R 重置草原或挑战烈日巨人 Boss！', short:'精准识别 5 支手指骨骼！油画风阳光草原五指施法与烈日巨人 Boss 战。', meta:'五指追踪', playersLabel:'1–2 手', game:smallMagicGame, art:'assets/small-magic.svg?v=2'},
   {id:'fishing', title:'钓鱼大赛', en:'FISHING RUSH', tag:'抢竿竞速', detail:'红白浮球漂浮在阳光湖面！盯紧浮球，一旦下沉立刻向上拉竿，多人同屏比反应，谁先拉起来就抢先钓到大鱼与黄金锦鲤王！', short:'侦测玩家双手向上拉竿！红白浮球下沉瞬间，谁先拉起就钓到鱼。', meta:'反应抢竿', playersLabel:'1–4 人', game:fishingGame, art:'assets/fishing.svg'},
-  {id:'swing', title:'高空穿梭', en:'SKY SWING', tag:'蛛丝荡跃', detail:'从摩天高楼纵身跃下！把左手举高过肩膀发射左绳拉升、右手举高过肩膀发射右绳拉升，交替挥手在阳光都市高楼间帅气穿梭，手没举过肩就会跌落地面 Game Over！', short:'从高楼跳下，将左手/右手举高过肩膀射绳拉升，在摩天都市高空极速穿梭！', meta:'举手射绳', playersLabel:'1 人', game:swingGame, art:'assets/swing.svg'}
+  {id:'swing', title:'高空穿梭', en:'SKY SWING', tag:'蛛丝荡跃', detail:'支持单人与双人同屏！可选高楼大厦、森林、峡谷河上、云上 4 大场景及 5000m / 7000m / 9000m 终点站，将左手/右手举高过肩膀射绳拉升，冲过终点站即通关！', short:'4 大高空场景、5000/7000/9000m 终点站，支持单人或双人同屏举手射绳穿梭！', meta:'举手射绳', playersLabel:'1–2 人', game:swingGame, art:'assets/swing.svg'}
 ];
 const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动',cast:'施放法术',drop:'收招',trace:'魔杖描线',skip:'换一个图案',next:'切换法术',growth:'重置草原',pull:'向上拉竿！',webleft:'🕸 左手射绳',webboth:'⚡ 双手齐发',webright:'🕸 右手射绳'};
 const palette = ['#d5f75a','#ffb094','#9adfff','#dabaff'];
@@ -239,7 +239,7 @@ function fail(error) {
 function requiredPlayers() {
   if (game === duelGame) return roundOptions?.duelMode === 'pvp' ? 2 : 1;
   if (game === smallMagicGame && roundOptions?.smallMagicMode === 'boss') return 1;
-  if (game === swingGame) return 1;
+  if (game === swingGame) return roundOptions?.swingMode === 'coop' ? 2 : 1;
   return prefs.players;
 }
 function ready(players) { return players.length === requiredPlayers() && players.every(p => p.calibrated); }
@@ -298,7 +298,9 @@ async function begin(requestMode) {
         : game === fishingGame
           ? '请让所有玩家并肩入镜、双手可见！盯紧水面浮球，浮球下沉时立刻向上拉竿，谁先拉起就钓到鱼！'
           : game === swingGame
-            ? '请面向镜头站好、保持肩膀和双手清晰入镜！从高楼跃下后，将左手或右手举高过肩膀才会发射绳索拉升！'
+            ? (requiredPlayers() === 2
+              ? '请两位玩家左右并肩站好、肩膀和双手入镜（左侧 P1 红蓝小人、右侧 P2 蓝紫小人）！将手举高过肩膀发射绳索冲向终点站！'
+              : '请面向镜头站好、保持肩膀和双手清晰入镜！从高处跃下后，将左手或右手举高过肩膀发射绳索，冲向终点站！')
             : game === runnerGame
               ? '请让头 (A) 和左右肩 (B、C) 入镜并站直，识别齐全后自动开始。'
               : '所有玩家并肩站直，保持手脚入镜。识别齐全后自动开始。';
@@ -409,9 +411,15 @@ function finish(scores,details) {
     result = '本局共钓起 ' + details.totalFish + ' 条鱼';
   }
   if (details?.swing) {
-    title = '跌落地面！GAME OVER';
-    result = '高空穿梭 ' + details.distance + ' 米 · 射绳 ' + details.swings + ' 次' +
-      (details.rings ? ' · 穿过 ' + details.rings + ' 个光环' : '') +
+    if (details.reachedFinish) {
+      title = details.multiplayer
+        ? (details.winner != null ? ('🏁 抵达终点站！玩家 ' + (details.winner + 1) + ' 夺冠！') : '🏁 双人携手抵达终点站！')
+        : '🏁 抵达终点站！高空穿梭通关！';
+    } else {
+      title = details.multiplayer ? '💥 全员跌落地面！GAME OVER' : '💥 跌落地面！GAME OVER';
+    }
+    result = (details.sceneName || '高空穿梭') + ' · ' + details.distance + ' / ' + details.targetDistance + ' 米 · 射绳 ' + details.swings + ' 次' +
+      (details.rings ? ' · 光环 ' + details.rings + ' 个' : '') +
       (details.maxCombo >= 2 ? ' · 最高连荡 ×' + details.maxCombo : '');
   }
   const victory = details?.completed !== false && !(details?.duel && details.duelMode === 'cpu' && details.winner === 1);
@@ -423,7 +431,7 @@ function finish(scores,details) {
   } else if (details?.fishing) {
     celebrateBadge = details.totalFish > 0 ? '🎣 满载而归！' : '🌊 再钓一局！';
   } else if (details?.swing) {
-    celebrateBadge = details.distance >= 300 ? '🕸 城市飞侠！' : '🏙 再跃高楼！';
+    celebrateBadge = details.reachedFinish ? '🏁 恭喜抵达终点站！' : '🏙 再跃高空！';
   } else if (details?.smallMagic) {
     celebrateBadge = details.mode === 'boss'
       ? (details.completed ? '☀ 恭喜讨伐烈日巨人！' : '✨ 再战海伯利安！')
@@ -452,6 +460,7 @@ function finish(scores,details) {
     const stats = details?.stats?.[id];
     const grade = details?.grades?.[id];
     const caught = details?.catches?.[id];
+    const heroStat = details?.heroStats?.[id];
     if (stats) {
       const items = document.createElement('small');
       items.textContent = '金币 ' + stats.coins + ' · ' + (details.starLabel || '星星') + ' ' + stats.stars;
@@ -464,9 +473,9 @@ function finish(scores,details) {
       const items = document.createElement('small');
       items.textContent = '🐟 钓起 ' + caught + ' 条鱼';
       row.append(items);
-    } else if (details?.swing) {
+    } else if (details?.swing && heroStat) {
       const items = document.createElement('small');
-      items.textContent = '🏙 飞行 ' + details.distance + 'm · 射绳 ' + details.swings + ' 次 · 最高 ' + details.peakAlt + 'm';
+      items.textContent = (heroStat.survived && details.reachedFinish ? '🏁 抵达终点 · ' : '') + '射绳 ' + heroStat.swings + ' 次 · 光环 ' + heroStat.rings + ' · 最高 ' + heroStat.peakAlt + 'm';
       row.append(items);
     }
     $('scores').append(row);
@@ -584,10 +593,11 @@ function buildControls() {
   const duelPvp = game === duelGame && roundOptions?.duelMode === 'pvp';
   const advTwo = game === adventureGame && prefs.players === 2;
   const fishTwo = game === fishingGame && prefs.players === 2;
-  root.classList.toggle('split-controls', race || duelPvp || advTwo || fishTwo);
+  const swingTwo = game === swingGame && roundOptions?.swingMode === 'coop';
+  root.classList.toggle('split-controls', race || duelPvp || advTwo || fishTwo || swingTwo);
   if (mode !== 'demo') return;
-  if (race || duelPvp || advTwo || fishTwo) {
-    const padMoves = duelPvp ? ['cast','drop'] : advTwo ? ['trace'] : fishTwo ? ['pull'] : ['jump','duck'];
+  if (race || duelPvp || advTwo || fishTwo || swingTwo) {
+    const padMoves = duelPvp ? ['cast','drop'] : advTwo ? ['trace'] : fishTwo ? ['pull'] : swingTwo ? ['webleft','webright'] : ['jump','duck'];
     for (let id = 0; id < 2; id++) {
       const group = document.createElement('div'); group.className = 'race-pad';
       const label = document.createElement('strong'); label.textContent = 'P' + (id + 1);
@@ -658,9 +668,15 @@ window.addEventListener('keydown',e => {
     if (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); input('pull', 1); return; }
   }
   if (mode === 'demo' && game === swingGame) {
-    if (e.code === 'KeyA' || e.code === 'KeyQ' || e.key === 'ArrowLeft') { e.preventDefault(); input('webleft', 0); return; }
-    if (e.code === 'KeyD' || e.code === 'KeyE' || e.key === 'ArrowRight') { e.preventDefault(); input('webright', 0); return; }
-    if (e.code === 'KeyW' || e.key === 'ArrowUp' || e.key === ' ') { e.preventDefault(); input('webboth', 0); return; }
+    if (roundOptions?.swingMode === 'coop') {
+      const p1 = {KeyA:'webleft',KeyQ:'webleft',KeyD:'webright',KeyE:'webright',KeyW:'webboth'}[e.code];
+      const p2 = {ArrowLeft:'webleft',ArrowRight:'webright',ArrowUp:'webboth'}[e.key];
+      if (p1 || p2) { e.preventDefault(); input(p1 || p2, p1 ? 0 : 1); return; }
+    } else {
+      if (e.code === 'KeyA' || e.code === 'KeyQ' || e.key === 'ArrowLeft') { e.preventDefault(); input('webleft', 0); return; }
+      if (e.code === 'KeyD' || e.code === 'KeyE' || e.key === 'ArrowRight') { e.preventDefault(); input('webright', 0); return; }
+      if (e.code === 'KeyW' || e.key === 'ArrowUp' || e.key === ' ') { e.preventDefault(); input('webboth', 0); return; }
+    }
   }
   if (mode === 'demo' && game === duelGame) {
     if (roundOptions?.duelMode === 'pvp') {

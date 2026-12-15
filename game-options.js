@@ -27,6 +27,9 @@ function loadPreferences() {
   const duelDifficulty = ['easy', 'normal', 'hard'].includes(saved?.duelDifficulty) ? saved.duelDifficulty : 'normal';
   const smallMagicMode = saved?.smallMagicMode === 'boss' ? 'boss' : 'sandbox';
   const smallMagicDifficulty = ['easy', 'normal', 'hard'].includes(saved?.smallMagicDifficulty) ? saved.smallMagicDifficulty : 'normal';
+  const swingMode = saved?.swingMode === 'coop' ? 'coop' : 'solo';
+  const swingEnv = ['city', 'forest', 'canyon', 'clouds'].includes(saved?.swingEnv) ? saved.swingEnv : 'city';
+  const swingDistance = ['5000', '7000', '9000'].includes(String(saved?.swingDistance)) ? String(saved.swingDistance) : '5000';
   return {
     skin,
     colorChallenge: saved?.colorChallenge === true,
@@ -37,6 +40,9 @@ function loadPreferences() {
     duelDifficulty,
     smallMagicMode,
     smallMagicDifficulty,
+    swingMode,
+    swingEnv,
+    swingDistance,
     bgm
   };
 }
@@ -116,6 +122,30 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
         <button type="button" data-choice="easy">容易</button>
         <button type="button" data-choice="normal">中等</button>
         <button type="button" data-choice="hard">困难</button>
+      </div>
+    </fieldset>
+    <fieldset data-setting="swingMode">
+      <legend>高空穿梭人数</legend>
+      <div class="segments">
+        <button type="button" data-choice="solo">单人穿梭（1P）</button>
+        <button type="button" data-choice="coop">双人同屏（1P + 2P）</button>
+      </div>
+    </fieldset>
+    <fieldset data-setting="swingEnv">
+      <legend>穿梭场景</legend>
+      <div class="segments">
+        <button type="button" data-choice="city">高楼大厦</button>
+        <button type="button" data-choice="forest">森林</button>
+        <button type="button" data-choice="canyon">峡谷河上</button>
+        <button type="button" data-choice="clouds">云上</button>
+      </div>
+    </fieldset>
+    <fieldset data-setting="swingDistance">
+      <legend>终点站距离</legend>
+      <div class="segments">
+        <button type="button" data-choice="5000">5000m</button>
+        <button type="button" data-choice="7000">7000m</button>
+        <button type="button" data-choice="9000">9000m</button>
       </div>
     </fieldset>
     <fieldset data-setting="bgm">
@@ -235,6 +265,9 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
       duelDifficulty: preferences.duelDifficulty,
       smallMagicMode: preferences.smallMagicMode,
       smallMagicDifficulty: preferences.smallMagicDifficulty,
+      swingMode: preferences.swingMode,
+      swingEnv: preferences.swingEnv,
+      swingDistance: Number(preferences.swingDistance) || 5000,
       bgm: preferences.bgm
     };
   }
@@ -259,6 +292,9 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
     root.querySelector('[data-setting=duelDifficulty]').hidden = !duel || preferences.duelMode !== 'cpu';
     root.querySelector('[data-setting=smallMagicMode]').hidden = !smallMagic;
     root.querySelector('[data-setting=smallMagicDifficulty]').hidden = !smallMagic || preferences.smallMagicMode !== 'boss';
+    root.querySelector('[data-setting=swingMode]').hidden = !swing;
+    root.querySelector('[data-setting=swingEnv]').hidden = !swing;
+    root.querySelector('[data-setting=swingDistance]').hidden = !swing;
     root.querySelector('[data-setting=bgm]').hidden = !balloon && !runner && !duel && !adventure && !smallMagic && !fishing && !swing;
     assignments.hidden = !values().colorChallenge;
     for (const group of root.querySelectorAll('[data-setting]')) {
