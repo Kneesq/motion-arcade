@@ -255,41 +255,45 @@ check('swingGame shoots left/right web ropes when hands extend and triggers Game
     onSfx: n => sfx.push(n),
     onFinish: (_scores, details) => { finishedDetails = details; }
   });
-  const mkPose = (leftUp, rightUp) => ({
+  const mkPose = (leftY, rightY, leftX = 0.40, rightX = 0.60) => ({
     id: 0,
     center: {x: 0.5, y: 0.55},
     height: 0.30,
     width: 0.16,
     leftShoulder: {x: 0.42, y: 0.40, score: 0.95},
     rightShoulder: {x: 0.58, y: 0.40, score: 0.95},
-    leftHand: {x: leftUp ? 0.25 : 0.40, y: leftUp ? 0.24 : 0.72, score: 0.95},
-    rightHand: {x: rightUp ? 0.75 : 0.60, y: rightUp ? 0.24 : 0.72, score: 0.95}
+    leftHand: {x: leftX, y: leftY, score: 0.95},
+    rightHand: {x: rightX, y: rightY, score: 0.95}
   });
-  // 1. Freefall for ~1.5s without raising hands -> altitude drops below start (68m)
+  // Hands at shoulder height or stretched sideways BELOW shoulder must NOT trigger web ropes!
+  assert.deepEqual(swingMod.detectSwingHands(mkPose(0.40, 0.41, 0.12, 0.88)), {left: false, right: false, hasPlayer: true});
+  assert.deepEqual(swingMod.detectSwingHands(mkPose(0.32, 0.45)), {left: true, right: false, hasPlayer: true});
+  assert.deepEqual(swingMod.detectSwingHands(mkPose(0.55, 0.28)), {left: false, right: true, hasPlayer: true});
+  // 1. Freefall for ~1.5s with hands at/below shoulder -> altitude drops below start (68m)
   for (let i = 0; i < 38; i++) {
-    swingMod.swingGame.update({dt: 0.04, cameraVisible: true, players: [mkPose(false, false)]});
+    swingMod.swingGame.update({dt: 0.04, cameraVisible: true, players: [mkPose(0.45, 0.45, 0.14, 0.86)]});
   }
   const afterFall = swingMod.swingGame._stateForTest;
-  assert.ok(afterFall.alt < 58 && !afterFall.leftActive && !afterFall.rightActive, 'hero must fall when neither hand is extended');
-  // 2. Extend LEFT hand -> left rope shoots & pulls altitude upward!
+  assert.ok(afterFall.alt < 58 && !afterFall.leftActive && !afterFall.rightActive, 'hero must fall when hands are below shoulder');
+  // 2. Raise LEFT hand ABOVE shoulder -> left rope shoots & pulls altitude upward!
   for (let i = 0; i < 18; i++) {
-    swingMod.swingGame.update({dt: 0.04, cameraVisible: true, players: [mkPose(true, false)]});
+    swingMod.swingGame.update({dt: 0.04, cameraVisible: true, players: [mkPose(0.24, 0.70, 0.28, 0.60)]});
   }
   const afterLeft = swingMod.swingGame._stateForTest;
-  assert.equal(afterLeft.leftActive, true, 'left rope must activate when left hand extends');
+  assert.equal(afterLeft.leftActive, true, 'left rope must activate when left hand is above shoulder');
   assert.equal(afterLeft.rightActive, false);
   assert.ok(afterLeft.alt > afterFall.alt, 'left rope must pull hero upward');
   assert.ok(sfx.includes('web'));
-  // 3. Switch to RIGHT hand -> right rope shoots & keeps hero aloft!
+  // 3. Raise RIGHT hand ABOVE shoulder -> right rope shoots & keeps hero aloft!
   for (let i = 0; i < 18; i++) {
-    swingMod.swingGame.update({dt: 0.04, cameraVisible: true, players: [mkPose(false, true)]});
+    swingMod.swingGame.update({dt: 0.04, cameraVisible: true, players: [mkPose(0.70, 0.24, 0.40, 0.72)]});
   }
   const afterRight = swingMod.swingGame._stateForTest;
-  assert.equal(afterRight.rightActive, true, 'right rope must activate when right hand extends');
+  assert.equal(afterRight.rightActive, true, 'right rope must activate when right hand is above shoulder');
   assert.ok(afterRight.score > afterLeft.score, 'alternating swing must increase score');
-  // 4. Drop both hands until ground impact -> GAME OVER!
+  // 4. Lower both hands below shoulder until ground impact -> GAME OVER!
   for (let i = 0; i < 180 && !finishedDetails; i++) {
-    swingMod.swingGame.update({dt: 0.04, cameraVisible: true, players: [mkPose(false, false)]});
+    swingMod.swingGame.update({dt: 0.04, cameraVisible: true, players: [mkPose(0.70, 0.70)]});
   }
   assert.ok(finishedDetails && finishedDetails.swing === true && finishedDetails.completed === false, 'falling to ground must trigger swing Game Over');
   assert.ok(sfx.includes('boom'));
