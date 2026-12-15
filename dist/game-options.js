@@ -1,5 +1,5 @@
 import {balloonPalette} from './arcade.js?v=2';
-import {gameAudio, nurserySongList} from './sound.js?v=13';
+import {gameAudio, nurserySongList} from './sound.js?v=14';
 import {listSongs, onLibraryChange, onTrimChange} from './song-library.js?v=8';
 import {mountSongListUI} from './song-list-ui.js?v=8';
 
@@ -248,8 +248,9 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
     const adventure = gameId === 'adventure';
     const smallMagic = gameId === 'smallmagic';
     const fishing = gameId === 'fishing';
+    const swing = gameId === 'swing';
     const pairedRun = runner && count === 2;
-    root.hidden = !balloon && !runner && !duel && !adventure && !smallMagic && !fishing;
+    root.hidden = !balloon && !runner && !duel && !adventure && !smallMagic && !fishing && !swing;
     root.querySelector('[data-setting=skin]').hidden = !balloon;
     root.querySelector('[data-setting=colorChallenge]').hidden = !balloon || count < 2;
     root.querySelector('[data-setting=runnerEnv]').hidden = !runner;
@@ -258,7 +259,7 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
     root.querySelector('[data-setting=duelDifficulty]').hidden = !duel || preferences.duelMode !== 'cpu';
     root.querySelector('[data-setting=smallMagicMode]').hidden = !smallMagic;
     root.querySelector('[data-setting=smallMagicDifficulty]').hidden = !smallMagic || preferences.smallMagicMode !== 'boss';
-    root.querySelector('[data-setting=bgm]').hidden = !balloon && !runner && !duel && !adventure && !smallMagic && !fishing;
+    root.querySelector('[data-setting=bgm]').hidden = !balloon && !runner && !duel && !adventure && !smallMagic && !fishing && !swing;
     assignments.hidden = !values().colorChallenge;
     for (const group of root.querySelectorAll('[data-setting]')) {
       const selected = String(preferences[group.dataset.setting]);

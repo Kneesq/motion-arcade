@@ -2,7 +2,7 @@
 import {getSongById, getSongBuffer, getSongTrim} from './song-library.js?v=8';
 
 const preferenceKey = 'motion-arcade-sound-v1';
-const effects = new Set(['balloon', 'bubble', 'minion', 'wrong', 'coin', 'star', 'clear', 'miss', 'finish', 'zap', 'fire', 'boom', 'cleave', 'singularity', 'tornado', 'frost', 'growth', 'splash', 'hook']);
+const effects = new Set(['balloon', 'bubble', 'minion', 'wrong', 'coin', 'star', 'clear', 'miss', 'finish', 'zap', 'fire', 'boom', 'cleave', 'singularity', 'tornado', 'frost', 'growth', 'splash', 'hook', 'web']);
 let enabled = true;
 try { enabled = localStorage.getItem(preferenceKey) !== '0'; } catch {}
 
@@ -523,6 +523,20 @@ function play(name, playerId) {
           tone(start + i * .05, i === 3 ? .28 : .14, hz, hz, .22, 'triangle');
         }
         tone(start + .16, .22, 1567.98, 1567.98, .12, 'sine');
+        break;
+      }
+      case 'web': {
+        // Crisp Spider-Man THWIP! web-shooter burst + upward silk zip sweep
+        const burst = context.createBufferSource();
+        burst.buffer = popNoise;
+        const hp = context.createBiquadFilter();
+        hp.type = 'bandpass';
+        hp.Q.value = 1.6;
+        hp.frequency.setValueAtTime(3400, start);
+        hp.frequency.exponentialRampToValueAtTime(1100, start + .07);
+        playSource(burst, start, .085, .44, hp);
+        tone(start, .095, 520, 1480, .18, 'triangle');
+        tone(start + .02, .11, 980, 2150, .09, 'sine');
         break;
       }
     }

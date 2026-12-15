@@ -103,7 +103,8 @@ const gameImports = [
   ['duelGame', 'duel.js'],
   ['adventureGame', 'adventure.js'],
   ['smallMagicGame', 'small-magic.js'],
-  ['fishingGame', 'fishing.js']
+  ['fishingGame', 'fishing.js'],
+  ['swingGame', 'swing.js']
 ];
 for (const [exportName, file] of gameImports) {
   const mod = await import(pathToFileURL(path.join(distDir, file)).href);
@@ -244,6 +245,55 @@ check('AirPlay audio routing never sets x-webkit-airplay="deny" on <audio> and e
   assert.ok(!/disableRemotePlayback\s*=\s*true/.test(freestyleSrc), 'freestyle.js must not disableRemotePlayback on song <audio>');
   assert.equal(typeof soundMod.gameAudio.resetForOutputRoute, 'function');
   assert.equal(typeof soundMod.onAudioContextReset, 'function');
+});
+
+const swingMod = await import(pathToFileURL(path.join(distDir, 'swing.js')).href);
+check('swingGame shoots left/right web ropes when hands extend and triggers Game Over on ground fall', () => {
+  const sfx = [];
+  let finishedDetails = null;
+  swingMod.swingGame.start({
+    onSfx: n => sfx.push(n),
+    onFinish: (_scores, details) => { finishedDetails = details; }
+  });
+  const mkPose = (leftUp, rightUp) => ({
+    id: 0,
+    center: {x: 0.5, y: 0.55},
+    height: 0.30,
+    width: 0.16,
+    leftShoulder: {x: 0.42, y: 0.40, score: 0.95},
+    rightShoulder: {x: 0.58, y: 0.40, score: 0.95},
+    leftHand: {x: leftUp ? 0.25 : 0.40, y: leftUp ? 0.24 : 0.72, score: 0.95},
+    rightHand: {x: rightUp ? 0.75 : 0.60, y: rightUp ? 0.24 : 0.72, score: 0.95}
+  });
+  // 1. Freefall for ~1.5s without raising hands -> altitude drops below start (68m)
+  for (let i = 0; i < 38; i++) {
+    swingMod.swingGame.update({dt: 0.04, cameraVisible: true, players: [mkPose(false, false)]});
+  }
+  const afterFall = swingMod.swingGame._stateForTest;
+  assert.ok(afterFall.alt < 58 && !afterFall.leftActive && !afterFall.rightActive, 'hero must fall when neither hand is extended');
+  // 2. Extend LEFT hand -> left rope shoots & pulls altitude upward!
+  for (let i = 0; i < 18; i++) {
+    swingMod.swingGame.update({dt: 0.04, cameraVisible: true, players: [mkPose(true, false)]});
+  }
+  const afterLeft = swingMod.swingGame._stateForTest;
+  assert.equal(afterLeft.leftActive, true, 'left rope must activate when left hand extends');
+  assert.equal(afterLeft.rightActive, false);
+  assert.ok(afterLeft.alt > afterFall.alt, 'left rope must pull hero upward');
+  assert.ok(sfx.includes('web'));
+  // 3. Switch to RIGHT hand -> right rope shoots & keeps hero aloft!
+  for (let i = 0; i < 18; i++) {
+    swingMod.swingGame.update({dt: 0.04, cameraVisible: true, players: [mkPose(false, true)]});
+  }
+  const afterRight = swingMod.swingGame._stateForTest;
+  assert.equal(afterRight.rightActive, true, 'right rope must activate when right hand extends');
+  assert.ok(afterRight.score > afterLeft.score, 'alternating swing must increase score');
+  // 4. Drop both hands until ground impact -> GAME OVER!
+  for (let i = 0; i < 180 && !finishedDetails; i++) {
+    swingMod.swingGame.update({dt: 0.04, cameraVisible: true, players: [mkPose(false, false)]});
+  }
+  assert.ok(finishedDetails && finishedDetails.swing === true && finishedDetails.completed === false, 'falling to ground must trigger swing Game Over');
+  assert.ok(sfx.includes('boom'));
+  swingMod.swingGame.stop();
 });
 
 console.log(`\nAll ${passed} checks passed.`);
