@@ -4,55 +4,269 @@ const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const blank = () => ({x: 0, y: 0, score: 0});
 const cancelled = () => new DOMException('已结束相机追踪。', 'AbortError');
 
+const MEDIAPIPE_CACHE = 'motion-arcade-mediapipe-v1';
+const memoryBytes = new Map();       // url -> Uint8Array (in-memory across rounds)
+const inflightBytes = new Map();     // url -> {promise, listeners: Set}
+const warmDetectors = {pose: null, hand: null}; // live warm MediaPipe instances
+let visionModulePromise = null;
+let rawFilesetPromise = null;
+let wasmBlobUrl = '';
+let preferredDelegate = 'GPU';
+
+function loadVisionModule() {
+  if (!visionModulePromise) {
+    visionModulePromise = import('./vendor/mediapipe/vision_bundle.mjs').catch(err => {
+      visionModulePromise = null;
+      throw err;
+    });
+  }
+  return visionModulePromise;
+}
+
+async function readFromDiskCache(url) {
+  if (typeof caches === 'undefined') return null;
+  try {
+    const cache = await caches.open(MEDIAPIPE_CACHE);
+    const hit = await cache.match(url);
+    if (!hit || !hit.ok) return null;
+    const buf = await hit.arrayBuffer();
+    return buf.byteLength > 0 ? new Uint8Array(buf) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeToDiskCache(url, bytes, contentType) {
+  if (typeof caches === 'undefined') return;
+  try {
+    const cache = await caches.open(MEDIAPIPE_CACHE);
+    await cache.put(url, new Response(bytes, {
+      status: 200,
+      headers: {'Content-Type': contentType}
+    }));
+  } catch {}
+}
+
+function fetchCachedBytes(url, contentType = 'application/octet-stream', onProgress = null) {
+  const mem = memoryBytes.get(url);
+  if (mem) {
+    onProgress?.(1);
+    return Promise.resolve(mem);
+  }
+  const existing = inflightBytes.get(url);
+  if (existing) {
+    if (onProgress) existing.listeners.add(onProgress);
+    return existing.promise;
+  }
+  const listeners = new Set();
+  if (onProgress) listeners.add(onProgress);
+  const emit = ratio => {
+    const clamped = clamp(ratio, 0, 1);
+    for (const fn of listeners) {
+      try { fn(clamped); } catch {}
+    }
+  };
+  const promise = (async () => {
+    const disk = await readFromDiskCache(url);
+    if (disk) {
+      memoryBytes.set(url, disk);
+      emit(1);
+      return disk;
+    }
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`模型下载失败 (${res.status})`);
+    const total = Number(res.headers.get('content-length')) || 0;
+    let bytes;
+    if (total > 0 && res.body?.getReader) {
+      const reader = res.body.getReader();
+      const chunks = [];
+      let received = 0;
+      while (true) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        if (value) {
+          chunks.push(value);
+          received += value.byteLength;
+          emit(received / total);
+        }
+      }
+      bytes = new Uint8Array(received);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+    } else {
+      bytes = new Uint8Array(await res.arrayBuffer());
+    }
+    memoryBytes.set(url, bytes);
+    writeToDiskCache(url, bytes, contentType);
+    emit(1);
+    return bytes;
+  })().finally(() => {
+    inflightBytes.delete(url);
+  });
+  inflightBytes.set(url, {promise, listeners});
+  return promise;
+}
+
+async function getVisionFiles(onProgress = null) {
+  const mod = await loadVisionModule();
+  if (!rawFilesetPromise) {
+    rawFilesetPromise = mod.FilesetResolver.forVisionTasks(asset('wasm')).catch(err => {
+      rawFilesetPromise = null;
+      throw err;
+    });
+  }
+  const rawFiles = await rawFilesetPromise;
+  const wasmUrl = String(rawFiles.wasmBinaryPath);
+  const wasmBytes = await fetchCachedBytes(wasmUrl, 'application/wasm', onProgress);
+  // When our Service Worker controls the page, let the browser use native streaming compilation
+  // straight from Cache Storage. Otherwise reuse a single Blob URL so Emscripten never re-fetches!
+  const swActive = Boolean(typeof navigator !== 'undefined' && navigator.serviceWorker?.controller);
+  if (swActive) return {mod, files: rawFiles};
+  if (!wasmBlobUrl && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    wasmBlobUrl = URL.createObjectURL(new Blob([wasmBytes], {type: 'application/wasm'}));
+  }
+  return {
+    mod,
+    files: wasmBlobUrl ? {...rawFiles, wasmBinaryPath: wasmBlobUrl} : rawFiles
+  };
+}
+
+function evictDetector(kind) {
+  const entry = warmDetectors[kind];
+  warmDetectors[kind] = null;
+  if (entry?.detector) {
+    try { entry.detector.close(); } catch {}
+  }
+}
+
+function nextTimestamp(entry, now) {
+  const base = Number.isFinite(now) ? Math.round(now) : Math.round(performance.now());
+  const ts = Math.max(base, (entry.lastTs || 0) + 1);
+  entry.lastTs = ts;
+  return ts;
+}
+
 // The Wasm loader temporarily uses a global module factory. Serialize overlapping
-// initializations when someone switches cameras while the model is still loading.
+// initializations, reuse live warm detectors across rounds, and download WASM + .task in parallel.
 let loading = Promise.resolve();
-function openModel(count, active) {
+function acquireDetector(kind, rawCount, onStatus = () => {}, active = () => true) {
+  const isHand = kind === 'hand';
+  const count = isHand ? clamp(Math.trunc(+rawCount) || 1, 1, 2) : clamp(Math.trunc(+rawCount) || 1, 1, 4);
+  const runningMode = isHand ? 'VIDEO' : (count === 1 ? 'VIDEO' : 'IMAGE');
+  const label = isHand ? '五指手势模型' : '动作模型';
+
+  // Fast path: already warm in memory with exact config -> instant 0ms reuse!
+  const warmNow = warmDetectors[kind];
+  if (warmNow && warmNow.count === count && warmNow.runningMode === runningMode) {
+    return Promise.resolve(warmNow);
+  }
+
   const next = loading.then(async () => {
     if (!active()) throw cancelled();
-    const {FilesetResolver, PoseLandmarker} = await import('./vendor/mediapipe/vision_bundle.mjs');
-    const files = await FilesetResolver.forVisionTasks(asset('wasm'));
-    const options = {
-      baseOptions: {modelAssetPath: asset('pose_landmarker_lite.task'), delegate: 'GPU'},
-      numPoses: count, runningMode: count === 1 ? 'VIDEO' : 'IMAGE', outputSegmentationMasks: false
-    };
-    if (!active()) throw cancelled();
-    try {
-      return await PoseLandmarker.createFromOptions(files, options);
-    } catch (gpuError) {
-      if (!active()) throw cancelled();
-      options.baseOptions.delegate = 'CPU';
-      return await PoseLandmarker.createFromOptions(files, options);
+
+    // Re-check warm pool after acquiring queue lock (e.g. background preload just finished!)
+    const existing = warmDetectors[kind];
+    if (existing) {
+      if (existing.count === count && existing.runningMode === runningMode) return existing;
+      try {
+        await existing.detector.setOptions(isHand ? {numHands: count} : {numPoses: count, runningMode});
+        existing.count = count;
+        existing.runningMode = runningMode;
+        return existing;
+      } catch {
+        evictDetector(kind);
+      }
     }
+
+    // Download 9.2 MB WASM binary + 5.6/7.5 MB .task model IN PARALLEL (or hit Cache Storage in ~30ms)!
+    const modelUrl = asset(isHand ? 'hand_landmarker.task' : 'pose_landmarker_lite.task');
+    let wasmProg = 0, modelProg = 0, lastPct = -1;
+    const reportProgress = () => {
+      if (!active()) return;
+      const pct = Math.min(99, Math.round((wasmProg * 0.60 + modelProg * 0.40) * 100));
+      if (pct > lastPct) {
+        lastPct = pct;
+        onStatus(pct > 0 && pct < 99 ? `正在载入${label}（${pct}%）…` : `正在初始化${label}…`);
+      }
+    };
+
+    const [{mod, files}, modelBytes] = await Promise.all([
+      getVisionFiles(p => { wasmProg = p; reportProgress(); }),
+      fetchCachedBytes(modelUrl, 'application/octet-stream', p => { modelProg = p; reportProgress(); })
+    ]);
+    if (!active()) throw cancelled();
+    onStatus(`正在初始化${label}…`);
+
+    const createWithDelegate = async delegate => {
+      const baseOptions = {modelAssetBuffer: modelBytes.slice(), delegate};
+      if (isHand) {
+        return mod.HandLandmarker.createFromOptions(files, {
+          baseOptions,
+          numHands: count,
+          runningMode: 'VIDEO',
+          minHandDetectionConfidence: 0.45,
+          minHandPresenceConfidence: 0.45,
+          minTrackingConfidence: 0.45
+        });
+      }
+      return mod.PoseLandmarker.createFromOptions(files, {
+        baseOptions,
+        numPoses: count,
+        runningMode,
+        outputSegmentationMasks: false
+      });
+    };
+
+    let detector;
+    let delegateUsed = preferredDelegate;
+    try {
+      detector = await createWithDelegate(delegateUsed);
+    } catch {
+      if (!active()) throw cancelled();
+      // If GPU hit memory pressure while the other detector is sitting idle, free it & retry GPU once
+      const otherKind = isHand ? 'pose' : 'hand';
+      if (delegateUsed === 'GPU' && warmDetectors[otherKind]) {
+        evictDetector(otherKind);
+        try {
+          detector = await createWithDelegate('GPU');
+        } catch {
+          if (!active()) throw cancelled();
+          delegateUsed = 'CPU';
+          preferredDelegate = 'CPU';
+          detector = await createWithDelegate('CPU');
+        }
+      } else if (delegateUsed === 'GPU') {
+        delegateUsed = 'CPU';
+        preferredDelegate = 'CPU';
+        detector = await createWithDelegate('CPU');
+      } else {
+        throw new Error(`${label}初始化失败`);
+      }
+    }
+
+    const entry = {detector, kind, count, runningMode, delegate: delegateUsed, lastTs: 0};
+    warmDetectors[kind] = entry;
+    return entry;
   });
   loading = next.catch(() => {});
   return next;
 }
 
-function openHandModel(numHands, active) {
-  const next = loading.then(async () => {
-    if (!active()) throw cancelled();
-    const {FilesetResolver, HandLandmarker} = await import('./vendor/mediapipe/vision_bundle.mjs');
-    const files = await FilesetResolver.forVisionTasks(asset('wasm'));
-    const options = {
-      baseOptions: {modelAssetPath: asset('hand_landmarker.task'), delegate: 'GPU'},
-      numHands: clamp(Math.trunc(+numHands) || 1, 1, 2),
-      runningMode: 'VIDEO',
-      minHandDetectionConfidence: 0.45,
-      minHandPresenceConfidence: 0.45,
-      minTrackingConfidence: 0.45
-    };
-    if (!active()) throw cancelled();
-    try {
-      return await HandLandmarker.createFromOptions(files, options);
-    } catch {
-      if (!active()) throw cancelled();
-      options.baseOptions.delegate = 'CPU';
-      return await HandLandmarker.createFromOptions(files, options);
-    }
-  });
-  loading = next.catch(() => {});
-  return next;
+export function preloadTracker(trackerMode = 'pose', players = 1) {
+  const kind = trackerMode === 'hand' ? 'hand' : 'pose';
+  return acquireDetector(kind, players, () => {}, () => true).catch(() => null);
+}
+
+export function getTrackerCacheState() {
+  return {
+    cacheName: MEDIAPIPE_CACHE,
+    warmPose: Boolean(warmDetectors.pose),
+    warmHand: Boolean(warmDetectors.hand),
+    cachedBuffers: memoryBytes.size
+  };
 }
 
 function dist2(a, b) {
@@ -492,6 +706,10 @@ export class MotionTracker {
     return performance.now() - this.handUpdated < 850 ? this.hands : [];
   }
 
+  preload(trackerMode = 'pose', players = 1) {
+    return preloadTracker(trackerMode, players);
+  }
+
   async start({camera = 'user', mirror: mirrorOption, players = 1, points = 2, trackerMode = 'pose', onStatus = () => {}, onError = () => {}} = {}) {
     this.stop();
     const session = this.session;
@@ -499,6 +717,7 @@ export class MotionTracker {
     const count = clamp(Math.trunc(+players) || 1, 1, 4);
     const pointCount = +points === 4 ? 4 : 2;
     const handOnly = trackerMode === 'hand';
+    const kind = handOnly ? 'hand' : 'pose';
     const ultraWide = camera === 'environment-wide';
     const targetFacing = camera === 'user' ? 'user' : 'environment';
     const video = this.video;
@@ -506,6 +725,21 @@ export class MotionTracker {
     if (!globalThis.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       throw new Error('相机需要安全连接。请用 Safari 或 Chrome 打开游戏的 HTTPS 网址。');
     }
+
+    // Start warming/acquiring the MediaPipe model IN PARALLEL with camera permission & hardware spin-up!
+    let lastModelStatus = handOnly ? '正在载入五指手势模型…' : '正在载入动作模型…';
+    const modelPromise = acquireDetector(
+      kind,
+      handOnly ? Math.min(2, count) : count,
+      msg => {
+        lastModelStatus = msg;
+        if (stage === 'model' && active()) onStatus(msg);
+      },
+      active
+    );
+    // Prevent unhandled rejection if camera fails or user exits before we await modelPromise
+    modelPromise.catch(() => {});
+
     try {
       onStatus(ultraWide ? '等待 0.5× 广角相机权限…' : '等待相机权限…');
       // Request full uncropped 4:3 sensor readout in ultra-wide mode (1280x960) so iOS doesn't
@@ -610,14 +844,10 @@ export class MotionTracker {
         }, 200);
       }
       stage = 'model';
-      onStatus(handOnly ? '正在载入五指手势模型…' : '正在载入动作模型…');
-      const detector = handOnly
-        ? await openHandModel(Math.min(2, count), active)
-        : await openModel(count, active);
-      if (!active()) {
-        detector.close();
-        throw cancelled();
-      }
+      if (!warmDetectors[kind]) onStatus(lastModelStatus);
+      const detectorEntry = await modelPromise;
+      if (!active()) throw cancelled();
+      const detector = detectorEntry.detector;
       this.detector = detector;
       const scanGroup = (!handOnly && count > 1) ? groupScanner(detector, video, count, mirror, pointCount) : null;
       let previousVideoTime = -1, previousRun = -Infinity, previousCount = -1;
@@ -629,7 +859,7 @@ export class MotionTracker {
           previousRun = now;
           try {
             if (handOnly) {
-              const res = detector.detectForVideo(video, now);
+              const res = detector.detectForVideo(video, nextTimestamp(detectorEntry, now));
               const rawHands = res?.landmarks || [];
               const handed = res?.handednesses || [];
               const measured = [];
@@ -647,7 +877,7 @@ export class MotionTracker {
               }
             } else {
               const poses = scanGroup ? scanGroup(now) :
-                detector.detectForVideo(video, now).landmarks.map(p => measure(p, mirror, pointCount)).filter(Boolean);
+                detector.detectForVideo(video, nextTimestamp(detectorEntry, now)).landmarks.map(p => measure(p, mirror, pointCount)).filter(Boolean);
               this.update(poses, count, now);
               if (this.players.length !== previousCount) {
                 previousCount = this.players.length;
@@ -655,6 +885,8 @@ export class MotionTracker {
               }
             }
           } catch {
+            // Discard broken GPU/WASM instance so the next round cleanly rebuilds it
+            evictDetector(kind);
             fail(handOnly ? '五指手势识别已中断。请退出本局后重新开启相机。' : '动作识别已中断。请退出本局后重新开启相机。');
             return;
           }
@@ -706,10 +938,8 @@ export class MotionTracker {
     this.video.pause();
     this.video.srcObject = null;
     this.video.style.transform = 'none';
-    if (this.detector) {
-      this.detector.close();
-      this.detector = null;
-    }
+    // Keep the initialized detector warm in warmDetectors so the next round or game starts instantly!
+    this.detector = null;
     this.tracks.clear();
     this.players = [];
     this.hands = [];
