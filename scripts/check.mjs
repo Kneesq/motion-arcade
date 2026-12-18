@@ -378,4 +378,20 @@ check('swingGame supports 4 scenes, 5000/7000/9000m Finish Station completion, a
   swingMod.swingGame.stop();
 });
 
+check('MediaPipe model loading uses Cache Storage, sw.js vendor-only cache, warm detector reuse, and preloadTracker', () => {
+  const swPath = path.join(distDir, 'sw.js');
+  assert.ok(fs.existsSync(swPath), 'dist/sw.js must exist');
+  const swSrc = fs.readFileSync(swPath, 'utf8');
+  assert.ok(swSrc.includes('/vendor/mediapipe/'), 'sw.js must scope caching strictly to /vendor/mediapipe/');
+  assert.ok(swSrc.includes('motion-arcade-mediapipe-v1'), 'sw.js and tracker.js must share the same cache bucket');
+  const trackerSrc = fs.readFileSync(path.join(distDir, 'tracker.js'), 'utf8');
+  assert.ok(trackerSrc.includes('motion-arcade-mediapipe-v1'), 'tracker.js must use shared Cache Storage bucket');
+  assert.ok(trackerSrc.includes('warmDetectors'), 'tracker.js must reuse live warm detectors across rounds');
+  assert.ok(!/stop\(\)\s*\{[\s\S]*?this\.detector\.close\(\)/.test(trackerSrc), 'tracker.stop() must NOT destroy warm detector');
+  assert.equal(typeof trackerMod.preloadTracker, 'function');
+  assert.equal(typeof trackerMod.getTrackerCacheState, 'function');
+  assert.equal(typeof trackerMod.MotionTracker.prototype.preload, 'function');
+  assert.equal(trackerMod.getTrackerCacheState().cacheName, 'motion-arcade-mediapipe-v1');
+});
+
 console.log(`\nAll ${passed} checks passed.`);
