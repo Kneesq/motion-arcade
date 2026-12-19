@@ -942,16 +942,19 @@ class Swing3DRenderer {
     this.sunLight.target.position.set(camX, 0, -55);
     this.sunLight.target.updateMatrixWorld();
 
-    // Scroll road, sidewalk, forest floor, and water UV textures seamlessly with worldZ!
-    const roadScroll = (g.worldZ * 0.022) % 1;
-    this.asphaltTex.map.offset.y = -roadScroll;
-    this.asphaltTex.roughnessMap.offset.y = -roadScroll;
-    this.asphaltTex.bumpMap.offset.y = -roadScroll;
-    this.sidewalkTex.map.offset.y = -(g.worldZ * 0.036) % 1;
-    this.sidewalkTex.roughnessMap.offset.y = -(g.worldZ * 0.036) % 1;
-    this.sidewalkTex.bumpMap.offset.y = -(g.worldZ * 0.036) % 1;
-    this.natureTex.forestFloorMap.offset.y = -(g.worldZ * 0.028) % 1;
-    this.natureTex.waterBump.offset.y = -(g.worldZ * 0.032 + g.elapsed * 0.04) % 1;
+    // Lock road, sidewalk, and forest floor UV coordinates 1:1 with worldZ (270m mesh length:
+    // PlaneGeometry rotated -PI/2 & BoxGeometry +Y both map far -Z -> v=1, near +Z -> v=0,
+    // so positive offset.y keeps crosswalks, puddles, and slabs solidly glued to buildings & trees!)
+    const roadScroll = (g.worldZ / 45) % 1;        // 270m / repeatY(6) = 45m per tile
+    this.asphaltTex.map.offset.y = roadScroll;
+    this.asphaltTex.roughnessMap.offset.y = roadScroll;
+    this.asphaltTex.bumpMap.offset.y = roadScroll;
+    const sidewalkScroll = (g.worldZ / 27) % 1;    // 270m / repeatY(10) = 27m per tile
+    this.sidewalkTex.map.offset.y = sidewalkScroll;
+    this.sidewalkTex.roughnessMap.offset.y = sidewalkScroll;
+    this.sidewalkTex.bumpMap.offset.y = sidewalkScroll;
+    this.natureTex.forestFloorMap.offset.y = (g.worldZ / 16.875) % 1;
+    this.natureTex.waterBump.offset.y = (g.worldZ / 16.875 + g.elapsed * 0.06) % 1;
 
     const pushInst = (inst, idx, x, y, z, sx, sy, sz, ry = 0) => {
       this.tmpObj.position.set(x, y, z);
