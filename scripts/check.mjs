@@ -231,14 +231,22 @@ check('fishingGame runs 3-2-1 countdown, slow seafood trophy showcase to pocket,
   fishingMod.fishingGame.action(0, 'pull');
   assert.equal(sfx[sfx.length - 1], 'wrong');
   assert.deepEqual(fishingMod.fishingGame.scores, [0, 0]);
-  // Force bite (bobber sinks!) and simulate P2 yanking hand UP via camera pose tracking!
+  // Force bite (bobber sinks!) and verify:
+  // 1) Small upward hand jitter (0.72 -> 0.63 = 9%) MUST NOT trigger a catch!
+  // 2) Horizontal hand movement gently sways the fishing rod (rodSwayX)!
+  // 3) Large deliberate upward yank (0.74 -> 0.50 = 24%) hooks the seafood!
   fishingMod.fishingGame._forceBiteForTest();
-  const mkPlayer = (id, cx, hy) => ({id, center: {x: cx, y: 0.5}, rightHand: {x: cx, y: hy, score: 0.9}});
-  fishingMod.fishingGame.update({dt: 0.05, cameraVisible: true, players: [mkPlayer(0, 0.25, 0.70), mkPlayer(1, 0.75, 0.70)]});
-  fishingMod.fishingGame.update({dt: 0.05, cameraVisible: true, players: [mkPlayer(0, 0.25, 0.70), mkPlayer(1, 0.75, 0.55)]});
+  const mkPlayer = (id, cx, hx, hy) => ({id, center: {x: cx, y: 0.5}, rightHand: {x: hx, y: hy, score: 0.9}});
+  fishingMod.fishingGame.update({dt: 0.05, cameraVisible: true, players: [mkPlayer(0, 0.25, 0.25, 0.72), mkPlayer(1, 0.75, 0.75, 0.72)]});
+  fishingMod.fishingGame.update({dt: 0.05, cameraVisible: true, players: [mkPlayer(0, 0.25, 0.36, 0.72), mkPlayer(1, 0.75, 0.75, 0.63)]});
+  assert.deepEqual(fishingMod.fishingGame.scores, [0, 0], 'small upward hand movement must NOT hook fish');
+  assert.ok(fishingMod.fishingGame._stateForTest.rodSwayX[0] > 0.02, 'rod must sway gently toward detected hand');
+  // Now P2 performs a large deliberate upward yank (0.74 -> 0.50)!
+  fishingMod.fishingGame.update({dt: 0.05, cameraVisible: true, players: [mkPlayer(0, 0.25, 0.25, 0.74), mkPlayer(1, 0.75, 0.75, 0.74)]});
+  fishingMod.fishingGame.update({dt: 0.05, cameraVisible: true, players: [mkPlayer(0, 0.25, 0.25, 0.74), mkPlayer(1, 0.75, 0.75, 0.50)]});
   const [p1Score, p2Score] = fishingMod.fishingGame.scores;
   assert.equal(p1Score, 0, 'P1 did not pull up so P1 must have 0 score');
-  assert.ok(p2Score >= 10, 'P2 pulled up first during sink so P2 must catch the seafood');
+  assert.ok(p2Score >= 10, 'P2 large upward yank during sink must catch the seafood');
   assert.ok(sfx.includes('hook'));
   const caughtState = fishingMod.fishingGame._stateForTest;
   assert.equal(caughtState.phase, 'caught');
