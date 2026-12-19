@@ -362,25 +362,28 @@ h1, h2, h3, p {
   margin-top: 24px;
 }
 
-/* PlayStation button-primary (9999px pill, 48px, #0070d1) */
+/* PlayStation button-primary (9999px pill, 48px, #0070d1 with subtle 3D console specular bevel) */
 .primary {
   border-radius: var(--rounded-full);
-  background: var(--ps-primary);
+  background: linear-gradient(180deg, #1b88eb 0%, var(--ps-primary) 55%, #005cb0 100%);
   color: var(--ps-on-primary);
   padding: 12px 28px;
   min-height: 48px;
   font-size: 16px;
   font-weight: 700;
   letter-spacing: .025em;
-  transition: background-color .15s, transform .12s;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .36), 0 6px 18px rgba(0, 112, 209, .36);
+  transition: background .15s, box-shadow .15s, transform .12s;
 }
 
 .primary:hover {
-  background: var(--ps-primary-pressed);
+  background: linear-gradient(180deg, #2794f5 0%, var(--ps-primary-pressed) 60%, #004c94 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .44), 0 8px 22px rgba(0, 112, 209, .48);
 }
 
 .primary:active:not(:disabled) {
   background: var(--ps-primary-active);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .28);
 }
 
 .primary svg {
@@ -391,7 +394,7 @@ h1, h2, h3, p {
 /* PlayStation button-secondary-dark */
 .secondary-dark {
   border-radius: var(--rounded-full);
-  background: rgba(255, 255, 255, .06);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .13) 0%, rgba(255, 255, 255, .05) 100%);
   color: var(--ps-on-dark);
   border: 1px solid rgba(255, 255, 255, .36);
   padding: 12px 24px;
@@ -399,11 +402,12 @@ h1, h2, h3, p {
   font-size: 15px;
   font-weight: 700;
   letter-spacing: .02em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 4px 12px rgba(0, 0, 0, .35);
   transition: background-color .15s, border-color .15s;
 }
 
 .secondary-dark:hover {
-  background: rgba(255, 255, 255, .14);
+  background: rgba(255, 255, 255, .16);
   border-color: var(--ps-on-dark);
 }
 
@@ -415,7 +419,7 @@ h1, h2, h3, p {
 /* PlayStation button-secondary-light */
 .secondary, .settings-button {
   border-radius: var(--rounded-full);
-  background: transparent;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f4f9 100%);
   color: var(--ps-ink);
   border: 1px solid var(--ps-ash-light);
   padding: 10px 22px;
@@ -423,6 +427,7 @@ h1, h2, h3, p {
   font-size: 14px;
   font-weight: 700;
   letter-spacing: .02em;
+  box-shadow: inset 0 1px 0 #ffffff, 0 2px 6px rgba(15, 23, 42, .08);
   transition: background-color .15s, border-color .15s, color .15s;
 }
 
@@ -464,8 +469,9 @@ h1, h2, h3, p {
   overflow: hidden;
   aspect-ratio: 16 / 9;
   background: var(--ps-surface-dark-card);
-  border: 2px solid rgba(255, 255, 255, .14);
-  opacity: .68;
+  border: 2px solid rgba(255, 255, 255, .16);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .22);
+  opacity: .72;
   transition: opacity .18s, border-color .18s, box-shadow .18s;
 }
 
@@ -485,7 +491,7 @@ h1, h2, h3, p {
   z-index: 1;
   inset: auto 0 0 0;
   padding: 14px 7px 5px;
-  background: linear-gradient(0deg, rgba(0, 0, 0, .86) 0%, transparent 100%);
+  background: linear-gradient(0deg, rgba(0, 0, 0, .88) 0%, rgba(0, 0, 0, .35) 60%, transparent 100%);
   color: var(--ps-on-dark);
   font-size: 11px;
   font-weight: 600;
@@ -496,14 +502,14 @@ h1, h2, h3, p {
 }
 
 .hero-thumb:hover {
-  opacity: .94;
-  border-color: rgba(255, 255, 255, .42);
+  opacity: .96;
+  border-color: rgba(255, 255, 255, .48);
 }
 
 .hero-thumb[aria-pressed="true"] {
   opacity: 1;
-  border-color: var(--ps-primary);
-  box-shadow: 0 0 0 2px rgba(0, 112, 209, .45);
+  border-color: #36a3ff;
+  box-shadow: 0 0 0 2px rgba(0, 112, 209, .55), 0 8px 22px rgba(0, 112, 209, .42);
 }
 
 /* PlayStation carousel-paddle (48x48 circular) */
@@ -981,6 +987,17 @@ dialog::backdrop {
   width: 17px;
   height: 17px;
   color: var(--ps-primary);
+}
+
+.setup-launch-bar {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: rgba(255, 255, 255, .96);
+  backdrop-filter: blur(8px);
+  margin: 0 -24px 16px;
+  padding: 0 24px 14px;
+  border-bottom: 1px solid var(--ps-hairline-light);
 }
 
 .setup-actions, #inter-actions {
@@ -1467,6 +1484,10 @@ dialog::backdrop {
   }
   .dialog-inner {
     padding: 20px 16px;
+  }
+  .setup-launch-bar {
+    margin: 0 -16px 14px;
+    padding: 0 16px 12px;
   }
   .gamebar {
     gap: 6px;

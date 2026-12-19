@@ -59,7 +59,11 @@ function cloud(ctx, x, y, r, fill) {
   ctx.save();
   ctx.translate(x,y);
   ctx.scale(r,r);
-  shape(ctx,'M-1 .22 Q-1 .01 -.78 .02 Q-.78 -.23 -.49 -.19 Q-.36 -.63 -.02 -.47 Q.2 -.71 .42 -.34 Q.77 -.4 .8 -.09 Q1 -.12 1 .1 Q1 .25 .8 .26 L-.83 .29 Q-1 .29 -1 .22Z', fill);
+  const grad = ctx.createLinearGradient(0, -0.70, 0, 0.30);
+  grad.addColorStop(0, fill);
+  grad.addColorStop(0.68, fill);
+  grad.addColorStop(1, 'rgba(162, 194, 228, 0.65)');
+  shape(ctx,'M-1 .22 Q-1 .01 -.78 .02 Q-.78 -.23 -.49 -.19 Q-.36 -.63 -.02 -.47 Q.2 -.71 .42 -.34 Q.77 -.4 .8 -.09 Q1 -.12 1 .1 Q1 .25 .8 .26 L-.83 .29 Q-1 .29 -1 .22Z', grad);
   ctx.restore();
 }
 
@@ -185,42 +189,54 @@ function meadowWorld(ctx, w, h, horizon, age) {
   const unit = Math.min(w, h);
   // Signature Small Magic cobalt-to-pale sunlit sky
   const skyGrad = ctx.createLinearGradient(0, 0, 0, horizon * 1.12);
-  skyGrad.addColorStop(0, '#2a5bb8');
-  skyGrad.addColorStop(0.55, '#699de0');
-  skyGrad.addColorStop(1, '#c8e0f7');
+  skyGrad.addColorStop(0, '#2353b3');
+  skyGrad.addColorStop(0.55, '#669ee6');
+  skyGrad.addColorStop(1, '#d8ecff');
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, w, horizon + 4);
 
-  // Soft sunlit clouds drifting gently
+  // Soft radiant sun glow & subtle diagonal rays
+  const sunGlow = ctx.createRadialGradient(w * 0.22, horizon * 0.24, 6, w * 0.22, horizon * 0.24, w * 0.34);
+  sunGlow.addColorStop(0, 'rgba(255, 253, 232, 0.85)');
+  sunGlow.addColorStop(0.35, 'rgba(255, 245, 200, 0.26)');
+  sunGlow.addColorStop(1, 'rgba(255, 245, 200, 0)');
+  ctx.fillStyle = sunGlow;
+  ctx.fillRect(0, 0, w, horizon + 4);
+
+  // Soft 3D volumetric sunlit clouds drifting gently
   for (let i = 0; i < 4; i++) {
     const x = (((i * 0.31 + age * 0.004) % 1.36) - 0.16) * w;
-    cloud(ctx, x, horizon * (0.24 + 0.10 * (i % 2)), unit * (0.075 + 0.014 * (i % 3)), 'rgba(255,255,255,0.28)');
+    cloud(ctx, x, horizon * (0.24 + 0.10 * (i % 2)), unit * (0.075 + 0.014 * (i % 3)), 'rgba(255,255,255,0.82)');
   }
 
-  // Distant misty snow-capped mountain peak (Small Magic landmark!)
-  const peakX = w * 0.62, peakY = horizon * 0.20;
-  polygon(ctx, [[w * 0.30, horizon + 2], [peakX, peakY], [w * 0.94, horizon + 2]], 'rgba(155,186,226,0.74)');
+  // Distant 3D dual-face snow-capped mountain peak (lit left face + shaded alpine right face!)
+  const peakX = w * 0.62, peakY = horizon * 0.18;
+  polygon(ctx, [[w * 0.28, horizon + 2], [peakX, peakY], [peakX + w * 0.04, horizon + 2]], 'rgba(176,204,238,0.88)');
+  polygon(ctx, [[peakX, peakY], [peakX + w * 0.04, horizon + 2], [w * 0.96, horizon + 2]], 'rgba(116,150,196,0.86)');
   polygon(ctx, [
     [peakX, peakY],
-    [peakX + w * 0.068, peakY + horizon * 0.25],
+    [peakX + w * 0.070, peakY + horizon * 0.26],
     [peakX + w * 0.022, peakY + horizon * 0.21],
     [peakX, peakY + horizon * 0.27],
     [peakX - w * 0.030, peakY + horizon * 0.20],
-    [peakX - w * 0.064, peakY + horizon * 0.25]
-  ], 'rgba(238,246,255,0.68)');
+    [peakX - w * 0.068, peakY + horizon * 0.26]
+  ], 'rgba(246,251,255,0.86)');
 
-  // Rolling painted emerald hills along horizon
+  // Rolling 3D gradient painted emerald hills along horizon
   for (let i = -1; i < 7; i++) {
     const x = w * (i * 0.22 + 0.06);
     const ry = horizon * (0.14 + 0.07 * Math.abs(Math.sin(i * 1.9 + 0.4)));
-    ellipse(ctx, x, horizon + h * 0.02, w * 0.22, ry, i % 2 === 0 ? '#4da146' : '#65ba40');
+    const hg = ctx.createLinearGradient(x, horizon - ry, x, horizon + h * 0.04);
+    hg.addColorStop(0, i % 2 === 0 ? '#74cc46' : '#85d94e');
+    hg.addColorStop(1, i % 2 === 0 ? '#327c35' : '#409139');
+    ellipse(ctx, x, horizon + h * 0.02, w * 0.22, ry, hg);
   }
 
-  // Sunlit painted meadow ground gradient
+  // Sunlit painted meadow ground gradient with atmospheric horizon glow
   const ground = ctx.createLinearGradient(0, horizon, 0, h);
-  ground.addColorStop(0, '#72c93f');
-  ground.addColorStop(0.55, '#3f9932');
-  ground.addColorStop(1, '#1e5925');
+  ground.addColorStop(0, '#78d442');
+  ground.addColorStop(0.52, '#3d9631');
+  ground.addColorStop(1, '#1b5221');
   ctx.fillStyle = ground;
   ctx.fillRect(0, horizon, w, h - horizon);
 

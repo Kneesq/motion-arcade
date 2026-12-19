@@ -311,49 +311,101 @@ function drawSkyBackdrop(ctx, w, h, g) {
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, h);
 
-  // Radiant sunbeam glow pouring down into the canyon
+  // Radiant sunbeam glow + soft volumetric sunlight shafts pouring down into the canyon
   const sunX = w * (g.env === 'clouds' ? 0.50 : 0.36);
   const sunY = h * (g.env === 'clouds' ? 0.14 : 0.06);
-  const glow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, Math.max(w, h) * 0.58);
-  glow.addColorStop(0, 'rgba(255, 253, 238, 0.96)');
-  glow.addColorStop(0.35, g.env === 'clouds' ? 'rgba(255, 234, 178, 0.52)' : 'rgba(255, 246, 215, 0.42)');
+  const glow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, Math.max(w, h) * 0.62);
+  glow.addColorStop(0, 'rgba(255, 254, 242, 0.98)');
+  glow.addColorStop(0.28, g.env === 'clouds' ? 'rgba(255, 234, 178, 0.58)' : 'rgba(255, 246, 215, 0.46)');
   glow.addColorStop(1, 'rgba(255, 246, 215, 0)');
   ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, w, h * 0.65);
+  ctx.fillRect(0, 0, w, h * 0.68);
 
-  // Distant horizon silhouettes tailored per environment
-  const midLeft = w * 0.24;
-  const midW = w * 0.52;
+  // Diagonal volumetric god-rays
+  ctx.save();
+  ctx.fillStyle = g.env === 'forest' ? 'rgba(246, 255, 214, 0.10)' : 'rgba(255, 250, 224, 0.09)';
+  for (let i = 0; i < 3; i++) {
+    const rayX = sunX + (i - 1) * w * 0.14;
+    ctx.beginPath();
+    ctx.moveTo(rayX - w * 0.03, 0);
+    ctx.lineTo(rayX + w * 0.04, 0);
+    ctx.lineTo(rayX + w * 0.22, horizonY + h * 0.18);
+    ctx.lineTo(rayX + w * 0.06, horizonY + h * 0.18);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Distant 3D dual-face horizon silhouettes tailored per environment
+  const midLeft = w * 0.20;
+  const midW = w * 0.60;
   const baseY = horizonY + 14;
 
   if (g.env === 'city') {
     const towers = [
-      [0.04, 0.15, 0.24, '#8d9fb5'],
-      [0.18, 0.18, 0.32, '#a0b1c5'],
-      [0.35, 0.17, 0.28, '#7d92ab'],
-      [0.51, 0.16, 0.25, '#94a7bc'],
-      [0.66, 0.17, 0.30, '#8296ad'],
-      [0.82, 0.15, 0.22, '#99abc0']
+      [0.02, 0.13, 0.24, '#8d9fb5', '#6e8199', true],
+      [0.14, 0.16, 0.34, '#a0b2c8', '#7c91aa', true],
+      [0.30, 0.14, 0.29, '#7d92ab', '#5e738c', false],
+      [0.44, 0.16, 0.36, '#96a9c0', '#70849c', true],
+      [0.60, 0.14, 0.27, '#8296ad', '#62768f', false],
+      [0.74, 0.15, 0.31, '#99abc0', '#75889e', true],
+      [0.88, 0.12, 0.22, '#869bb3', '#667a91', false]
     ];
-    for (const [fx, fw, fh, col] of towers) {
+    for (const [fx, fw, fh, litCol, sideCol, hasSpire] of towers) {
       const bx = midLeft + fx * midW, bw = fw * midW, bh = fh * h;
-      ctx.fillStyle = col;
-      ctx.fillRect(bx, baseY - bh, bw, bh + 30);
-      ctx.fillStyle = 'rgba(235, 246, 255, 0.40)';
-      for (let ry = baseY - bh + 6; ry < baseY; ry += 8) ctx.fillRect(bx + 3, ry, bw - 6, 3);
+      // Lit front face + shaded 3D right side bevel
+      ctx.fillStyle = litCol;
+      ctx.fillRect(bx, baseY - bh, bw * 0.76, bh + 30);
+      ctx.fillStyle = sideCol;
+      ctx.fillRect(bx + bw * 0.76, baseY - bh + 3, bw * 0.24, bh + 27);
+      // Roof highlight ledge
+      ctx.fillStyle = 'rgba(255, 252, 240, 0.55)';
+      ctx.fillRect(bx, baseY - bh, bw * 0.76, 2.5);
+      // Subtle floor-band reflections
+      ctx.fillStyle = 'rgba(235, 246, 255, 0.36)';
+      for (let ry = baseY - bh + 7; ry < baseY; ry += 8) ctx.fillRect(bx + 3, ry, bw * 0.68, 2.6);
+      // Rooftop antenna spire & blinking aviation beacon
+      if (hasSpire) {
+        const sx = bx + bw * 0.38;
+        ctx.strokeStyle = '#6c7e94';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(sx, baseY - bh); ctx.lineTo(sx, baseY - bh - 18); ctx.stroke();
+        if (Math.sin(g.elapsed * 4.5 + fx * 12) > 0.2) {
+          ctx.fillStyle = '#ff5c5c';
+          ctx.beginPath(); ctx.arc(sx, baseY - bh - 18, 2.2, 0, tau); ctx.fill();
+        }
+      }
     }
   } else if (g.env === 'forest') {
-    // Layered misty mountain pine ridges
-    ctx.fillStyle = '#4e9163';
+    // Two-layer misty alpine forest ridges
+    ctx.fillStyle = '#79b898';
     ctx.beginPath();
     ctx.moveTo(midLeft, baseY + 24);
-    ctx.quadraticCurveTo(w * 0.38, baseY - h * 0.16, w * 0.52, baseY - h * 0.08);
-    ctx.quadraticCurveTo(w * 0.66, baseY - h * 0.18, midLeft + midW, baseY + 24);
+    ctx.quadraticCurveTo(w * 0.35, baseY - h * 0.22, w * 0.50, baseY - h * 0.13);
+    ctx.quadraticCurveTo(w * 0.68, baseY - h * 0.24, midLeft + midW, baseY + 24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#44875a';
+    ctx.beginPath();
+    ctx.moveTo(midLeft, baseY + 24);
+    ctx.quadraticCurveTo(w * 0.38, baseY - h * 0.15, w * 0.52, baseY - h * 0.08);
+    ctx.quadraticCurveTo(w * 0.66, baseY - h * 0.17, midLeft + midW, baseY + 24);
     ctx.closePath();
     ctx.fill();
   } else if (g.env === 'canyon') {
-    // Distant terraced sandstone mesas
-    ctx.fillStyle = '#c47a52';
+    // Double-layered 3D sunlit red-rock mesas with lit & shaded faces
+    ctx.fillStyle = '#d99870';
+    ctx.beginPath();
+    ctx.moveTo(midLeft, baseY + 24);
+    ctx.lineTo(w * 0.30, baseY - h * 0.19);
+    ctx.lineTo(w * 0.44, baseY - h * 0.19);
+    ctx.lineTo(w * 0.51, baseY - h * 0.09);
+    ctx.lineTo(w * 0.61, baseY - h * 0.21);
+    ctx.lineTo(w * 0.73, baseY - h * 0.21);
+    ctx.lineTo(midLeft + midW, baseY + 24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ba6b44';
     ctx.beginPath();
     ctx.moveTo(midLeft, baseY + 24);
     ctx.lineTo(w * 0.34, baseY - h * 0.13);
@@ -365,14 +417,26 @@ function drawSkyBackdrop(ctx, w, h, g) {
     ctx.closePath();
     ctx.fill();
   } else {
-    // Distant floating sky-citadel spires amidst golden clouds
-    ctx.fillStyle = 'rgba(255, 250, 238, 0.85)';
-    for (const [cx, cy, rx, ry] of [[0.38, -0.02, 0.10, 0.035], [0.50, -0.05, 0.13, 0.042], [0.62, -0.02, 0.10, 0.035]]) {
+    // Distant floating golden sky-citadel spires amidst volumetric sunlit cloud banks
+    for (const [cx, cy, rx, ry] of [[0.38, -0.02, 0.11, 0.038], [0.50, -0.06, 0.14, 0.046], [0.62, -0.02, 0.11, 0.038]]) {
+      const cg = ctx.createRadialGradient(w * cx, baseY + h * (cy - 0.02), 4, w * cx, baseY + h * cy, w * rx);
+      cg.addColorStop(0, 'rgba(255, 254, 248, 0.96)');
+      cg.addColorStop(0.65, 'rgba(235, 244, 255, 0.85)');
+      cg.addColorStop(1, 'rgba(196, 218, 246, 0.55)');
+      ctx.fillStyle = cg;
       ctx.beginPath();
       ctx.ellipse(w * cx, baseY + h * cy, w * rx, h * ry, 0, 0, tau);
       ctx.fill();
     }
   }
+
+  // Soft atmospheric horizon mist blending distant silhouettes into the 3D canyon depth
+  const mist = ctx.createLinearGradient(0, horizonY - h * 0.08, 0, horizonY + h * 0.06);
+  mist.addColorStop(0, 'rgba(255, 250, 238, 0)');
+  mist.addColorStop(0.65, g.env === 'forest' ? 'rgba(220, 246, 216, 0.42)' : 'rgba(255, 246, 228, 0.40)');
+  mist.addColorStop(1, 'rgba(255, 246, 228, 0)');
+  ctx.fillStyle = mist;
+  ctx.fillRect(0, horizonY - h * 0.08, w, h * 0.14);
 }
 
 function drawGroundFloor(ctx, w, h, g) {
@@ -581,35 +645,53 @@ function drawCanyonWalls(ctx, w, h, g) {
     const pFarTop = project(w, h, g, innerX, b.height, z1);
     const pOutBot = project(w, h, g, outerX, 0, z0);
     const pOutTop = project(w, h, g, outerX, b.height, z0);
+    const pOutFarTop = project(w, h, g, outerX, b.height, z1);
 
     if (g.env === 'city') {
-      // Front gap wall
-      ctx.fillStyle = s < 0 ? b.pal.wall : b.pal.shade;
+      // 3D Rooftop slab when building top is visible beneath the hero's altitude!
+      if (b.height < g.camAlt + 12) {
+        ctx.fillStyle = b.pal.trim;
+        ctx.beginPath();
+        ctx.moveTo(pOutTop.x, pOutTop.y);
+        ctx.lineTo(pNearTop.x, pNearTop.y);
+        ctx.lineTo(pFarTop.x, pFarTop.y);
+        ctx.lineTo(pOutFarTop.x, pOutFarTop.y);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Front gap wall (facing toward camera) with vertical gradient lighting
+      const frontGrad = ctx.createLinearGradient(0, pNearTop.y, 0, pNearBot.y);
+      frontGrad.addColorStop(0, s < 0 ? b.pal.wall : b.pal.shade);
+      frontGrad.addColorStop(1, '#2a303b');
+      ctx.fillStyle = frontGrad;
       ctx.beginPath();
       ctx.moveTo(pOutTop.x, pOutTop.y); ctx.lineTo(pNearTop.x, pNearTop.y);
       ctx.lineTo(pNearBot.x, pNearBot.y); ctx.lineTo(pOutBot.x, pOutBot.y);
       ctx.closePath(); ctx.fill();
 
-      // Canyon-facing facade
+      // Canyon-facing 3D facade with sunlit upper crown & shaded street-level base
       const fg = ctx.createLinearGradient(pNearTop.x, pNearTop.y, pFarBot.x, pFarBot.y);
       fg.addColorStop(0, b.pal.wall);
-      fg.addColorStop(1, b.pal.shade);
+      fg.addColorStop(0.62, b.pal.shade);
+      fg.addColorStop(1, '#262d38');
       ctx.fillStyle = fg;
       ctx.beginPath();
       ctx.moveTo(pNearTop.x, pNearTop.y); ctx.lineTo(pFarTop.x, pFarTop.y);
       ctx.lineTo(pFarBot.x, pFarBot.y); ctx.lineTo(pNearBot.x, pNearBot.y);
       ctx.closePath(); ctx.fill();
 
+      // Crisp 3D roof cornice & vertical corner specular bevel highlight
       ctx.strokeStyle = b.pal.trim;
-      ctx.lineWidth = clamp(pNearTop.scale * 0.25, 1, 4);
+      ctx.lineWidth = clamp(pNearTop.scale * 0.28, 1.2, 4.5);
       ctx.beginPath(); ctx.moveTo(pNearTop.x, pNearTop.y); ctx.lineTo(pFarTop.x, pFarTop.y); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 252, 240, 0.42)';
+      ctx.lineWidth = clamp(pNearTop.scale * 0.14, 1, 2.5);
+      ctx.beginPath(); ctx.moveTo(pNearTop.x, pNearTop.y); ctx.lineTo(pNearBot.x, pNearBot.y); ctx.stroke();
 
       if (z0 < 125) {
         const visRows = Math.min(b.rows, z0 < 45 ? 11 : 7);
         const visCols = Math.min(b.cols, z0 < 45 ? 6 : 4);
-        ctx.fillStyle = b.pal.glass
-          ? (s < 0 ? 'rgba(232, 247, 255, 0.72)' : 'rgba(182, 215, 238, 0.56)')
-          : b.pal.winDark;
         for (let r = 0; r < visRows; r++) {
           const v0 = 0.14 + (r / visRows) * 0.80, v1 = v0 + (0.56 / visRows);
           for (let c = 0; c < visCols; c++) {
@@ -617,11 +699,28 @@ function drawCanyonWalls(ctx, w, h, g) {
             const xA = lerp(pNearTop.x, pFarTop.x, u0), xB = lerp(pNearTop.x, pFarTop.x, u1);
             const topA = lerp(pNearTop.y, pFarTop.y, u0), botA = lerp(pNearBot.y, pFarBot.y, u0);
             const topB = lerp(pNearTop.y, pFarTop.y, u1), botB = lerp(pNearBot.y, pFarBot.y, u1);
+            const warmLit = ((r * 7 + c * 13 + Math.round(b.height)) % 11) === 0;
+            ctx.fillStyle = warmLit
+              ? 'rgba(255, 232, 165, 0.80)'
+              : b.pal.glass
+                ? (s < 0 ? 'rgba(225, 245, 255, 0.74)' : 'rgba(176, 212, 238, 0.58)')
+                : b.pal.winDark;
             ctx.beginPath();
             ctx.moveTo(xA, lerp(botA, topA, v1)); ctx.lineTo(xB, lerp(botB, topB, v1));
             ctx.lineTo(xB, lerp(botB, topB, v0)); ctx.lineTo(xA, lerp(botA, topA, v0));
             ctx.closePath(); ctx.fill();
           }
+        }
+        // Reflective diagonal sky-glare band across glass curtain-wall skyscrapers
+        if (b.pal.glass) {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+          ctx.beginPath();
+          ctx.moveTo(lerp(pNearTop.x, pFarTop.x, 0.15), lerp(pNearTop.y, pFarTop.y, 0.15));
+          ctx.lineTo(lerp(pNearTop.x, pFarTop.x, 0.42), lerp(pNearTop.y, pFarTop.y, 0.42));
+          ctx.lineTo(lerp(pNearBot.x, pFarBot.x, 0.22), lerp(pNearBot.y, pFarBot.y, 0.22));
+          ctx.lineTo(lerp(pNearBot.x, pFarBot.x, 0.04), lerp(pNearBot.y, pFarBot.y, 0.04));
+          ctx.closePath();
+          ctx.fill();
         }
         if (b.hasAwning && z0 < 85) {
           const a1 = project(w, h, g, innerX, 9.2, z0), a2 = project(w, h, g, innerX, 9.2, z1);
@@ -634,41 +733,62 @@ function drawCanyonWalls(ctx, w, h, g) {
           const tr = clamp(tp.scale * 2.3, 3, 42);
           ctx.fillStyle = '#4e3927';
           ctx.fillRect(tp.x - tr * 0.14, tp.y - tr * 1.4, tr * 0.28, tr * 1.4);
-          ctx.fillStyle = '#5c9338';
+          const tg = ctx.createRadialGradient(tp.x - tr * 0.3, tp.y - tr * 1.95, tr * 0.12, tp.x, tp.y - tr * 1.65, tr * 1.1);
+          tg.addColorStop(0, '#9cd957');
+          tg.addColorStop(0.55, '#548e32');
+          tg.addColorStop(1, '#264d1a');
+          ctx.fillStyle = tg;
           ctx.beginPath(); ctx.arc(tp.x, tp.y - tr * 1.65, tr, 0, tau); ctx.fill();
-          ctx.fillStyle = '#89bc4d';
-          ctx.beginPath(); ctx.arc(tp.x - tr * 0.25, tp.y - tr * 1.9, tr * 0.56, 0, tau); ctx.fill();
         }
       }
+      // Subtle atmospheric depth haze on distant skyscrapers
+      if (z0 > 95) {
+        const haze = clamp((z0 - 95) / 140, 0, 0.42);
+        ctx.fillStyle = `rgba(218, 234, 248, ${haze.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.moveTo(pNearTop.x, pNearTop.y); ctx.lineTo(pFarTop.x, pFarTop.y);
+        ctx.lineTo(pFarBot.x, pFarBot.y); ctx.lineTo(pNearBot.x, pNearBot.y);
+        ctx.closePath(); ctx.fill();
+      }
     } else if (g.env === 'forest') {
-      // Colossal ancient redwood tree trunks + billowing emerald foliage canopies!
+      // Colossal cylindrical 3D-shaded redwood trunks + volumetric foliage canopies!
       const trunkMidZ = (z0 + z1) * 0.5;
       const tb = project(w, h, g, innerX * 1.06, 0, trunkMidZ);
       const tt = project(w, h, g, innerX * 1.06, b.height, trunkMidZ);
       const tw = clamp(tb.scale * 4.4, 8, 120);
       const bg = ctx.createLinearGradient(tb.x - tw * 0.5, 0, tb.x + tw * 0.5, 0);
-      bg.addColorStop(0, s < 0 ? b.pal.shade : b.pal.wall);
-      bg.addColorStop(0.55, b.pal.wall);
-      bg.addColorStop(1, s < 0 ? b.pal.wall : b.pal.shade);
+      bg.addColorStop(0, s < 0 ? '#362112' : '#966942');
+      bg.addColorStop(0.45, b.pal.wall);
+      bg.addColorStop(1, s < 0 ? '#966942' : '#362112');
       ctx.fillStyle = bg;
       ctx.fillRect(tb.x - tw * 0.5, tt.y, tw, tb.y - tt.y + 8);
-      // Bark striations
       if (tw > 16) {
-        ctx.strokeStyle = 'rgba(42, 24, 12, 0.38)';
+        ctx.strokeStyle = 'rgba(42, 24, 12, 0.36)';
         ctx.lineWidth = Math.max(1.5, tw * 0.06);
         for (const ox of [-0.24, 0.04, 0.28]) {
           ctx.beginPath(); ctx.moveTo(tb.x + tw * ox, tt.y); ctx.lineTo(tb.x + tw * ox, tb.y); ctx.stroke();
         }
       }
-      // Lush layered foliage canopy puffs framing the upper forest canyon
+      // 3D volumetric sphere-cluster canopies with sunlit crown highlight & cool shadow base
       const canR = clamp(tt.scale * 13.5, 16, 260);
-      ctx.fillStyle = b.pal.canopy;
-      ctx.beginPath(); ctx.arc(tt.x - s * canR * 0.35, tt.y + canR * 0.25, canR, 0, tau); ctx.fill();
-      ctx.beginPath(); ctx.arc(tt.x + s * canR * 0.22, tt.y + canR * 0.55, canR * 0.85, 0, tau); ctx.fill();
-      ctx.fillStyle = b.pal.canopyHi;
-      ctx.beginPath(); ctx.arc(tt.x - s * canR * 0.48, tt.y + canR * 0.08, canR * 0.58, 0, tau); ctx.fill();
+      for (const [ox, oy, radM] of [[0.22, 0.55, 0.86], [-0.35, 0.25, 1.0]]) {
+        const cx = tt.x + s * canR * ox, cy = tt.y + canR * oy, rr = canR * radM;
+        const cg = ctx.createRadialGradient(cx - s * rr * 0.28, cy - rr * 0.32, rr * 0.1, cx, cy, rr * 1.05);
+        cg.addColorStop(0, b.pal.canopyHi);
+        cg.addColorStop(0.55, b.pal.canopy);
+        cg.addColorStop(1, '#143d1d');
+        ctx.fillStyle = cg;
+        ctx.beginPath(); ctx.arc(cx, cy, rr, 0, tau); ctx.fill();
+      }
     } else if (g.env === 'canyon') {
-      // Towering red-rock terraced sandstone cliff walls
+      // Towering 3D red-rock terraced sandstone cliff walls + sunlit mesa plateau top!
+      if (b.height < g.camAlt + 12) {
+        ctx.fillStyle = '#efb37e';
+        ctx.beginPath();
+        ctx.moveTo(pOutTop.x, pOutTop.y); ctx.lineTo(pNearTop.x, pNearTop.y);
+        ctx.lineTo(pFarTop.x, pFarTop.y); ctx.lineTo(pOutFarTop.x, pOutFarTop.y);
+        ctx.closePath(); ctx.fill();
+      }
       ctx.fillStyle = b.pal.shade;
       ctx.beginPath();
       ctx.moveTo(pOutTop.x, pOutTop.y); ctx.lineTo(pNearTop.x, pNearTop.y);
@@ -678,14 +798,18 @@ function drawCanyonWalls(ctx, w, h, g) {
       const cg = ctx.createLinearGradient(pNearTop.x, pNearTop.y, pFarBot.x, pFarBot.y);
       cg.addColorStop(0, b.pal.trim);
       cg.addColorStop(0.35, b.pal.wall);
-      cg.addColorStop(1, b.pal.shade);
+      cg.addColorStop(1, '#5e2212');
       ctx.fillStyle = cg;
       ctx.beginPath();
       ctx.moveTo(pNearTop.x, pNearTop.y); ctx.lineTo(pFarTop.x, pFarTop.y);
       ctx.lineTo(pFarBot.x, pFarBot.y); ctx.lineTo(pNearBot.x, pNearBot.y);
       ctx.closePath(); ctx.fill();
 
-      // Horizontal geological sandstone strata bands
+      // Sunlit upper cliff rim highlight
+      ctx.strokeStyle = 'rgba(255, 228, 178, 0.72)';
+      ctx.lineWidth = clamp(pNearTop.scale * 0.28, 1.5, 5);
+      ctx.beginPath(); ctx.moveTo(pNearTop.x, pNearTop.y); ctx.lineTo(pFarTop.x, pFarTop.y); ctx.stroke();
+
       if (z0 < 130) {
         ctx.fillStyle = b.pal.strata;
         for (const frac of [0.22, 0.46, 0.70, 0.86]) {
@@ -698,41 +822,55 @@ function drawCanyonWalls(ctx, w, h, g) {
         }
       }
     } else {
-      // Cloud Kingdom: towering sunlit cumulus pillars + floating grassy sky islands & golden spires!
+      // Cloud Kingdom: 3D radial-shaded volumetric cumulus pillars + faceted floating sky islands!
       const midZ = (z0 + z1) * 0.5;
       const pTop = project(w, h, g, innerX * 1.08, b.height * 0.88, midZ);
       const pMid = project(w, h, g, innerX * 1.12, b.height * 0.45, midZ);
       const r = clamp(pTop.scale * 11.5, 14, 220);
 
-      // Cloud column puffs
-      for (const [py, mult, col] of [[pMid.y + r * 0.4, 0.92, b.pal.shade], [pMid.y, 1.0, b.pal.wall], [pTop.y + r * 0.2, 0.86, '#ffffff']]) {
-        ctx.fillStyle = col;
+      for (const [py, mult] of [[pMid.y + r * 0.4, 0.92], [pMid.y, 1.0], [pTop.y + r * 0.2, 0.88]]) {
+        const rr = r * mult;
+        const cg = ctx.createRadialGradient(pTop.x - rr * 0.2, py - rr * 0.35, rr * 0.08, pTop.x, py, rr);
+        cg.addColorStop(0, '#ffffff');
+        cg.addColorStop(0.58, b.pal.wall);
+        cg.addColorStop(1, '#b8cfe8');
+        ctx.fillStyle = cg;
         ctx.beginPath();
-        ctx.ellipse(pTop.x, py, r * mult, r * 0.56 * mult, 0, 0, tau);
+        ctx.ellipse(pTop.x, py, rr, rr * 0.56, 0, 0, tau);
         ctx.fill();
       }
-      // Floating emerald sky-island & golden spire on upper cloud pillar
       if (b.hasSpire && z0 < 140) {
         const islW = r * 0.95;
-        ctx.fillStyle = '#8b7359';
+        // 3D two-face sculpted floating island rock underside
+        ctx.fillStyle = '#9c8062';
         ctx.beginPath();
         ctx.moveTo(pTop.x - islW * 0.65, pTop.y);
+        ctx.lineTo(pTop.x, pTop.y);
+        ctx.lineTo(pTop.x, pTop.y + islW * 0.66);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#66513c';
+        ctx.beginPath();
+        ctx.moveTo(pTop.x, pTop.y);
         ctx.lineTo(pTop.x + islW * 0.65, pTop.y);
-        ctx.lineTo(pTop.x, pTop.y + islW * 0.65);
-        ctx.closePath();
-        ctx.fill();
+        ctx.lineTo(pTop.x, pTop.y + islW * 0.66);
+        ctx.closePath(); ctx.fill();
         ctx.fillStyle = b.pal.island;
         ctx.beginPath();
         ctx.ellipse(pTop.x, pTop.y, islW * 0.72, islW * 0.18, 0, 0, tau);
         ctx.fill();
-        // Golden sky spire
-        ctx.fillStyle = b.pal.spire;
+        // 3D dual-face golden sky spire
+        ctx.fillStyle = '#fff3b0';
         ctx.beginPath();
         ctx.moveTo(pTop.x - islW * 0.14, pTop.y - 2);
-        ctx.lineTo(pTop.x, pTop.y - islW * 0.82);
+        ctx.lineTo(pTop.x, pTop.y - islW * 0.84);
+        ctx.lineTo(pTop.x, pTop.y - 2);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#d49d2a';
+        ctx.beginPath();
+        ctx.moveTo(pTop.x, pTop.y - 2);
+        ctx.lineTo(pTop.x, pTop.y - islW * 0.84);
         ctx.lineTo(pTop.x + islW * 0.14, pTop.y - 2);
-        ctx.closePath();
-        ctx.fill();
+        ctx.closePath(); ctx.fill();
       }
     }
   }
@@ -833,14 +971,31 @@ function drawAerialRings(ctx, w, h, g) {
     const p = project(w, h, g, r.lane, r.alt, rz);
     const rad = clamp(p.scale * 3.8, 5, 72);
     const pulse = 1 + 0.08 * Math.sin(g.elapsed * 7 + r.pulse);
+    const pr = rad * pulse;
     ctx.save();
     ctx.translate(p.x, p.y);
-    ctx.strokeStyle = 'rgba(255, 224, 92, 0.92)';
+    // Soft glowing energy halo around the 3D torus
+    const halo = ctx.createRadialGradient(0, 0, pr * 0.65, 0, 0, pr * 1.42);
+    halo.addColorStop(0, 'rgba(255, 224, 92, 0)');
+    halo.addColorStop(0.55, 'rgba(255, 224, 92, 0.34)');
+    halo.addColorStop(1, 'rgba(255, 224, 92, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(0, 0, pr * 1.42, 0, tau); ctx.fill();
+    // 3D Torus metallic rim gradient (outer dark gold shadow + bright specular gold highlight)
+    const rimGrad = ctx.createLinearGradient(-pr, -pr, pr, pr);
+    rimGrad.addColorStop(0, '#fff7ba');
+    rimGrad.addColorStop(0.35, '#ffd440');
+    rimGrad.addColorStop(0.75, '#d98c18');
+    rimGrad.addColorStop(1, '#fff0a6');
+    ctx.strokeStyle = '#7a4b09';
+    ctx.lineWidth = clamp(rad * 0.22, 2.5, 9.5);
+    ctx.beginPath(); ctx.arc(0, 0, pr, 0, tau); ctx.stroke();
+    ctx.strokeStyle = rimGrad;
     ctx.lineWidth = clamp(rad * 0.16, 2, 7);
-    ctx.beginPath(); ctx.arc(0, 0, rad * pulse, 0, tau); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-    ctx.lineWidth = clamp(rad * 0.06, 1, 2.5);
-    ctx.beginPath(); ctx.arc(0, 0, rad * pulse * 0.84, 0, tau); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, pr, 0, tau); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.lineWidth = clamp(rad * 0.055, 1, 2.4);
+    ctx.beginPath(); ctx.arc(0, 0, pr * 0.88, Math.PI * 1.08, Math.PI * 1.72); ctx.stroke();
     ctx.restore();
   }
 }
@@ -848,6 +1003,25 @@ function drawAerialRings(ctx, w, h, g) {
 function drawHeroesAndRopes(ctx, w, h, unit, g) {
   const twoP = g.heroes.length > 1;
   const sc = clamp(unit * (twoP ? 0.072 : 0.086), 28, 60);
+
+  // Subtle 3D peripheral speed-lines when swinging fast!
+  if (g.vz > 32) {
+    const intensity = clamp((g.vz - 32) / 22, 0, 1);
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 255, 255, ${(0.18 * intensity).toFixed(2)})`;
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 10; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const a = (side < 0 ? Math.PI : 0) + (((i * 0.37) % 1) - 0.5) * 0.95;
+      const r0 = Math.max(w, h) * (0.38 + ((g.elapsed * 2.8 + i * 0.23) % 0.24));
+      const r1 = r0 + Math.max(w, h) * 0.14;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5 + Math.cos(a) * r0, h * 0.45 + Math.sin(a) * r0);
+      ctx.lineTo(w * 0.5 + Math.cos(a) * r1, h * 0.45 + Math.sin(a) * r1);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   for (const hero of g.heroes) {
     if (hero.crashed) continue;
@@ -894,7 +1068,7 @@ function drawHeroesAndRopes(ctx, w, h, unit, g) {
     drawRope(hero.leftRope, lHandX, lHandY, w * 0.08);
     drawRope(hero.rightRope, rHandX, rHandY, w * 0.92);
 
-    // Draw Rear-View Web-Swinging Hero
+    // Draw Rear-View 3D-Shaded Web-Swinging Hero
     ctx.save();
     ctx.translate(heroX, heroY);
     ctx.rotate(bankTilt);
@@ -913,18 +1087,27 @@ function drawHeroesAndRopes(ctx, w, h, unit, g) {
       const footY = sc * (swinging ? 0.44 : 0.86);
 
       ctx.strokeStyle = th.secondary;
-      ctx.lineWidth = sc * 0.22;
+      ctx.lineWidth = sc * 0.23;
       ctx.beginPath(); ctx.moveTo(hipX, hipY); ctx.lineTo(kneeX, kneeY); ctx.lineTo(footX, footY); ctx.stroke();
 
       ctx.strokeStyle = th.primary;
       ctx.lineWidth = sc * 0.20;
       ctx.beginPath(); ctx.moveTo(lerp(kneeX, footX, 0.38), lerp(kneeY, footY, 0.38)); ctx.lineTo(footX, footY); ctx.stroke();
+      // Subtle specular boot highlight
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+      ctx.lineWidth = sc * 0.06;
+      ctx.beginPath(); ctx.moveTo(lerp(kneeX, footX, 0.45), lerp(kneeY, footY, 0.45)); ctx.lineTo(lerp(kneeX, footX, 0.88), lerp(kneeY, footY, 0.88)); ctx.stroke();
     }
 
-    // Torso
+    // 3D Sculpted Torso with shoulder highlight & deep waist shading
     ctx.fillStyle = th.secondary;
     ctx.beginPath(); ctx.ellipse(0, sc * 0.16, sc * 0.28, sc * 0.28, 0, 0, tau); ctx.fill();
 
+    const torsoGrad = ctx.createLinearGradient(-sc * 0.32, -sc * 0.34, sc * 0.32, sc * 0.24);
+    torsoGrad.addColorStop(0, '#ffffff55');
+    torsoGrad.addColorStop(0.18, th.primary);
+    torsoGrad.addColorStop(0.75, th.primary);
+    torsoGrad.addColorStop(1, th.headStroke);
     ctx.fillStyle = th.primary;
     ctx.beginPath();
     ctx.moveTo(-sc * 0.34, -sc * 0.24);
@@ -933,6 +1116,15 @@ function drawHeroesAndRopes(ctx, w, h, unit, g) {
     ctx.quadraticCurveTo(0, sc * 0.26, -sc * 0.22, sc * 0.18);
     ctx.closePath();
     ctx.fill();
+    ctx.fillStyle = torsoGrad;
+    ctx.fill();
+    // Upper shoulder sunlight rim-light
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+    ctx.lineWidth = Math.max(1.5, sc * 0.045);
+    ctx.beginPath();
+    ctx.moveTo(-sc * 0.30, -sc * 0.23);
+    ctx.quadraticCurveTo(0, -sc * 0.34, sc * 0.30, -sc * 0.23);
+    ctx.stroke();
 
     // Back spider emblem
     ctx.fillStyle = th.emblem;
@@ -945,29 +1137,46 @@ function drawHeroesAndRopes(ctx, w, h, unit, g) {
       }
     }
 
-    // Arms
+    // Arms with 3D specular highlight stroke
     const drawArm = (side, active) => {
       const shX = side * sc * 0.30, shY = -sc * 0.20;
       const elbX = side * sc * (active ? 0.56 : 0.54);
       const elbY = active ? -sc * 0.52 : -sc * 0.06;
       const handX = side * sc * (active ? 0.62 : 0.44);
       const handY = active ? -sc * 0.80 : -sc * 0.22 * tuck;
-      ctx.strokeStyle = th.primary;
-      ctx.lineWidth = sc * 0.19;
+      ctx.strokeStyle = th.headStroke;
+      ctx.lineWidth = sc * 0.22;
       ctx.beginPath(); ctx.moveTo(shX, shY); ctx.lineTo(elbX, elbY); ctx.lineTo(handX, handY); ctx.stroke();
+      ctx.strokeStyle = th.primary;
+      ctx.lineWidth = sc * 0.18;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.26)';
+      ctx.lineWidth = sc * 0.05;
+      ctx.stroke();
       ctx.fillStyle = active ? '#ffffff' : th.headStroke;
-      ctx.beginPath(); ctx.arc(handX, handY, active ? sc * 0.11 : sc * 0.085, 0, tau); ctx.fill();
+      ctx.beginPath(); ctx.arc(handX, handY, active ? sc * 0.115 : sc * 0.085, 0, tau); ctx.fill();
     };
     drawArm(-1, hero.leftRope.active);
     drawArm(1, hero.rightRope.active);
 
-    // Masked head
-    ctx.fillStyle = th.head;
+    // Volumetric 3D radial-shaded masked head
+    const headGrad = ctx.createRadialGradient(-sc * 0.07, -sc * 0.46, sc * 0.02, 0, -sc * 0.38, sc * 0.25);
+    headGrad.addColorStop(0, '#ff8888');
+    headGrad.addColorStop(0.28, th.head);
+    headGrad.addColorStop(1, th.headStroke);
+    ctx.fillStyle = hero.id === 0 ? headGrad : th.head;
+    if (hero.id !== 0) {
+      const h2 = ctx.createRadialGradient(-sc * 0.07, -sc * 0.46, sc * 0.02, 0, -sc * 0.38, sc * 0.25);
+      h2.addColorStop(0, '#a8f2ff');
+      h2.addColorStop(0.30, th.head);
+      h2.addColorStop(1, th.headStroke);
+      ctx.fillStyle = h2;
+    }
     ctx.strokeStyle = th.headStroke;
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(0, -sc * 0.38, sc * 0.22, 0, tau); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-    ctx.beginPath(); ctx.ellipse(-sc * 0.05, -sc * 0.46, sc * 0.09, sc * 0.05, -0.3, 0, tau); ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+    ctx.beginPath(); ctx.ellipse(-sc * 0.06, -sc * 0.47, sc * 0.085, sc * 0.045, -0.35, 0, tau); ctx.fill();
 
     // Floating P1 / P2 identification pill above head in 2P mode!
     if (twoP) {

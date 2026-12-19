@@ -1,5 +1,5 @@
 import {polygon, ellipse, panel} from './canvas-shapes.js';
-import {scenes, createScenery, horizonScene, drawRoadside, updateAmbientAnimals, drawAmbientAnimals, drawAnimalSprite} from './runner-world.js?v=2';
+import {scenes, createScenery, horizonScene, drawRoadside, updateAmbientAnimals, drawAmbientAnimals, drawAnimalSprite} from './runner-world.js?v=3';
 
 // Camera gestures and touch input use the same player IDs and scoring windows.
 const ink = '#343044';
@@ -392,12 +392,16 @@ function road(ctx,w,h,c,age,view) {
 
 function toyRail(ctx,x,y,w,h,theme) {
   ctx.lineWidth=Math.max(1,h*.055);
-  panel(ctx,x,y,w,h,h*.38,theme.wood);
-  panel(ctx,x,y,w,h*.86,h*.36,theme.accent);
+  panel(ctx,x,y + h * .10,w,h,h*.38,theme.wood);
+  const railGrad = ctx.createLinearGradient(x, y, x, y + h * .9);
+  railGrad.addColorStop(0, '#fff2c2');
+  railGrad.addColorStop(0.24, theme.accent);
+  railGrad.addColorStop(1, theme.wood);
+  panel(ctx,x,y,w,h*.88,h*.36,railGrad);
   for(let i=1;i<8;i++) {
     ellipse(ctx,x+i*w/8,y+h*.40,h*.19,h*.18,i%2?'#fff0b9':'#fff4e8');
   }
-  panel(ctx,x+w*.045,y+h*.12,w*.19,h*.12,h*.06,'#fff1d5');
+  panel(ctx,x+w*.045,y+h*.10,w*.24,h*.14,h*.07,'rgba(255,250,232,0.78)');
 }
 
 function jaggedBrokenRail(ctx, x, y, w, h, side, theme) {
@@ -424,14 +428,18 @@ function jaggedBrokenRail(ctx, x, y, w, h, side, theme) {
 
 function drawFencePicket(ctx, x, topY, picketW, h, theme) {
   const tip = Math.min(picketW * 0.55, h * 0.18);
+  const pg = ctx.createLinearGradient(x, topY, x + picketW, topY);
+  pg.addColorStop(0, '#c9935f');
+  pg.addColorStop(0.45, theme.wood);
+  pg.addColorStop(1, '#4a2c16');
   polygon(ctx, [
     [x, topY + tip],
     [x + picketW * 0.5, topY],
     [x + picketW, topY + tip],
     [x + picketW, topY + h],
     [x, topY + h]
-  ], theme.wood, ink);
-  panel(ctx, x + picketW * 0.22, topY + tip + h * 0.04, picketW * 0.22, Math.max(2, h * 0.76), picketW * 0.1, '#f3c9a1');
+  ], pg, ink);
+  panel(ctx, x + picketW * 0.20, topY + tip + h * 0.04, picketW * 0.22, Math.max(2, h * 0.76), picketW * 0.1, 'rgba(255, 224, 184, 0.72)');
 }
 
 function drawGateSegment(ctx, w, h, c, view, z, seg, broken, breakAge, playerId, showTag) {
@@ -572,17 +580,26 @@ function pickup(ctx,w,h,c,view,age) {
       if (isMinion) {
         bananaShape(ctx, point.x, y, radius * 1.25, tilt);
       } else {
-        starShape(ctx,point.x,y+radius*.10,radius*1.11,'#e6a54a','#ac703b',tilt);
-        starShape(ctx,point.x,y,radius*1.11,'#ffe17c','#bd823d',tilt);
+        const starGrad = ctx.createRadialGradient(point.x - radius * .3, y - radius * .35, radius * .08, point.x, y, radius * 1.15);
+        starGrad.addColorStop(0, '#fffce0');
+        starGrad.addColorStop(0.45, '#ffe066');
+        starGrad.addColorStop(1, '#d98a18');
+        starShape(ctx,point.x,y+radius*.13,radius*1.12,'#bd7624','#8c5216',tilt);
+        starShape(ctx,point.x,y,radius*1.12,starGrad,'#ad6c20',tilt);
         smile(ctx,point.x,y,radius*.87);
       }
     } else {
       const half=radius*(.70+.14*Math.cos(age*5+idx));
-      ellipse(ctx,point.x+radius*.15,y,half,radius,'#e3a044','#bb793a');
-      ellipse(ctx,point.x,y,half,radius,'#ffdd65','#bb793a');
+      const coinGrad = ctx.createRadialGradient(point.x - half * .32, y - radius * .35, radius * .08, point.x, y, radius * 1.05);
+      coinGrad.addColorStop(0, '#fffbe0');
+      coinGrad.addColorStop(0.42, '#ffde59');
+      coinGrad.addColorStop(0.82, '#e89d23');
+      coinGrad.addColorStop(1, '#b86d11');
+      ellipse(ctx,point.x+radius*.16,y,half,radius,'#c47c1e','#8f5514');
+      ellipse(ctx,point.x,y,half,radius,coinGrad,'#9e6119');
       ctx.lineWidth=Math.max(.7,radius*.055);
-      ellipse(ctx,point.x,y,half*.73,radius*.76,'#ffd153','#ecae45');
-      starShape(ctx,point.x,y,radius*.45,'#fff4b3');
+      ellipse(ctx,point.x,y,half*.73,radius*.76,'rgba(255,215,90,0.45)','#c9831e');
+      starShape(ctx,point.x,y,radius*.45,'#fff8c7');
     }
     for (const sign of [-1,1]) {
       const factor=.17+.04*Math.sin(age*8+sign+idx);

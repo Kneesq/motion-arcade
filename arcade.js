@@ -83,21 +83,37 @@ function cloud(ctx, x, y, size) {
   ctx.bezierCurveTo(x - size * .23, y - size * .98, x + size * .51, y - size * .85, x + size * .56, y - size * .41);
   ctx.bezierCurveTo(x + size * .88, y - size * .5, x + size, y - size * .26, x + size, y);
   ctx.closePath();
-  ctx.fillStyle = 'rgba(255,255,244,.8)';
+  const cg = ctx.createLinearGradient(x, y - size * .95, x, y + size * .1);
+  cg.addColorStop(0, 'rgba(255,255,252,.96)');
+  cg.addColorStop(0.68, 'rgba(242,248,255,.86)');
+  cg.addColorStop(1, 'rgba(195,222,240,.72)');
+  ctx.fillStyle = cg;
   ctx.fill();
 }
 
 function fairground(ctx, w, h, t) {
-  sky(ctx, w, h, '#7dd9e9', '#f6f4db', .9);
+  sky(ctx, w, h, '#52bde8', '#f6f4db', .92);
   const unit = Math.min(w,h);
-  ellipse(ctx, w * .83, h * .24, unit * .095, unit * .095, '#fff2ae');
+  const sunX = w * .83, sunY = h * .22;
+  const sg = ctx.createRadialGradient(sunX, sunY, unit * .02, sunX, sunY, unit * .24);
+  sg.addColorStop(0, '#fffce0');
+  sg.addColorStop(0.38, 'rgba(255, 240, 165, 0.72)');
+  sg.addColorStop(1, 'rgba(255, 240, 165, 0)');
+  ctx.fillStyle = sg;
+  ctx.beginPath(); ctx.arc(sunX, sunY, unit * .24, 0, tau); ctx.fill();
   for (let i = 0; i < 6; i++) {
     const x = ((i * .237 + t * .003) % 1.25 - .13) * w;
     cloud(ctx, x, h * (.2 + ((i * 13) % 5) * .11), unit * (.052 + (i % 3) * .025));
   }
-  layer(ctx, w, h, .79, .044, .8, '#a9d9b3');
-  layer(ctx, w, h, .88, .055, 2.7, '#71be99');
-  layer(ctx, w, h, .96, .023, 4.2, '#4ca68a');
+  const h1 = ctx.createLinearGradient(0, h * .73, 0, h);
+  h1.addColorStop(0, '#b5e3bd'); h1.addColorStop(1, '#79ba93');
+  layer(ctx, w, h, .79, .044, .8, h1);
+  const h2 = ctx.createLinearGradient(0, h * .82, 0, h);
+  h2.addColorStop(0, '#78c99f'); h2.addColorStop(1, '#449174');
+  layer(ctx, w, h, .88, .055, 2.7, h2);
+  const h3 = ctx.createLinearGradient(0, h * .92, 0, h);
+  h3.addColorStop(0, '#4eb090'); h3.addColorStop(1, '#266e5e');
+  layer(ctx, w, h, .96, .023, 4.2, h3);
   ctx.lineWidth = Math.max(1, unit * .003);
   ctx.strokeStyle = '#39585b';
   ctx.beginPath();
@@ -166,7 +182,7 @@ function showBalloon(ctx, x, y, r, angle, color) {
   ctx.bezierCurveTo(-r*.23,r*1.46,r*.37,r*1.51,r*.07,r*1.92);
   ctx.strokeStyle = 'rgba(39,68,70,.67)';
   ctx.stroke();
-  polygon(ctx, [[0,r*.91],[-r*.13,r*1.13],[r*.15,r*1.13]],color,ink);
+  polygon(ctx, [[0,r*.91],[-r*.14,r*1.14],[r*.15,r*1.14]],color,ink);
   ctx.beginPath();
   ctx.moveTo(0,r);
   ctx.bezierCurveTo(-r*.43,r*.9,-r,r*.32,-r,-r*.21);
@@ -174,10 +190,20 @@ function showBalloon(ctx, x, y, r, angle, color) {
   ctx.bezierCurveTo(r,r*.29,r*.44,r*.89,0,r);
   ctx.fillStyle = color;
   ctx.fill();
-  ctx.strokeStyle = ink;
+  // Volumetric 3D radial shading overlay (upper-left bright studio light -> deep lower-right curve)
+  const shade = ctx.createRadialGradient(-r * .36, -r * .48, r * .08, r * .08, -r * .05, r * 1.38);
+  shade.addColorStop(0, 'rgba(255, 255, 255, 0.56)');
+  shade.addColorStop(0.28, 'rgba(255, 255, 255, 0.14)');
+  shade.addColorStop(0.68, 'rgba(0, 0, 0, 0.04)');
+  shade.addColorStop(1, 'rgba(12, 22, 34, 0.42)');
+  ctx.fillStyle = shade;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(20, 32, 36, 0.72)';
   ctx.stroke();
-  ellipse(ctx,-r*.4,-r*.56,r*.14,r*.28,'rgba(255,255,255,.83)',null,.65);
-  ellipse(ctx,-r*.57,-r*.23,r*.061,r*.07,'rgba(255,255,255,.78)');
+  // Glossy specular shine + subtle bottom-right bounce rim highlight
+  ellipse(ctx,-r*.39,-r*.56,r*.15,r*.29,'rgba(255,255,255,.86)',null,.62);
+  ellipse(ctx,-r*.56,-r*.21,r*.064,r*.075,'rgba(255,255,255,.82)');
+  ellipse(ctx, r*.44, r*.36, r*.11, r*.24, 'rgba(255,255,255,.22)', null, -.55);
   ctx.restore();
 }
 
@@ -255,13 +281,18 @@ function showMinion(ctx, x, y, r, angle, color, isChallenge, variant, age) {
   }
   ctx.stroke();
 
-  // Yellow capsule body
+  // 3D cylindrical shaded yellow capsule body
+  const bodyGrad = ctx.createLinearGradient(-bw, 0, bw, 0);
+  bodyGrad.addColorStop(0, '#ffe975');
+  bodyGrad.addColorStop(0.28, '#ffd83b');
+  bodyGrad.addColorStop(0.75, '#f2bc1b');
+  bodyGrad.addColorStop(1, '#c98e0e');
   ctx.lineWidth = Math.max(1.4, r * .055);
-  panel(ctx, -bw, -bh, bw * 2, bh * 2, bw, '#ffd83b', ink);
+  panel(ctx, -bw, -bh, bw * 2, bh * 2, bw, bodyGrad, ink);
   // Subtle left highlight on yellow body
-  ellipse(ctx, -bw * .52, -bh * .48, r * .10, r * .22, 'rgba(255,255,240,.52)', null, .25);
+  ellipse(ctx, -bw * .52, -bh * .48, r * .11, r * .24, 'rgba(255,255,244,.62)', null, .25);
 
-  // Denim overalls (bottom half + straps + front bib)
+  // Denim overalls (bottom half + straps + front bib) with subtle 3D fold shadow
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(0, -bh);
@@ -280,6 +311,12 @@ function showMinion(ctx, x, y, r, angle, color, isChallenge, variant, age) {
   ctx.moveTo(-bw * .95, bh * .04); ctx.lineTo(-bw * .42, bh * .22);
   ctx.moveTo(bw * .95, bh * .04); ctx.lineTo(bw * .42, bh * .22);
   ctx.stroke();
+  const ovShade = ctx.createLinearGradient(-bw, 0, bw, 0);
+  ovShade.addColorStop(0, 'rgba(255,255,255,.18)');
+  ovShade.addColorStop(0.5, 'rgba(0,0,0,0)');
+  ovShade.addColorStop(1, 'rgba(10,18,32,.32)');
+  ctx.fillStyle = ovShade;
+  ctx.fillRect(-bw, bh * .04, bw * 2, bh * 1.1);
   // Goggle black strap across head
   ctx.fillStyle = '#252730';
   ctx.fillRect(-bw * 1.05, -bh * .44, bw * 2.1, r * .24);
@@ -296,18 +333,27 @@ function showMinion(ctx, x, y, r, angle, color, isChallenge, variant, age) {
   panel(ctx, -bw * .32, bh * .34, bw * .64, bh * .30, r * .08, overall, ink);
   ellipse(ctx, 0, bh * .49, r * .10, r * .10, '#252730');
 
-  // Silver goggles & expressive eye(s): 1-eye or 2-eye
+  // 3D Metallic Chrome goggles & expressive glossy eye(s): 1-eye or 2-eye
   const twoEyes = variant % 2 === 1;
   const eyeOffsets = twoEyes ? [-r * .27, r * .27] : [0];
   const eyeR = twoEyes ? r * .27 : r * .36;
   for (const ex of eyeOffsets) {
     const ey = -bh * .32;
+    const chrome = ctx.createLinearGradient(ex - eyeR, ey - eyeR, ex + eyeR, ey + eyeR);
+    chrome.addColorStop(0, '#f5f8fc');
+    chrome.addColorStop(0.45, '#b8c3d1');
+    chrome.addColorStop(0.8, '#6e7887');
+    chrome.addColorStop(1, '#dfe7f0');
     ctx.lineWidth = Math.max(1.4, r * .055);
-    ellipse(ctx, ex, ey, eyeR * 1.16, eyeR * 1.16, '#cfd6df', '#4d5563');
-    ellipse(ctx, ex, ey, eyeR * .86, eyeR * .86, '#ffffff', ink);
+    ellipse(ctx, ex, ey, eyeR * 1.18, eyeR * 1.18, chrome, '#464e5c');
+    const sclera = ctx.createRadialGradient(ex - eyeR * .2, ey - eyeR * .2, eyeR * .1, ex, ey, eyeR * .9);
+    sclera.addColorStop(0, '#ffffff');
+    sclera.addColorStop(0.8, '#f0f3f7');
+    sclera.addColorStop(1, '#ccd4de');
+    ellipse(ctx, ex, ey, eyeR * .86, eyeR * .86, sclera, ink);
     ellipse(ctx, ex + wiggle * r * .03, ey + r * .02, eyeR * .44, eyeR * .44, '#6e4724');
     ellipse(ctx, ex + wiggle * r * .03, ey + r * .02, eyeR * .24, eyeR * .24, '#1b1d24');
-    ellipse(ctx, ex - eyeR * .18, ey - eyeR * .20, eyeR * .15, eyeR * .15, '#ffffff');
+    ellipse(ctx, ex - eyeR * .18, ey - eyeR * .20, eyeR * .16, eyeR * .16, '#ffffff');
   }
 
   // Happy cheeky grin
