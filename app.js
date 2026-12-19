@@ -8,7 +8,7 @@ import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './free
 import {duelGame} from './duel.js?v=4';
 import {adventureGame} from './adventure.js?v=3';
 import {smallMagicGame} from './small-magic.js?v=4';
-import {fishingGame} from './fishing.js?v=3';
+import {fishingGame} from './fishing.js?v=4';
 import {swingGame} from './swing.js?v=9';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 
