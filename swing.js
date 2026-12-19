@@ -1,4 +1,5 @@
 import {panel} from './canvas-shapes.js';
+import {renderSwing3D} from './swing-3d.js?v=1';
 
 // High-Altitude Urban/Nature Web-Swinging (高空穿梭 · SKY SWING):
 // - 4 selectable 3D canyon environments: 高楼大厦 (city), 森林 (forest), 峡谷河上 (canyon), 云上 (clouds)
@@ -1667,13 +1668,15 @@ export const swingGame = {
       const mag = g.screenShake * unit * 0.022;
       ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
     }
-    drawSkyBackdrop(ctx, w, h, g);
-    drawGroundFloor(ctx, w, h, g);
-    drawCanyonWalls(ctx, w, h, g);
-    drawLaunchPlatform(ctx, w, h, g);
-    drawFinishStation(ctx, w, h, g);
-    drawAerialRings(ctx, w, h, g);
-    drawHeroesAndRopes(ctx, w, h, unit, g);
+    if (!renderSwing3D(ctx, w, h, g)) {
+      drawSkyBackdrop(ctx, w, h, g);
+      drawGroundFloor(ctx, w, h, g);
+      drawCanyonWalls(ctx, w, h, g);
+      drawLaunchPlatform(ctx, w, h, g);
+      drawFinishStation(ctx, w, h, g);
+      drawAerialRings(ctx, w, h, g);
+      drawHeroesAndRopes(ctx, w, h, unit, g);
+    }
     drawParticles(ctx, w, h, g);
     drawHud(ctx, w, h, unit, g);
     ctx.restore();
