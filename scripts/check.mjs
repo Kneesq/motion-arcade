@@ -417,4 +417,41 @@ check('scripts/import-youtube-song.mjs syntax, URL validation, 192k default & re
   assert.equal(rec.duration, 185.42);
 });
 
+check('GTA-style Three.js WebGL PBR pipeline & vendor assets are intact', () => {
+  for (const rel of [
+    'vendor/three/three.module.js',
+    'vendor/three/three.core.js',
+    'vendor/three/postprocessing/EffectComposer.js',
+    'vendor/three/postprocessing/RenderPass.js',
+    'vendor/three/postprocessing/UnrealBloomPass.js',
+    'vendor/three/postprocessing/ShaderPass.js',
+    'vendor/three/postprocessing/OutputPass.js',
+    'vendor/three/environments/RoomEnvironment.js',
+    'swing-3d.js',
+    'swing-textures.js'
+  ]) {
+    assert.ok(fs.existsSync(path.join(distDir, rel)), `Missing Three.js asset: ${rel}`);
+  }
+  const swing3dSrc = fs.readFileSync(path.join(distDir, 'swing-3d.js'), 'utf8');
+  for (const token of [
+    'ACESFilmicToneMapping',
+    'PCFSoftShadowMap',
+    'HemisphereLight',
+    'FogExp2',
+    'PMREMGenerator',
+    'RoomEnvironment',
+    'MeshPhysicalMaterial',
+    'MeshStandardMaterial',
+    'EffectComposer',
+    'UnrealBloomPass',
+    'OutputPass',
+    'clearcoat'
+  ]) {
+    assert.ok(swing3dSrc.includes(token), `dist/swing-3d.js missing required PBR/cinematic feature: ${token}`);
+  }
+  assert.ok(!swing3dSrc.includes('MeshBasicMaterial'), 'dist/swing-3d.js must not use flat MeshBasicMaterial');
+  const swSrc = fs.readFileSync(path.join(distDir, 'sw.js'), 'utf8');
+  assert.ok(swSrc.includes('/vendor/three/'), 'dist/sw.js must cache /vendor/three/ assets');
+});
+
 console.log(`\nAll ${passed} checks passed.`);

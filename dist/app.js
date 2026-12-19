@@ -9,7 +9,7 @@ import {duelGame} from './duel.js?v=4';
 import {adventureGame} from './adventure.js?v=3';
 import {smallMagicGame} from './small-magic.js?v=4';
 import {fishingGame} from './fishing.js?v=3';
-import {swingGame} from './swing.js?v=5';
+import {swingGame} from './swing.js?v=6';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 
 const $ = id => document.getElementById(id);
@@ -727,7 +727,7 @@ window.addEventListener('pagehide',() => { if (phase !== 'lobby') lobby(); });
 // disk cache on repeat visits, and warm up the Pose model silently once the lobby finishes painting.
 if (globalThis.isSecureContext) {
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=1', {scope: './'}).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=2', {scope: './'}).catch(() => {});
   }
   const startIdlePreload = () => {
     if (phase !== 'lobby' || navigator.connection?.saveData) return;
