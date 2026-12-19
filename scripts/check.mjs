@@ -394,4 +394,27 @@ check('MediaPipe model loading uses Cache Storage, sw.js vendor-only cache, warm
   assert.equal(trackerMod.getTrackerCacheState().cacheName, 'motion-arcade-mediapipe-v1');
 });
 
+const ytImporter = await import(pathToFileURL(path.join(root, 'scripts', 'import-youtube-song.mjs')).href);
+check('scripts/import-youtube-song.mjs syntax, URL validation, 192k default & record builder', () => {
+  execFileSync(process.execPath, ['--check', path.join(root, 'scripts', 'import-youtube-song.mjs')], {stdio: 'pipe'});
+  assert.equal(ytImporter.DEFAULT_BITRATE, '192k');
+  assert.equal(ytImporter.isValidYoutubeUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), true);
+  assert.equal(ytImporter.isValidYoutubeUrl('https://youtu.be/dQw4w9WgXcQ'), true);
+  assert.equal(ytImporter.isValidYoutubeUrl('https://music.youtube.com/watch?v=dQw4w9WgXcQ'), true);
+  assert.equal(ytImporter.isValidYoutubeUrl('https://youtube.com/shorts/abcdefghijk'), true);
+  assert.equal(ytImporter.isValidYoutubeUrl('https://example.com/song.mp3'), false);
+  const parsed = ytImporter.parseCliArgs(['https://youtu.be/dQw4w9WgXcQ', '--name', '测试歌曲', '--start', '10', '--end', '90', '--dry-run']);
+  assert.equal(parsed.bitrate, '192k');
+  assert.equal(parsed.name, '测试歌曲');
+  assert.equal(parsed.start, 10);
+  assert.equal(parsed.end, 90);
+  assert.equal(parsed.dryRun, true);
+  const rec = ytImporter.buildSongRecord({name: '  测试   歌曲\n', duration: 185.42, now: 1700000000000, rand: 'abc12'});
+  assert.equal(rec.id, 'song-1700000000000-abc12');
+  assert.equal(rec.name, '测试 歌曲');
+  assert.equal(rec.storage_path, 'song-1700000000000-abc12.mp3');
+  assert.equal(rec.mime_type, 'audio/mpeg');
+  assert.equal(rec.duration, 185.42);
+});
+
 console.log(`\nAll ${passed} checks passed.`);

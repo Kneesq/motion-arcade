@@ -16,6 +16,12 @@ Run the zero-dependency regression self-check (JS syntax, `?v=` module consisten
 node scripts/check.mjs
 ```
 
+Import a YouTube link directly into the shared Supabase cloud song library (`192 kbps` MP3 default, supports `--name`, `--start`, `--end`, `--force`, `--dry-run`):
+
+```sh
+node scripts/import-youtube-song.mjs "<youtube-url>"
+```
+
 ## Architecture (`dist/`)
 
 - `DESIGN.md`, `index.html`, `style.css`, `app.js`, `celebration.js` — PlayStation `DESIGN.md` hero-only dark `#000000` console storefront UI (dark topbar with sound toggle, guide, and cast button + full-bleed dark hero with fixed-height copy so switching games produces 0px vertical shift, PlayStation Blue `#0070d1` full-pill CTAs, and a 9-game equal-sized 16:9 thumbnail switcher rail in 1×9 desktop / 3×3 mobile grid), setup dialog, camera lifecycle (`user` mirrored; `environment` 1× and `environment-wide` 0.5× ultra-wide with user-selectable `普通画面` / `镜像（左右反）` persisted in `localStorage`), touch/keyboard demo fallback, continuous gameplay without mid-round player-loss auto-pause, round management, and finish-screen celebratory fireworks/confetti/ribbons + congrats badge.
