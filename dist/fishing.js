@@ -362,13 +362,17 @@ function drawLakeBackdrop(ctx, w, h, g) {
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, horizon + 6);
 
-  // Soft painterly clouds
+  // Soft 3D volumetric radial-shaded clouds
   const drift = (g.elapsed * 5) % (w * 1.25);
-  ctx.fillStyle = 'rgba(255, 251, 244, 0.78)';
   for (let i = 0; i < 3; i++) {
     const cx = ((w * (0.18 + i * 0.34) + drift * (0.18 + i * 0.05)) % (w * 1.2)) - w * 0.1;
     const cy = h * (0.10 + (i % 2) * 0.06);
     const sc = w * (0.055 + (i % 2) * 0.015);
+    const cg = ctx.createLinearGradient(cx, cy - sc * 0.5, cx, cy + sc * 0.45);
+    cg.addColorStop(0, 'rgba(255, 255, 252, 0.94)');
+    cg.addColorStop(0.7, 'rgba(240, 248, 255, 0.84)');
+    cg.addColorStop(1, 'rgba(182, 214, 240, 0.68)');
+    ctx.fillStyle = cg;
     for (const [ox, oy, rx, ry] of [
       [0, 0, sc * 1.5, sc * 0.45],
       [-sc * 0.7, sc * 0.1, sc * 0.9, sc * 0.36],
@@ -380,10 +384,38 @@ function drawLakeBackdrop(ctx, w, h, g) {
     }
   }
 
-  // Distant emerald lakeside hills & shoreline trees
+  // Distant 3D dual-face snow-capped alpine peaks behind the lakeside hills!
+  for (const [px, pw, ph] of [[0.24, 0.34, 0.22], [0.58, 0.42, 0.26], [0.84, 0.30, 0.20]]) {
+    const mx = w * px, my = horizon - h * ph;
+    // Lit left slope
+    ctx.fillStyle = '#8cb4db';
+    ctx.beginPath();
+    ctx.moveTo(mx, my);
+    ctx.lineTo(mx - w * pw * 0.52, horizon + 4);
+    ctx.lineTo(mx + w * pw * 0.06, horizon + 4);
+    ctx.closePath(); ctx.fill();
+    // Shaded right slope
+    ctx.fillStyle = '#5c84b0';
+    ctx.beginPath();
+    ctx.moveTo(mx, my);
+    ctx.lineTo(mx + w * pw * 0.06, horizon + 4);
+    ctx.lineTo(mx + w * pw * 0.54, horizon + 4);
+    ctx.closePath(); ctx.fill();
+    // Snow cap
+    ctx.fillStyle = 'rgba(246, 252, 255, 0.88)';
+    ctx.beginPath();
+    ctx.moveTo(mx, my);
+    ctx.lineTo(mx - w * pw * 0.14, my + h * ph * 0.34);
+    ctx.lineTo(mx + w * pw * 0.02, my + h * ph * 0.28);
+    ctx.lineTo(mx + w * pw * 0.15, my + h * ph * 0.36);
+    ctx.closePath(); ctx.fill();
+  }
+
+  // Distant emerald lakeside hills & 3D radial-shaded shoreline tree canopies
   const hillGrad = ctx.createLinearGradient(0, horizon - h * 0.10, 0, horizon + 8);
-  hillGrad.addColorStop(0, '#59a85a');
-  hillGrad.addColorStop(1, '#2b6b42');
+  hillGrad.addColorStop(0, '#6dc464');
+  hillGrad.addColorStop(0.6, '#3a8c49');
+  hillGrad.addColorStop(1, '#1d5432');
   ctx.fillStyle = hillGrad;
   ctx.beginPath();
   ctx.moveTo(0, horizon);
@@ -394,10 +426,15 @@ function drawLakeBackdrop(ctx, w, h, g) {
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = '#337a40';
   for (const [tx, tr] of [[0.08, 0.042], [0.16, 0.036], [0.29, 0.030], [0.71, 0.034], [0.84, 0.046], [0.94, 0.038]]) {
+    const cx = w * tx, cy = horizon - h * 0.025, r = w * tr;
+    const tg = ctx.createRadialGradient(cx - r * 0.32, cy - r * 0.35, r * 0.08, cx, cy, r * 1.05);
+    tg.addColorStop(0, '#8ce063');
+    tg.addColorStop(0.55, '#3b8c42');
+    tg.addColorStop(1, '#194a24');
+    ctx.fillStyle = tg;
     ctx.beginPath();
-    ctx.arc(w * tx, horizon - h * 0.025, w * tr, 0, tau);
+    ctx.arc(cx, cy, r, 0, tau);
     ctx.fill();
   }
 
@@ -502,15 +539,21 @@ function drawLakeBackdrop(ctx, w, h, g) {
     ctx.restore();
   }
 
-  // Warm wooden dock edge along bottom foreground
+  // Warm 3D beveled wooden dock edge + water cast shadow along bottom foreground
   const dockY = h * 0.85;
+  ctx.fillStyle = 'rgba(7, 28, 42, 0.42)';
+  ctx.fillRect(0, dockY - 10, w, 12);
   const dockGrad = ctx.createLinearGradient(0, dockY, 0, h);
-  dockGrad.addColorStop(0, '#9c6c42');
-  dockGrad.addColorStop(0.25, '#7c512d');
-  dockGrad.addColorStop(1, '#4a2d18');
+  dockGrad.addColorStop(0, '#be8b59');
+  dockGrad.addColorStop(0.10, '#9c6c42');
+  dockGrad.addColorStop(0.35, '#7c512d');
+  dockGrad.addColorStop(1, '#3d2312');
   ctx.fillStyle = dockGrad;
   ctx.fillRect(0, dockY, w, h - dockY);
-  ctx.strokeStyle = 'rgba(42, 24, 12, 0.55)';
+  // Sunlit front timber bevel highlight
+  ctx.fillStyle = 'rgba(255, 224, 178, 0.48)';
+  ctx.fillRect(0, dockY, w, 3.5);
+  ctx.strokeStyle = 'rgba(42, 24, 12, 0.62)';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(0, dockY);
@@ -520,6 +563,14 @@ function drawLakeBackdrop(ctx, w, h, g) {
     ctx.lineTo(px, h);
   }
   ctx.stroke();
+  // Brass plank nail heads
+  ctx.fillStyle = '#472a16';
+  for (let px = w * 0.05; px < w; px += w * 0.1) {
+    ctx.beginPath();
+    ctx.arc(px - 10, dockY + 10, 2.2, 0, tau);
+    ctx.arc(px + 10, dockY + 10, 2.2, 0, tau);
+    ctx.fill();
+  }
 }
 
 function drawBobberAndRipples(ctx, w, h, unit, g) {
@@ -547,37 +598,64 @@ function drawBobberAndRipples(ctx, w, h, unit, g) {
     const sinkOffset = g.bobberSink * (r * 1.95);
     const by = waterlineY + bobWave + sinkOffset;
 
+    // Soft underwater reflection of the floating bobber beneath the waterline!
+    if (g.phase !== 'bite') {
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      const refGrad = ctx.createRadialGradient(bx, waterlineY + r * 0.65, 2, bx, waterlineY + r * 0.65, r * 1.15);
+      refGrad.addColorStop(0, '#ff6a5c');
+      refGrad.addColorStop(0.55, '#d6f4ff');
+      refGrad.addColorStop(1, 'rgba(20, 110, 145, 0)');
+      ctx.fillStyle = refGrad;
+      ctx.beginPath();
+      ctx.ellipse(bx + Math.sin(g.elapsed * 4) * 2, waterlineY + r * 0.68, r * 0.92, r * 0.42, 0, 0, tau);
+      ctx.fill();
+      ctx.restore();
+    }
+
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, w, waterlineY + r * 0.35);
     ctx.clip();
 
+    // Top stick pin
     ctx.strokeStyle = '#fff9df';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.2;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(bx, by - r * 1.42);
+    ctx.moveTo(bx, by - r * 1.44);
     ctx.lineTo(bx, by - r * 0.85);
     ctx.stroke();
 
-    ctx.fillStyle = '#e8382c';
+    // 3D glossy spherical red upper hemisphere
+    const redGrad = ctx.createRadialGradient(bx - r * 0.34, by - r * 0.42, r * 0.08, bx, by, r * 1.15);
+    redGrad.addColorStop(0, '#ff7d6e');
+    redGrad.addColorStop(0.42, '#e8382c');
+    redGrad.addColorStop(1, '#8c150f');
+    ctx.fillStyle = redGrad;
     ctx.beginPath();
     ctx.arc(bx, by, r, Math.PI, 0);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = '#f8fbff';
+    // 3D glossy pearl-white lower hemisphere
+    const whiteGrad = ctx.createRadialGradient(bx - r * 0.25, by - r * 0.1, r * 0.1, bx, by + r * 0.2, r * 1.15);
+    whiteGrad.addColorStop(0, '#ffffff');
+    whiteGrad.addColorStop(0.65, '#e8f1fa');
+    whiteGrad.addColorStop(1, '#9ab4cc');
+    ctx.fillStyle = whiteGrad;
     ctx.beginPath();
     ctx.arc(bx, by, r, 0, Math.PI);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    // Glossy specular shine crescent & crisp rim
+    ctx.fillStyle = 'rgba(255,255,255,0.62)';
     ctx.beginPath();
-    ctx.ellipse(bx - r * 0.32, by - r * 0.36, r * 0.28, r * 0.16, -0.5, 0, tau);
+    ctx.ellipse(bx - r * 0.33, by - r * 0.38, r * 0.29, r * 0.15, -0.52, 0, tau);
     ctx.fill();
     ctx.strokeStyle = '#3b1c18';
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.arc(bx, by, r, 0, tau);
     ctx.stroke();
