@@ -6,12 +6,11 @@
 //   2. 3-point lighting: low-angle sunset DirectionalLight (PCFSoftShadowMap) + HemisphereLight + Rim light
 //   3. Exponential atmospheric haze (FogExp2) + procedural sky dome + PMREMGenerator IBL
 //   4. Full PBR (MeshStandardMaterial / MeshPhysicalMaterial) + procedural CanvasTextures (asphalt puddles, sidewalks, 4 building facades, clearcoat vehicles)
-//   5. Lightweight EffectComposer: RenderPass -> selective UnrealBloomPass (threshold > 1.0) -> Vignette & micro Chromatic Aberration -> OutputPass
+//   5. Lightweight EffectComposer: RenderPass -> half-res selective UnrealBloomPass (threshold > 1.0) -> OutputPass
 import * as THREE from './vendor/three/three.module.js';
 import {EffectComposer} from './vendor/three/postprocessing/EffectComposer.js';
 import {RenderPass} from './vendor/three/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from './vendor/three/postprocessing/UnrealBloomPass.js';
-import {ShaderPass} from './vendor/three/postprocessing/ShaderPass.js';
 import {OutputPass} from './vendor/three/postprocessing/OutputPass.js';
 import {RoomEnvironment} from './vendor/three/environments/RoomEnvironment.js';
 import {
@@ -22,7 +21,6 @@ import {
 } from './swing-textures.js?v=1';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
-const lerp = (a, b, t) => a + (b - a) * t;
 const CANYON_HALF_W = 22.5;
 const HERO_Z = -15.0;
 
@@ -43,7 +41,7 @@ export const SCENE_LIGHTING_PRESETS = {
     rimColor: '#90c2ff',
     rimIntensity: 0.65,
     fogColor: '#c88660',
-    fogDensity: 0.0034,
+    fogDensity: 0.0045,
     bloomStrength: 0.32,
     bloomRadius: 0.42,
     bloomThreshold: 1.15
@@ -62,7 +60,7 @@ export const SCENE_LIGHTING_PRESETS = {
     rimColor: '#c9f5b5',
     rimIntensity: 0.55,
     fogColor: '#b7d4a6',
-    fogDensity: 0.0048,
+    fogDensity: 0.0052,
     bloomStrength: 0.28,
     bloomRadius: 0.40,
     bloomThreshold: 1.10
@@ -81,7 +79,7 @@ export const SCENE_LIGHTING_PRESETS = {
     rimColor: '#ffcf9e',
     rimIntensity: 0.60,
     fogColor: '#d99e78',
-    fogDensity: 0.0043,
+    fogDensity: 0.0048,
     bloomStrength: 0.30,
     bloomRadius: 0.40,
     bloomThreshold: 1.10
@@ -100,52 +98,16 @@ export const SCENE_LIGHTING_PRESETS = {
     rimColor: '#fff2cc',
     rimIntensity: 0.65,
     fogColor: '#dfdfe8',
-    fogDensity: 0.0038,
+    fogDensity: 0.0044,
     bloomStrength: 0.30,
     bloomRadius: 0.45,
     bloomThreshold: 1.12
   }
 };
 
-// Lightweight post-processing shader: subtle cinematic radial vignette + micro edge chromatic aberration
-const CinematicPostShader = {
-  uniforms: {
-    tDiffuse: {value: null},
-    uVignetteDarkness: {value: 0.26},
-    uVignetteOffset: {value: 1.14},
-    uChromatic: {value: 0.0012}
-  },
-  vertexShader: /* glsl */`
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse;
-    uniform float uVignetteDarkness;
-    uniform float uVignetteOffset;
-    uniform float uChromatic;
-    varying vec2 vUv;
-    void main() {
-      vec2 centered = vUv - 0.5;
-      float dist = length(centered);
-      vec2 caOff = centered * dist * uChromatic;
-      float r = texture2D(tDiffuse, vUv + caOff).r;
-      float g = texture2D(tDiffuse, vUv).g;
-      float b = texture2D(tDiffuse, vUv - caOff).b;
-      vec3 col = vec3(r, g, b);
-      float vig = smoothstep(uVignetteOffset, 0.35, dist);
-      col *= mix(1.0 - uVignetteDarkness, 1.0, vig);
-      gl_FragColor = vec4(col, 1.0);
-    }
-  `
-};
-
 // Procedural sunset/atmospheric gradient sky sphere shader
 function createSkyDome(preset) {
-  const geo = new THREE.SphereGeometry(420, 24, 16);
+  const geo = new THREE.SphereGeometry(250, 20, 14);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -357,12 +319,10 @@ function createVehicleMesh(shared) {
   });
 
   const lower = new THREE.Mesh(shared.boxGeo, bodyMat);
-  lower.castShadow = true;
   lower.receiveShadow = true;
   group.add(lower);
 
   const cabin = new THREE.Mesh(shared.boxGeo, shared.carGlassMat);
-  cabin.castShadow = true;
   group.add(cabin);
 
   // Four rubber wheels
@@ -399,37 +359,17 @@ function createVehicleMesh(shared) {
   };
 }
 
-// Build a roadside metallic streetlamp + warm glowing HDR bulb
-function createStreetlamp(shared) {
-  const group = new THREE.Group();
-  const pole = new THREE.Mesh(shared.poleGeo, shared.metalDarkMat);
-  pole.position.y = 5.5;
-  pole.castShadow = true;
-  group.add(pole);
-
-  const arm = new THREE.Mesh(shared.boxGeo, shared.metalDarkMat);
-  arm.scale.set(2.4, 0.16, 0.16);
-  arm.position.set(1.1, 10.9, 0);
-  group.add(arm);
-
-  const lamp = new THREE.Mesh(shared.boxGeo, shared.lampGlowMat);
-  lamp.scale.set(0.95, 0.24, 0.42);
-  lamp.position.set(2.15, 10.75, 0);
-  group.add(lamp);
-  return group;
-}
-
 class Swing3DRenderer {
   constructor() {
     this.canvas = document.createElement('canvas');
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
-      antialias: false, // MSAA handled cleanly by EffectComposer/pixelRatio; crisp & fast on mobile GPU
+      antialias: false, // Crisp & fast on mobile/desktop GPU with EffectComposer
       powerPreference: 'high-performance',
       alpha: false
     });
     const isMobile = typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 760;
-    this.maxDpr = isMobile ? 1.35 : 1.6;
+    this.maxDpr = isMobile ? 1.25 : 1.5;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = SCENE_LIGHTING_PRESETS.city.exposure;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -437,7 +377,7 @@ class Swing3DRenderer {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.5, 520);
+    this.camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.5, 290);
     this.scene.fog = new THREE.FogExp2(SCENE_LIGHTING_PRESETS.city.fogColor, SCENE_LIGHTING_PRESETS.city.fogDensity);
 
     // 1. IBL Environment via PMREMGenerator + RoomEnvironment blended with sunset ambiance
@@ -450,16 +390,15 @@ class Swing3DRenderer {
     roomEnv.dispose();
     pmrem.dispose();
 
-    // 2. Three-Point + Hemisphere Lighting Rig
-    this.hemiLight = new THREE.HemisphereLight('#7fb5ff', '#4a3930', 0.95);
+    // 2. Three-Point + Hemisphere Lighting Rig (castShadow strictly on primary sunLight)
+    this.hemiLight = new THREE.HemisphereLight('#73acf2', '#453126', 0.92);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight('#ffc98a', 2.85);
+    this.sunLight = new THREE.DirectionalLight('#ffba6b', 2.65);
     this.sunLight.castShadow = true;
-    const shadowSize = isMobile ? 1024 : 2048;
-    this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
+    this.sunLight.shadow.mapSize.set(1024, 1024);
     this.sunLight.shadow.camera.near = 5;
-    this.sunLight.shadow.camera.far = 260;
+    this.sunLight.shadow.camera.far = 220;
     const d = 95;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
@@ -646,78 +585,84 @@ class Swing3DRenderer {
       envMapIntensity: set.glass ? 1.65 : 1.05
     }));
 
-    // 5. Ground Road, Sidewalks, Stream/River & Cloud Deck
-    this.roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(CANYON_HALF_W * 1.62, 460), this.shared.asphaltMat);
+    // 5. Ground Road, Sidewalks, Stream/River & Cloud Deck (tightened to camera.far)
+    this.asphaltTex.map.repeat.y = 6;
+    this.asphaltTex.roughnessMap.repeat.y = 6;
+    this.asphaltTex.bumpMap.repeat.y = 6;
+    this.sidewalkTex.map.repeat.y = 10;
+    this.sidewalkTex.roughnessMap.repeat.y = 10;
+    this.sidewalkTex.bumpMap.repeat.y = 10;
+
+    this.roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(CANYON_HALF_W * 1.62, 270), this.shared.asphaltMat);
     this.roadMesh.rotation.x = -Math.PI * 0.5;
-    this.roadMesh.position.set(0, 0, -200);
+    this.roadMesh.position.set(0, 0, -120);
     this.roadMesh.receiveShadow = true;
     this.scene.add(this.roadMesh);
 
-    this.sidewalkL = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.45, 460), this.shared.sidewalkMat);
-    this.sidewalkL.position.set(-CANYON_HALF_W * 0.96, 0.22, -200);
+    this.sidewalkL = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.45, 270), this.shared.sidewalkMat);
+    this.sidewalkL.position.set(-CANYON_HALF_W * 0.96, 0.22, -120);
     this.sidewalkL.receiveShadow = true;
-    this.sidewalkR = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.45, 460), this.shared.sidewalkMat);
-    this.sidewalkR.position.set(CANYON_HALF_W * 0.96, 0.22, -200);
+    this.sidewalkR = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.45, 270), this.shared.sidewalkMat);
+    this.sidewalkR.position.set(CANYON_HALF_W * 0.96, 0.22, -120);
     this.sidewalkR.receiveShadow = true;
     this.scene.add(this.sidewalkL, this.sidewalkR);
 
-    this.streamMesh = new THREE.Mesh(new THREE.PlaneGeometry(16, 460), this.shared.waterMat);
+    this.streamMesh = new THREE.Mesh(new THREE.PlaneGeometry(16, 270), this.shared.waterMat);
     this.streamMesh.rotation.x = -Math.PI * 0.5;
-    this.streamMesh.position.set(0, 0.08, -200);
+    this.streamMesh.position.set(0, 0.08, -120);
     this.streamMesh.receiveShadow = true;
     this.streamMesh.visible = false;
     this.scene.add(this.streamMesh);
 
-    // 6. Reusable Object Pools (Zero per-frame GC!)
+    // 6. Reusable Object Pools + InstancedMesh Batches (cuts ~190+ draw calls!)
     this.propPool = [];
     for (let i = 0; i < 24; i++) {
-      const group = new THREE.Group();
-      // Main building/cliff/trunk volume
       const mainMesh = new THREE.Mesh(this.shared.boxGeo, this.buildingMats[i % 4]);
       mainMesh.castShadow = true;
       mainMesh.receiveShadow = true;
-      group.add(mainMesh);
-      // Rooftop cap + rooftop HVAC box + neon sign bar + foliage crown (toggled per env)
-      const roof = new THREE.Mesh(this.shared.boxGeo, this.shared.roofMat);
-      roof.receiveShadow = true;
-      group.add(roof);
-      const hvac = new THREE.Mesh(this.shared.boxGeo, this.shared.metalDarkMat);
-      group.add(hvac);
+      mainMesh.visible = false;
       const neon = new THREE.Mesh(this.shared.boxGeo, this.shared.neonMats[i % 3]);
-      group.add(neon);
-      const crownA = new THREE.Mesh(this.shared.sphereGeo, this.shared.canopyMat);
-      const crownB = new THREE.Mesh(this.shared.sphereGeo, this.shared.canopyMat);
-      crownA.castShadow = true;
-      group.add(crownA, crownB);
-      const spire = new THREE.Mesh(this.shared.coneGeo, this.shared.spireMat);
-      group.add(spire);
-      const beacon = new THREE.Mesh(this.shared.sphereGeo, this.shared.beaconMat);
-      group.add(beacon);
-
-      group.visible = false;
-      this.scene.add(group);
-      this.propPool.push({group, mainMesh, roof, hvac, neon, crownA, crownB, spire, beacon});
+      neon.visible = false;
+      this.scene.add(mainMesh, neon);
+      this.propPool.push({mainMesh, neon});
     }
 
-    // Distant skyline backdrop silhouettes flanking the sunlit boulevard corridor (6 towers at Z = -285)
-    this.skylineGroup = new THREE.Group();
-    const skySpecs = [[-66, 132, 22], [-42, 160, 22], [-24, 86, 18], [24, 92, 18], [44, 166, 22], [68, 126, 20]];
+    const makeInst = (geo, mat, maxCount, receiveShadow = false) => {
+      const inst = new THREE.InstancedMesh(geo, mat, maxCount);
+      inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      inst.frustumCulled = false;
+      inst.receiveShadow = receiveShadow;
+      inst.count = 0;
+      this.scene.add(inst);
+      return inst;
+    };
+
+    // Batched rooftop slabs, HVAC units, aviation beacons, foliage/cloud crowns, and spires
+    this.roofInst = makeInst(this.shared.boxGeo, this.shared.roofMat, 24, true);
+    this.hvacInst = makeInst(this.shared.boxGeo, this.shared.metalDarkMat, 24);
+    this.beaconInst = makeInst(this.shared.sphereGeo, this.shared.beaconMat, 24);
+    this.crownInst = makeInst(this.shared.sphereGeo, this.shared.canopyMat, 48);
+    this.spireInst = makeInst(this.shared.coneGeo, this.shared.spireMat, 24);
+
+    // Batched distant skyline backdrop silhouettes (6 towers -> 1 draw call at Z = -235)
+    this.tmpObj = new THREE.Object3D();
+    this.skylineInst = new THREE.InstancedMesh(this.shared.boxGeo, this.buildingMats[0], 6);
+    this.skylineInst.frustumCulled = false;
+    const skySpecs = [[-62, 126, 22], [-40, 152, 22], [-23, 84, 18], [23, 90, 18], [42, 158, 22], [64, 120, 20]];
     skySpecs.forEach(([sx, sh, sw], idx) => {
-      const m = new THREE.Mesh(this.shared.boxGeo, this.buildingMats[idx % 4]);
-      m.scale.set(sw, sh, 18);
-      m.position.set(sx, sh * 0.5, -285);
-      this.skylineGroup.add(m);
+      this.tmpObj.position.set(sx, sh * 0.5, -235);
+      this.tmpObj.rotation.set(0, 0, 0);
+      this.tmpObj.scale.set(sw, sh, 18);
+      this.tmpObj.updateMatrix();
+      this.skylineInst.setMatrixAt(idx, this.tmpObj.matrix);
     });
-    this.scene.add(this.skylineGroup);
+    this.skylineInst.instanceMatrix.needsUpdate = true;
+    this.scene.add(this.skylineInst);
 
-    // Streetlamps pool (16 lamps along left & right sidewalks in city mode)
-    this.lampPool = [];
-    for (let i = 0; i < 16; i++) {
-      const lamp = createStreetlamp(this.shared);
-      lamp.visible = false;
-      this.scene.add(lamp);
-      this.lampPool.push(lamp);
-    }
+    // Batched roadside streetlamps (16 lamps × 3 parts -> 3 draw calls total!)
+    this.lampPoleInst = makeInst(this.shared.poleGeo, this.shared.metalDarkMat, 16);
+    this.lampArmInst = makeInst(this.shared.boxGeo, this.shared.metalDarkMat, 16);
+    this.lampGlobeInst = makeInst(this.shared.boxGeo, this.shared.lampGlowMat, 16);
 
     // Vehicle / mover pool (16 clearcoated PBR vehicles / canyon rafts / forest boulders)
     this.vehiclePool = [];
@@ -728,16 +673,10 @@ class Swing3DRenderer {
       this.vehiclePool.push(v);
     }
 
-    // Aerial golden torus rings pool (8 rings)
-    this.ringPool = [];
-    for (let i = 0; i < 8; i++) {
-      const rm = new THREE.Mesh(this.shared.ringGeo, this.shared.ringMat);
-      rm.visible = false;
-      this.scene.add(rm);
-      this.ringPool.push(rm);
-    }
+    // Batched aerial golden torus rings (8 rings -> 1 draw call!)
+    this.ringInst = makeInst(this.shared.ringGeo, this.shared.ringMat, 8);
 
-    // Launch platform + 3D Finish Station Portal
+    // Launch platform + 3D Finish Station Portal (reuse single finishBannerTex)
     this.launchPlatform = new THREE.Mesh(this.shared.boxGeo, this.shared.roofMat);
     this.launchPlatform.receiveShadow = true;
     this.scene.add(this.launchPlatform);
@@ -755,10 +694,11 @@ class Swing3DRenderer {
     const fStripR = new THREE.Mesh(this.shared.boxGeo, this.shared.ringMat);
     fStripR.scale.set(0.9, 92, 4.0);
     fStripR.position.set(CANYON_HALF_W * 0.92, 46, 0);
+    this.finishBannerTex = createFinishBannerTexture();
     const fBannerMat = new THREE.MeshStandardMaterial({
-      map: createFinishBannerTexture(),
+      map: this.finishBannerTex,
       emissive: '#ffffff',
-      emissiveMap: createFinishBannerTexture(),
+      emissiveMap: this.finishBannerTex,
       emissiveIntensity: 0.65,
       roughness: 0.35
     });
@@ -786,23 +726,21 @@ class Swing3DRenderer {
       this.scene.add(h.root, h.leftRopeMesh, h.rightRopeMesh);
     }
 
-    // 7. Post-Processing Pipeline (EffectComposer with HDR HalfFloatTarget)
+    // 7. Lean Post-Processing Pipeline: RenderPass -> Half-Res Selective Bloom -> ACES OutputPass
     const targetType = this.renderer.capabilities.isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType;
     this.renderTarget = new THREE.WebGLRenderTarget(640, 360, {type: targetType});
     this.composer = new EffectComposer(this.renderer, this.renderTarget);
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(640, 360),
+      new THREE.Vector2(320, 180),
       SCENE_LIGHTING_PRESETS.city.bloomStrength,
       SCENE_LIGHTING_PRESETS.city.bloomRadius,
       SCENE_LIGHTING_PRESETS.city.bloomThreshold
     );
-    this.cinematicPass = new ShaderPass(CinematicPostShader);
     this.outputPass = new OutputPass();
 
     this.composer.addPass(this.renderPass);
     this.composer.addPass(this.bloomPass);
-    this.composer.addPass(this.cinematicPass);
     this.composer.addPass(this.outputPass);
 
     this.activeEnv = '';
@@ -837,7 +775,7 @@ class Swing3DRenderer {
     this.skyDome.material.uniforms.uHorizon.value.set(p.skyHorizon);
     this.skyDome.material.uniforms.uSunDir.value.set(env === 'city' ? -0.10 : p.sunPos[0] * 0.008, env === 'city' ? 0.14 : 0.24, -0.98).normalize();
 
-    // Swap ground materials per scene
+    // Swap ground & instanced crown materials per scene
     if (env === 'city') {
       this.roadMesh.material = this.shared.asphaltMat;
       this.sidewalkL.visible = true;
@@ -845,13 +783,14 @@ class Swing3DRenderer {
       this.sidewalkL.material = this.shared.sidewalkMat;
       this.sidewalkR.material = this.shared.sidewalkMat;
       this.streamMesh.visible = false;
-      this.skylineGroup.visible = true;
+      this.skylineInst.visible = true;
     } else if (env === 'forest') {
       this.roadMesh.material = this.shared.forestFloorMat;
       this.sidewalkL.visible = false;
       this.sidewalkR.visible = false;
       this.streamMesh.visible = true;
-      this.skylineGroup.visible = false;
+      this.skylineInst.visible = false;
+      this.crownInst.material = this.shared.canopyMat;
     } else if (env === 'canyon') {
       this.roadMesh.material = this.shared.waterMat;
       this.sidewalkL.visible = true;
@@ -859,13 +798,14 @@ class Swing3DRenderer {
       this.sidewalkL.material = this.shared.rockMat;
       this.sidewalkR.material = this.shared.rockMat;
       this.streamMesh.visible = false;
-      this.skylineGroup.visible = false;
+      this.skylineInst.visible = false;
     } else {
       this.roadMesh.material = this.shared.cloudFloorMat;
       this.sidewalkL.visible = false;
       this.sidewalkR.visible = false;
       this.streamMesh.visible = false;
-      this.skylineGroup.visible = false;
+      this.skylineInst.visible = false;
+      this.crownInst.material = this.shared.cloudMat;
     }
   }
 
@@ -878,7 +818,7 @@ class Swing3DRenderer {
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(dpr);
     this.composer.setSize(w, h);
-    this.bloomPass.setSize(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
+    this.bloomPass.setSize(Math.max(1, Math.floor(w * dpr * 0.5)), Math.max(1, Math.floor(h * dpr * 0.5)));
     this.camera.aspect = w / Math.max(1, h);
     this.camera.fov = w < h ? 68 : 56;
     this.camera.updateProjectionMatrix();
@@ -911,20 +851,30 @@ class Swing3DRenderer {
     this.sidewalkTex.bumpMap.offset.y = -(g.worldZ * 0.036) % 1;
     this.natureTex.waterBump.offset.y = -(g.worldZ * 0.032 + g.elapsed * 0.04) % 1;
 
-    // 1. Sync Canyon Buildings / Trees / Cliffs / Cloud Pillars from g.props
+    const pushInst = (inst, idx, x, y, z, sx, sy, sz, ry = 0) => {
+      this.tmpObj.position.set(x, y, z);
+      this.tmpObj.rotation.set(0, ry, 0);
+      this.tmpObj.scale.set(sx, sy, sz);
+      this.tmpObj.updateMatrix();
+      inst.setMatrixAt(idx, this.tmpObj.matrix);
+    };
+
+    // 1. Sync Canyon Buildings / Trees / Cliffs / Cloud Pillars from g.props (batched with InstancedMesh!)
+    let roofN = 0, hvacN = 0, beaconN = 0, crownN = 0, spireN = 0;
     for (let i = 0; i < this.propPool.length; i++) {
       const slot = this.propPool[i];
       const prop = g.props[i];
       if (!prop) {
-        slot.group.visible = false;
+        slot.mainMesh.visible = false;
+        slot.neon.visible = false;
         continue;
       }
       const relZ = (prop.z + prop.depth * 0.5) - g.worldZ;
-      if (relZ < -26 || relZ > 245) {
-        slot.group.visible = false;
+      if (relZ < -26 || relZ > 225) {
+        slot.mainMesh.visible = false;
+        slot.neon.visible = false;
         continue;
       }
-      slot.group.visible = true;
       const s = prop.side;
       const wallW = 24;
       const innerEdge = CANYON_HALF_W * (1.02 + prop.setback * 0.04);
@@ -938,85 +888,74 @@ class Swing3DRenderer {
         slot.mainMesh.position.set(px, prop.height * 0.5, pz);
         slot.mainMesh.visible = true;
 
-        // 3D Rooftop slab + HVAC box + optional blinking aviation beacon
-        slot.roof.visible = true;
-        slot.roof.scale.set(wallW + 0.6, 1.2, prop.depth + 0.6);
-        slot.roof.position.set(px, prop.height + 0.6, pz);
+        pushInst(this.roofInst, roofN++, px, prop.height + 0.6, pz, wallW + 0.6, 1.2, prop.depth + 0.6);
+        pushInst(this.hvacInst, hvacN++, px - s * 4.5, prop.height + 2.4, pz, 5.5, 3.2, 6.2);
 
-        slot.hvac.visible = true;
-        slot.hvac.scale.set(5.5, 3.2, 6.2);
-        slot.hvac.position.set(px - s * 4.5, prop.height + 2.4, pz);
-
-        // Ground-floor storefront neon sign (triggers selective Bloom & reflects in asphalt puddles!)
         slot.neon.visible = prop.hasAwning;
-        slot.neon.scale.set(0.45, 1.1, prop.depth * 0.42);
-        slot.neon.position.set(s * (innerEdge - 0.25), 8.2, pz);
+        if (prop.hasAwning) {
+          slot.neon.scale.set(0.45, 1.1, prop.depth * 0.42);
+          slot.neon.position.set(s * (innerEdge - 0.25), 8.2, pz);
+        }
 
-        slot.beacon.visible = prop.height > 125 && Math.sin(g.elapsed * 4.5 + prop.seed) > 0.1;
-        slot.beacon.scale.setScalar(0.55);
-        slot.beacon.position.set(px - s * 5.0, prop.height + 4.8, pz);
-
-        slot.crownA.visible = false;
-        slot.crownB.visible = false;
-        slot.spire.visible = false;
+        if (prop.height > 125 && Math.sin(g.elapsed * 4.5 + prop.seed) > 0.1) {
+          pushInst(this.beaconInst, beaconN++, px - s * 5.0, prop.height + 4.8, pz, 0.55, 0.55, 0.55);
+        }
       } else if (g.env === 'forest') {
         slot.mainMesh.material = this.shared.barkMat;
         slot.mainMesh.scale.set(6.5, prop.height, 6.5);
         slot.mainMesh.position.set(s * (innerEdge + 3.2), prop.height * 0.5, pz);
         slot.mainMesh.visible = true;
-        slot.crownA.visible = true;
-        slot.crownA.material = this.shared.canopyMat;
-        slot.crownA.scale.set(16, 12, 16);
-        slot.crownA.position.set(s * (innerEdge - 2.0), prop.height * 0.86, pz);
-        slot.crownB.visible = true;
-        slot.crownB.material = this.shared.canopyMat;
-        slot.crownB.scale.set(13, 10, 13);
-        slot.crownB.position.set(s * (innerEdge + 4.0), prop.height * 0.68, pz - 4);
-        slot.roof.visible = slot.hvac.visible = slot.neon.visible = slot.spire.visible = slot.beacon.visible = false;
+        slot.neon.visible = false;
+        pushInst(this.crownInst, crownN++, s * (innerEdge - 2.0), prop.height * 0.86, pz, 16, 12, 16);
+        pushInst(this.crownInst, crownN++, s * (innerEdge + 4.0), prop.height * 0.68, pz - 4, 13, 10, 13);
       } else if (g.env === 'canyon') {
         slot.mainMesh.material = this.shared.rockMat;
         slot.mainMesh.scale.set(wallW, prop.height, prop.depth);
         slot.mainMesh.position.set(px, prop.height * 0.5, pz);
         slot.mainMesh.visible = true;
-        slot.roof.visible = slot.hvac.visible = slot.neon.visible = slot.crownA.visible = slot.crownB.visible = slot.spire.visible = slot.beacon.visible = false;
+        slot.neon.visible = false;
       } else {
-        // Cloud Kingdom: puffy cumulus pillars + floating golden spires
         slot.mainMesh.visible = false;
-        slot.crownA.visible = true;
-        slot.crownA.material = this.shared.cloudMat;
-        slot.crownA.scale.set(18, 10, 18);
-        slot.crownA.position.set(s * (innerEdge + 4), prop.height * 0.62, pz);
-        slot.crownB.visible = true;
-        slot.crownB.material = this.shared.cloudMat;
-        slot.crownB.scale.set(15, 9, 15);
-        slot.crownB.position.set(s * (innerEdge + 2), prop.height * 0.80, pz);
-        slot.spire.visible = prop.hasSpire;
-        slot.spire.scale.set(5, 22, 5);
-        slot.spire.position.set(s * (innerEdge + 2), prop.height * 0.96, pz);
-        slot.roof.visible = slot.hvac.visible = slot.neon.visible = slot.beacon.visible = false;
+        slot.neon.visible = false;
+        pushInst(this.crownInst, crownN++, s * (innerEdge + 4), prop.height * 0.62, pz, 18, 10, 18);
+        pushInst(this.crownInst, crownN++, s * (innerEdge + 2), prop.height * 0.80, pz, 15, 9, 15);
+        if (prop.hasSpire) {
+          pushInst(this.spireInst, spireN++, s * (innerEdge + 2), prop.height * 0.96, pz, 5, 22, 5);
+        }
       }
     }
+    const commitInst = (inst, count) => {
+      inst.count = count;
+      inst.visible = count > 0;
+      if (count > 0) inst.instanceMatrix.needsUpdate = true;
+    };
+    commitInst(this.roofInst, roofN);
+    commitInst(this.hvacInst, hvacN);
+    commitInst(this.beaconInst, beaconN);
+    commitInst(this.crownInst, crownN);
+    commitInst(this.spireInst, spireN);
 
-    // 2. Sync Roadside Streetlamps in City Mode
-    const lampSpacing = 32;
-    const lampBase = Math.floor(g.worldZ / lampSpacing) * lampSpacing;
-    for (let i = 0; i < this.lampPool.length; i++) {
-      const lamp = this.lampPool[i];
-      if (g.env !== 'city') {
-        lamp.visible = false;
-        continue;
+    // 2. Sync Roadside Streetlamps in City Mode (batched into 3 InstancedMeshes!)
+    let lampN = 0;
+    if (g.env === 'city') {
+      const lampSpacing = 32;
+      const lampBase = Math.floor(g.worldZ / lampSpacing) * lampSpacing;
+      for (let i = 0; i < 16; i++) {
+        const pairIdx = Math.floor(i / 2);
+        const side = i % 2 === 0 ? -1 : 1;
+        const lz = lampBase + (pairIdx + 1) * lampSpacing - g.worldZ;
+        if (lz < -8 || lz > 225) continue;
+        const lx = side * (CANYON_HALF_W * 0.85);
+        const inward = -side; // Arm extends inward toward street center
+        pushInst(this.lampPoleInst, lampN, lx, 5.9, -lz, 1, 1, 1);
+        pushInst(this.lampArmInst, lampN, lx + inward * 1.1, 11.3, -lz, 2.4, 0.16, 0.16);
+        pushInst(this.lampGlobeInst, lampN, lx + inward * 2.15, 11.15, -lz, 0.95, 0.24, 0.42);
+        lampN++;
       }
-      const pairIdx = Math.floor(i / 2);
-      const side = i % 2 === 0 ? -1 : 1;
-      const lz = lampBase + (pairIdx + 1) * lampSpacing - g.worldZ;
-      if (lz < -8 || lz > 240) {
-        lamp.visible = false;
-        continue;
-      }
-      lamp.visible = true;
-      lamp.position.set(side * (CANYON_HALF_W * 0.85), 0.4, -lz);
-      lamp.rotation.y = side < 0 ? 0 : Math.PI;
     }
+    commitInst(this.lampPoleInst, lampN);
+    commitInst(this.lampArmInst, lampN);
+    commitInst(this.lampGlobeInst, lampN);
 
     // 3. Sync Clearcoat PBR Vehicles / Canyon Rafts / Forest Boulders from g.movers
     for (let i = 0; i < this.vehiclePool.length; i++) {
@@ -1027,7 +966,7 @@ class Swing3DRenderer {
         continue;
       }
       const rz = m.z - g.worldZ;
-      if (rz < 2 || rz > 215) {
+      if (rz < 2 || rz > 205) {
         v.group.visible = false;
         continue;
       }
@@ -1093,25 +1032,18 @@ class Swing3DRenderer {
       }
     }
 
-    // 4. Sync Golden PBR Aerial Torus Rings
-    for (let i = 0; i < this.ringPool.length; i++) {
-      const rm = this.ringPool[i];
+    // 4. Sync Golden PBR Aerial Torus Rings (batched into 1 InstancedMesh!)
+    let ringN = 0;
+    for (let i = 0; i < Math.min(8, g.rings.length); i++) {
       const r = g.rings[i];
-      if (!r || r.collectedBy !== -1) {
-        rm.visible = false;
-        continue;
-      }
+      if (!r || r.collectedBy !== -1) continue;
       const rz = r.z - g.worldZ;
-      if (rz < 2 || rz > 205) {
-        rm.visible = false;
-        continue;
-      }
-      rm.visible = true;
+      if (rz < 2 || rz > 200) continue;
       const pulse = 1 + 0.06 * Math.sin(g.elapsed * 6 + r.pulse);
-      rm.scale.setScalar(pulse);
-      rm.position.set(r.lane * CANYON_HALF_W * 0.60, r.alt, -rz);
-      rm.rotation.y = Math.sin(g.elapsed * 2 + r.pulse) * 0.25;
+      const ry = Math.sin(g.elapsed * 2 + r.pulse) * 0.25;
+      pushInst(this.ringInst, ringN++, r.lane * CANYON_HALF_W * 0.60, r.alt, -rz, pulse, pulse, pulse, ry);
     }
+    commitInst(this.ringInst, ringN);
 
     // 5. Launch Platform & 3D Finish Station Portal
     const ledgeRelZ = 14 - g.worldZ;
@@ -1122,7 +1054,7 @@ class Swing3DRenderer {
     }
 
     const remRelZ = (g.targetDistance - g.distance) / 3.2;
-    this.finishGroup.visible = remRelZ > -15 && remRelZ < 280;
+    this.finishGroup.visible = remRelZ > -15 && remRelZ < 240;
     if (this.finishGroup.visible) {
       this.finishGroup.position.set(0, 0, -remRelZ);
     }
@@ -1187,11 +1119,7 @@ class Swing3DRenderer {
       syncRope(hr.rightRope, hm.rightArm.hand, hm.rightRopeMesh);
     }
 
-    // Subtle speed-reactive edge chromatic aberration for exhilarating swing feel
-    const speedFactor = clamp((g.vz - 28) / 24, 0, 1);
-    this.cinematicPass.uniforms.uChromatic.value = lerp(0.0010, 0.0020, speedFactor);
-
-    // Render full HDR + selective Bloom + Vignette/CA + ACESFilmic OutputPass!
+    // Render full HDR + half-res selective Bloom + ACESFilmic OutputPass!
     this.composer.render();
 
     // Composite seamlessly onto the existing 2D gameplay canvas (HUD draws cleanly on top!)
@@ -1200,6 +1128,32 @@ class Swing3DRenderer {
   }
 
   dispose() {
+    const geos = new Set();
+    const mats = new Set();
+    const texs = new Set();
+    const collectTex = t => { if (t?.dispose) texs.add(t); };
+    this.scene?.traverse(obj => {
+      if (obj.geometry) geos.add(obj.geometry);
+      if (obj.material) {
+        const list = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of list) {
+          mats.add(m);
+          collectTex(m.map);
+          collectTex(m.roughnessMap);
+          collectTex(m.bumpMap);
+          collectTex(m.emissiveMap);
+        }
+      }
+    });
+    for (const set of [this.asphaltTex, this.sidewalkTex, this.natureTex, ...(this.buildingTexSets || [])]) {
+      if (set) Object.values(set).forEach(collectTex);
+    }
+    collectTex(this.finishBannerTex);
+    geos.forEach(g => g.dispose());
+    mats.forEach(m => m.dispose());
+    texs.forEach(t => t.dispose());
+    this.bloomPass?.dispose?.();
+    this.outputPass?.dispose?.();
     this.composer?.dispose();
     this.renderTarget?.dispose();
     this.envRT?.dispose();
