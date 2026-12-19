@@ -1,12 +1,15 @@
-// Sculpted Anatomical PBR 3D Superhero Builder for Sky Swing (高空穿梭).
-// 100% procedural (zero external 3D models or image downloads):
-//   - Lofted multi-ring anatomical torso (trapezius, scapulae, spine groove, V-lats, waist, glutes)
-//   - 512x512 Spider-suit PBR CanvasTextures (deep crimson webbed shoulder yoke, midnight-navy mid-back
-//     with crimson 8-legged back spider emblem, tailored waist belt, woven athletic micro-textile bump)
-//   - Fog-immune MeshPhysicalMaterial with fabric rim sheen so the hero stays deep & crisp against golden haze
-//   - Seamless deltoid/biceps/forearm arms with gunmetal-silver web-shooter cuffs & splayed 5-finger hands
-//   - Knee-jointed muscular thighs & contoured crimson boots with dark soles in asymmetric mid-air tuck
-//   - Braided organic white spider-silk web strands
+// High-Detail Sculpted Anatomical PBR 3D Superhero Builder for Sky Swing (高空穿梭).
+// 100% procedural (zero external 3D models or downloaded assets), tuned for 60fps on GitHub Pages:
+//   - Catmull-Rom spline-subdivided anatomical lofts (36 radial segs torso, 24 head, 20 limbs)
+//   - 1024x1024 Torso + 512x512 Mask/Arm/Leg/Boot procedural PBR maps with true mathematical
+//     Sobel Tangent-Space Normal Maps (real 3D scapulae, spine groove, lats, glutes, seam bevels,
+//     raised 8-legged back spider emblem, fine recessed webbing, and subtle micro-hex fabric weave)
+//   - Custom GGX PBR + Golden Sunset Backlit Rim ShaderMaterial (crisp warm sunset rim halo around
+//     head, deltoids, arms, waist & legs with rich velvety crimson & deep midnight-navy depth)
+//   - Sculpted deltoid/bicep/forearm arms, detailed gunmetal-silver web-shooter gauntlets,
+//     and contoured palms with 5 articulated 2-joint curved fingers
+//   - Seamless pelvis-to-thigh silhouette, muscular calves, contoured curved superhero boots,
+//     and double-strand braided organic spider-silk webs
 import * as THREE from './vendor/three/three.module.js';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
@@ -18,10 +21,10 @@ function makeCanvas(w, h) {
   return c;
 }
 
-function finalizeTex(canvas, {srgb = false, repeatX = 1, repeatY = 1, anisotropy = 4} = {}) {
+function finalizeTex(canvas, {srgb = false, repeatX = 1, repeatY = 1, wrapT = THREE.ClampToEdgeWrapping, anisotropy = 4} = {}) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.wrapT = wrapT;
   tex.repeat.set(repeatX, repeatY);
   tex.anisotropy = anisotropy;
   tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -29,10 +32,96 @@ function finalizeTex(canvas, {srgb = false, repeatX = 1, repeatY = 1, anisotropy
   return tex;
 }
 
-// Smooth anatomical lofted mesh builder.
+// Convert a grayscale height canvas into a true smooth Tangent-Space Normal Map via 3x3 Sobel filter
+function heightCanvasToNormalCanvas(heightCanvas, strength = 2.6) {
+  const w = heightCanvas.width;
+  const h = heightCanvas.height;
+  const src = heightCanvas.getContext('2d').getImageData(0, 0, w, h).data;
+  const outC = makeCanvas(w, h);
+  const outCtx = outC.getContext('2d');
+  const outImg = outCtx.createImageData(w, h);
+  const dst = outImg.data;
+
+  const sample = (x, y) => {
+    const wx = ((x % w) + w) % w;
+    const wy = clamp(y, 0, h - 1);
+    return src[(wy * w + wx) * 4] / 255.0;
+  };
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const tl = sample(x - 1, y - 1);
+      const t  = sample(x,     y - 1);
+      const tr = sample(x + 1, y - 1);
+      const l  = sample(x - 1, y);
+      const r  = sample(x + 1, y);
+      const bl = sample(x - 1, y + 1);
+      const b  = sample(x,     y + 1);
+      const br = sample(x + 1, y + 1);
+
+      const dX = (tr + 2 * r + br) - (tl + 2 * l + bl);
+      const dY = (bl + 2 * b + br) - (tl + 2 * t + tr);
+      let nx = -dX * strength;
+      let ny =  dY * strength; // Flip Y for OpenGL tangent-space V-up
+      let nz =  1.0;
+      const invLen = 1.0 / Math.hypot(nx, ny, nz);
+      nx *= invLen; ny *= invLen; nz *= invLen;
+
+      const idx = (y * w + x) * 4;
+      dst[idx]     = Math.round((nx * 0.5 + 0.5) * 255);
+      dst[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      dst[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      dst[idx + 3] = 255;
+    }
+  }
+  outCtx.putImageData(outImg, 0, 0);
+  return outC;
+}
+
+// Catmull-Rom scalar interpolation for buttery-smooth C1 organic anatomical lofts
+function catmullRom(p0, p1, p2, p3, t) {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return 0.5 * (
+    (2 * p1) +
+    (-p0 + p2) * t +
+    (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+    (-p0 + 3 * p1 - 3 * p2 + p3) * t3
+  );
+}
+
+function subdivideSections(sections, subdiv = 3) {
+  if (subdiv <= 1 || sections.length < 3) return sections;
+  const keys = ['y', 'rx', 'rz', 'ox', 'oz', 'backGroove', 'scapula', 'frontBulge', 'gluteSplit', 'sidePinch', 'latFlare'];
+  const out = [];
+  const n = sections.length;
+  const getVal = (i, k) => sections[clamp(i, 0, n - 1)][k] || 0;
+
+  for (let i = 0; i < n - 1; i++) {
+    const steps = i === n - 2 ? subdiv : subdiv - 1;
+    for (let s = 0; s <= steps; s++) {
+      const t = s / subdiv;
+      if (i > 0 && s === 0) continue;
+      const obj = {};
+      for (const k of keys) {
+        const v0 = getVal(i - 1, k);
+        const v1 = getVal(i, k);
+        const v2 = getVal(i + 1, k);
+        const v3 = getVal(i + 2, k);
+        const v = catmullRom(v0, v1, v2, v3, t);
+        obj[k] = (k === 'rx' || k === 'rz') ? Math.max(0.004, v) : v;
+      }
+      out.push(obj);
+    }
+  }
+  return out;
+}
+
+// High-resolution smooth anatomical lofted mesh builder.
 // Angle theta=0 -> +Z (BACK facing camera!), theta=PI -> -Z (FRONT), theta=±PI/2 -> ±X (sides).
-// That way UV u=0.5 sits cleanly along the center of the hero's BACK!
-function createLoftedGeo(sections, radialSegs = 22) {
+// UV u=0.5 sits cleanly along the center of the hero's BACK, v=1 at TOP, v=0 at BOTTOM!
+function createSmoothLoftedGeo(controlSections, radialSegs = 28, subdiv = 3) {
+  const sections = subdivideSections(controlSections, subdiv);
   const rows = sections.length;
   const cols = radialSegs + 1;
   const positions = [];
@@ -45,8 +134,11 @@ function createLoftedGeo(sections, radialSegs = 22) {
     const ox = s.ox || 0;
     const oz = s.oz || 0;
     const groove = s.backGroove || 0;
+    const scapula = s.scapula || 0;
     const chestPop = s.frontBulge || 0;
-    const flatBack = s.backFlat || 0;
+    const gluteSplit = s.gluteSplit || 0;
+    const sidePinch = s.sidePinch || 0;
+    const latFlare = s.latFlare || 0;
 
     for (let c = 0; c < cols; c++) {
       const u = c / radialSegs;
@@ -56,12 +148,22 @@ function createLoftedGeo(sections, radialSegs = 22) {
 
       const backMask = Math.max(0, cosT);
       const frontMask = Math.max(0, -cosT);
-      const spineDip = groove * Math.exp(-Math.pow(sinT * 4.4, 2)) * backMask;
-      const scapulaSwell = (s.scapula || 0) * Math.exp(-Math.pow((Math.abs(sinT) - 0.52) * 3.6, 2)) * backMask;
-      const zMod = -spineDip + scapulaSwell - flatBack * Math.pow(backMask, 3) + chestPop * Math.pow(frontMask, 2);
+      const absSin = Math.abs(sinT);
 
-      const x = ox + sinT * s.rx;
-      const z = oz + cosT * s.rz + (cosT >= 0 ? zMod : -zMod * 0.5);
+      // Sculpted organic anatomy: spine valley, shoulder blades, glute fullness + cleft, chest, lats
+      const spineDip = groove * Math.exp(-Math.pow(sinT * 5.0, 2)) * backMask;
+      const scapulaSwell = scapula * Math.exp(-Math.pow((absSin - 0.48) * 3.8, 2)) * backMask;
+      const gluteCheeks = gluteSplit * (
+        1.15 * Math.exp(-Math.pow((absSin - 0.44) * 3.4, 2)) -
+        0.95 * Math.exp(-Math.pow(sinT * 7.2, 2))
+      ) * backMask;
+      const latSwell = latFlare * Math.exp(-Math.pow((absSin - 0.88) * 4.5, 2));
+
+      const rxMod = s.rx * (1.0 - sidePinch * Math.pow(absSin, 4)) + latSwell;
+      const zMod = -spineDip + scapulaSwell + gluteCheeks + chestPop * Math.pow(frontMask, 2);
+
+      const x = ox + sinT * rxMod;
+      const z = oz + cosT * s.rz + (cosT >= 0 ? zMod : -zMod * 0.45);
       positions.push(x, s.y, z);
       uvs.push(u, v);
     }
@@ -85,42 +187,83 @@ function createLoftedGeo(sections, radialSegs = 22) {
   return geo;
 }
 
-// Draw crisp classic 8-legged angular back Spider emblem onto canvas at (cx, cy)
-function drawSpiderEmblem(ctx, cx, cy, scale, color, strokeColor) {
+// Subtle sleek micro-hex tech-suit pattern (replaces grainy checkerboard noise!)
+function drawMicroHexWeave(ctx, hCtx, size, spacing = 10, alphaCol = 0.045, hDelta = 10) {
+  const rowH = spacing * 0.866;
+  ctx.save();
+  hCtx.save();
+  ctx.strokeStyle = `rgba(0, 0, 0, ${alphaCol})`;
+  ctx.lineWidth = 0.85;
+  hCtx.strokeStyle = `rgb(${128 - hDelta},${128 - hDelta},${128 - hDelta})`;
+  hCtx.lineWidth = 1.0;
+
+  const r = spacing * 0.56;
+  const drawHex = (target, cx, cy) => {
+    target.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3 + Math.PI / 6;
+      const px = cx + Math.cos(a) * r;
+      const py = cy + Math.sin(a) * r;
+      if (i === 0) target.moveTo(px, py);
+      else target.lineTo(px, py);
+    }
+    target.closePath();
+    target.stroke();
+  };
+
+  for (let row = -1; row * rowH < size + spacing; row++) {
+    const y = row * rowH;
+    const xOff = (row & 1) ? spacing * 0.5 : 0;
+    for (let col = -1; col * spacing < size + spacing; col++) {
+      const x = col * spacing + xOff;
+      drawHex(ctx, x, y);
+      drawHex(hCtx, x, y);
+    }
+  }
+  ctx.restore();
+  hCtx.restore();
+}
+
+// Draw sleek, modern angular 8-legged back Spider emblem (clean PS5/movie proportions!)
+function drawSpiderEmblem(ctx, cx, cy, scale, color, strokeColor, lineScale = 1.0) {
   ctx.save();
   ctx.translate(cx, cy);
   ctx.fillStyle = color;
   ctx.strokeStyle = strokeColor;
-  ctx.lineWidth = Math.max(1.8, scale * 0.048);
-  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(1.5, scale * 0.032 * lineScale);
+  ctx.lineJoin = 'miter';
   ctx.lineCap = 'round';
 
-  // Upper cephalothorax + sleek diamond-oval abdomen
+  // Sleek upper thorax + diamond-tapered abdomen
   ctx.beginPath();
-  ctx.ellipse(0, -scale * 0.24, scale * 0.135, scale * 0.165, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, -scale * 0.25, scale * 0.115, scale * 0.145, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
-  ctx.moveTo(0, -scale * 0.10);
-  ctx.quadraticCurveTo(scale * 0.24, scale * 0.08, 0, scale * 0.44);
-  ctx.quadraticCurveTo(-scale * 0.24, scale * 0.08, 0, -scale * 0.10);
+  ctx.moveTo(0, -scale * 0.12);
+  ctx.quadraticCurveTo(scale * 0.21, scale * 0.06, 0, scale * 0.42);
+  ctx.quadraticCurveTo(-scale * 0.21, scale * 0.06, 0, -scale * 0.12);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // 4 pairs of sharp angular spider legs sweeping dynamically across the mid back
+  // 4 pairs of sharp sleek tapered spider legs sweeping cleanly across the midnight-navy back
   ctx.strokeStyle = color;
-  ctx.lineWidth = scale * 0.074;
   const legPaths = [
-    [[0.08, -0.22], [0.27, -0.45], [0.44, -0.76]],
-    [[0.12, -0.14], [0.39, -0.27], [0.62, -0.48]],
-    [[0.13, -0.02], [0.43,  0.07], [0.62,  0.34]],
-    [[0.10,  0.08], [0.31,  0.32], [0.43,  0.70]]
+    [[0.07, -0.24], [0.24, -0.46], [0.40, -0.78]],
+    [[0.10, -0.15], [0.36, -0.28], [0.58, -0.48]],
+    [[0.11, -0.02], [0.40,  0.06], [0.58,  0.34]],
+    [[0.08,  0.09], [0.28,  0.34], [0.38,  0.72]]
   ];
   for (const side of [-1, 1]) {
     for (const pts of legPaths) {
+      ctx.lineWidth = scale * 0.056 * lineScale;
       ctx.beginPath();
       ctx.moveTo(side * pts[0][0] * scale, pts[0][1] * scale);
       ctx.lineTo(side * pts[1][0] * scale, pts[1][1] * scale);
+      ctx.stroke();
+      ctx.lineWidth = scale * 0.042 * lineScale;
+      ctx.beginPath();
+      ctx.moveTo(side * pts[1][0] * scale, pts[1][1] * scale);
       ctx.lineTo(side * pts[2][0] * scale, pts[2][1] * scale);
       ctx.stroke();
     }
@@ -128,449 +271,818 @@ function drawSpiderEmblem(ctx, cx, cy, scale, color, strokeColor) {
   ctx.restore();
 }
 
-// 512x512 Anatomical Spider-Suit Torso PBR Textures (rich velvety crimson + deep midnight navy!)
-// Canvas Y=0 is TOP of torso (v=1 -> neck/traps), Y=512 is BOTTOM (v=0 -> pelvis/glutes).
-// Canvas X=256 (u=0.5) is BACK CENTER facing the camera!
+// Helper to paint soft Gaussian anatomical muscle relief onto both Height (for Normal Map) and Albedo AO
+function paintMuscleRelief(cCtx, hCtx, cx, cy, rx, ry, heightVal, aoColor) {
+  hCtx.save();
+  hCtx.translate(cx, cy);
+  hCtx.scale(rx, ry);
+  const hg = hCtx.createRadialGradient(0, 0, 0.05, 0, 0, 1.0);
+  hg.addColorStop(0, `rgba(${heightVal},${heightVal},${heightVal},0.85)`);
+  hg.addColorStop(0.65, `rgba(${heightVal},${heightVal},${heightVal},0.35)`);
+  hg.addColorStop(1, `rgba(${heightVal},${heightVal},${heightVal},0)`);
+  hCtx.fillStyle = hg;
+  hCtx.beginPath();
+  hCtx.arc(0, 0, 1.0, 0, Math.PI * 2);
+  hCtx.fill();
+  hCtx.restore();
+
+  if (aoColor) {
+    cCtx.save();
+    cCtx.translate(cx, cy);
+    cCtx.scale(rx, ry);
+    const cg = cCtx.createRadialGradient(0, 0, 0.05, 0, 0, 1.0);
+    cg.addColorStop(0, aoColor);
+    cg.addColorStop(1, 'rgba(0,0,0,0)');
+    cCtx.fillStyle = cg;
+    cCtx.beginPath();
+    cCtx.arc(0, 0, 1.0, 0, Math.PI * 2);
+    cCtx.fill();
+    cCtx.restore();
+  }
+}
+
+// 1024x1024 High-Detail Anatomical Spider-Suit Torso PBR Maps (Albedo + Tangent-Space Normal + Roughness)
 function createTorsoSuitTextures(isP1, anisotropy = 4) {
-  const size = 512;
+  const size = 1024;
   const colC = makeCanvas(size, size);
-  const bmpC = makeCanvas(size, size);
+  const hgtC = makeCanvas(size, size);
   const rghC = makeCanvas(size, size);
   const cCtx = colC.getContext('2d');
-  const bCtx = bmpC.getContext('2d');
+  const hCtx = hgtC.getContext('2d');
   const rCtx = rghC.getContext('2d');
 
-  const redBase = isP1 ? '#8a050d' : '#0a88cc';
-  const redDeep = isP1 ? '#4e0308' : '#065280';
-  const navyBase = isP1 ? '#061130' : '#1b0c42';
-  const navyDeep = isP1 ? '#03081a' : '#0d0524';
-  const emblemCol = isP1 ? '#a80712' : '#3ad2ff';
+  const redHi   = isP1 ? '#b8131d' : '#18a8eb';
+  const redMid  = isP1 ? '#8c0a12' : '#0f7db5';
+  const redDark = isP1 ? '#58050a' : '#094e75';
+  const navyHi  = isP1 ? '#183063' : '#35206b';
+  const navyMid = isP1 ? '#0e1d40' : '#21124a';
+  const navyDrk = isP1 ? '#060d21' : '#100729';
+  const emblemC = isP1 ? '#b80f19' : '#4ce0ff';
 
-  // 1. Deep midnight-navy athletic base + matte woven roughness
-  cCtx.fillStyle = navyBase;
+  // 1. Base midnight-navy athletic fabric
+  const baseGrad = cCtx.createLinearGradient(0, 0, 0, size);
+  baseGrad.addColorStop(0, navyHi);
+  baseGrad.addColorStop(0.55, navyMid);
+  baseGrad.addColorStop(1, navyDrk);
+  cCtx.fillStyle = baseGrad;
   cCtx.fillRect(0, 0, size, size);
-  bCtx.fillStyle = 'rgb(128,128,128)';
-  bCtx.fillRect(0, 0, size, size);
-  rCtx.fillStyle = 'rgb(176,176,176)';
+
+  hCtx.fillStyle = 'rgb(128,128,128)';
+  hCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = 'rgb(172,172,172)';
   rCtx.fillRect(0, 0, size, size);
 
-  // Subtle woven athletic micro-textile grain
-  for (let y = 0; y < size; y += 4) {
-    for (let x = 0; x < size; x += 4) {
-      const alt = ((x + y) >> 2) & 1;
-      cCtx.fillStyle = alt ? 'rgba(130,170,240,0.03)' : 'rgba(0,0,0,0.08)';
-      cCtx.fillRect(x, y, 2, 2);
-      bCtx.fillStyle = alt ? 'rgb(148,148,148)' : 'rgb(110,110,110)';
-      bCtx.fillRect(x, y, 2, 2);
-    }
+  // Subtle sculpted anatomical musculature heightfield (real 3D normal map lighting on back!)
+  // Spine groove (recessed down back center x = 512)
+  paintMuscleRelief(cCtx, hCtx, size * 0.50, size * 0.44, size * 0.036, size * 0.30, 52, 'rgba(2,5,14,0.48)');
+  // Upper trapezius & scapulae (left & right shoulder blade fullness)
+  for (const sx of [-1, 1]) {
+    paintMuscleRelief(cCtx, hCtx, size * (0.50 + sx * 0.095), size * 0.25, size * 0.095, size * 0.11, 204, 'rgba(255,180,170,0.06)');
+    paintMuscleRelief(cCtx, hCtx, size * (0.50 + sx * 0.115), size * 0.42, size * 0.105, size * 0.14, 198, 'rgba(95,145,235,0.13)');
+    // Erector spinae lower back ridges
+    paintMuscleRelief(cCtx, hCtx, size * (0.50 + sx * 0.055), size * 0.62, size * 0.048, size * 0.11, 185, 'rgba(80,120,210,0.08)');
+    // Athletic glutes (below belt)
+    paintMuscleRelief(cCtx, hCtx, size * (0.50 + sx * 0.095), size * 0.86, size * 0.095, size * 0.11, 212, 'rgba(80,125,215,0.12)');
   }
+  // Glute center cleft
+  paintMuscleRelief(cCtx, hCtx, size * 0.50, size * 0.88, size * 0.028, size * 0.12, 48, 'rgba(2,4,12,0.58)');
 
-  // 2. Crimson Red Upper Shoulder Yoke (draping smoothly over traps & shoulders, framing the navy mid-back!)
+  // Sleek micro-hex woven pattern
+  drawMicroHexWeave(cCtx, hCtx, size, 12, 0.04, 11);
+
+  // 2. Crimson Red Upper Shoulder Yoke (draping organically across traps, shoulders & upper back!)
   const drawYokePath = ctx => {
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.lineTo(size, 0);
-    ctx.lineTo(size, size * 0.34);
-    ctx.bezierCurveTo(size * 0.80, size * 0.35, size * 0.67, size * 0.25, size * 0.50, size * 0.26);
-    ctx.bezierCurveTo(size * 0.33, size * 0.25, size * 0.20, size * 0.35, 0, size * 0.34);
+    ctx.lineTo(size, size * 0.33);
+    ctx.bezierCurveTo(size * 0.80, size * 0.34, size * 0.66, size * 0.245, size * 0.50, size * 0.255);
+    ctx.bezierCurveTo(size * 0.34, size * 0.245, size * 0.20, size * 0.34, 0, size * 0.33);
     ctx.closePath();
   };
 
   cCtx.save();
+  hCtx.save();
+  rCtx.save();
   drawYokePath(cCtx);
-  const yokeGrad = cCtx.createLinearGradient(0, 0, 0, size * 0.36);
-  yokeGrad.addColorStop(0, redBase);
-  yokeGrad.addColorStop(1, redDeep);
+  const yokeGrad = cCtx.createLinearGradient(0, 0, 0, size * 0.35);
+  yokeGrad.addColorStop(0, redHi);
+  yokeGrad.addColorStop(0.55, redMid);
+  yokeGrad.addColorStop(1, redDark);
   cCtx.fillStyle = yokeGrad;
   cCtx.fill();
   cCtx.clip();
 
-  // Crisp fine black Spider webbing lines across the red shoulder yoke
-  cCtx.strokeStyle = 'rgba(10, 3, 5, 0.68)';
-  cCtx.lineWidth = 2.1;
-  for (let x = 0; x <= size; x += 26) {
+  drawYokePath(hCtx);
+  hCtx.clip();
+  drawYokePath(rCtx);
+  rCtx.fillStyle = 'rgb(154,154,154)';
+  rCtx.fill();
+
+  // Crisp fine black Spider webbing + recessed normal grooves strictly inside the red shoulder yoke
+  cCtx.strokeStyle = 'rgba(10, 2, 4, 0.72)';
+  hCtx.strokeStyle = 'rgb(64,64,64)';
+  cCtx.lineWidth = 2.6;
+  hCtx.lineWidth = 3.2;
+  for (let x = 0; x <= size; x += 42) {
     cCtx.beginPath(); cCtx.moveTo(x, 0); cCtx.lineTo(x, size * 0.36); cCtx.stroke();
+    hCtx.beginPath(); hCtx.moveTo(x, 0); hCtx.lineTo(x, size * 0.36); hCtx.stroke();
   }
-  for (let y = 16; y < size * 0.36; y += 24) {
+  for (let y = 26; y < size * 0.36; y += 38) {
     cCtx.beginPath();
-    for (let x = 0; x <= size; x += 26) {
-      if (x === 0) cCtx.moveTo(x, y);
-      else cCtx.quadraticCurveTo(x - 13, y + 6, x, y);
+    hCtx.beginPath();
+    for (let x = 0; x <= size; x += 42) {
+      if (x === 0) { cCtx.moveTo(x, y); hCtx.moveTo(x, y); }
+      else {
+        cCtx.quadraticCurveTo(x - 21, y + 9, x, y);
+        hCtx.quadraticCurveTo(x - 21, y + 9, x, y);
+      }
     }
     cCtx.stroke();
+    hCtx.stroke();
   }
   cCtx.restore();
+  hCtx.restore();
+  rCtx.restore();
 
-  // Raised dark seam piping outlining the red yoke
+  // Raised beveled dark piping outlining the red yoke
   drawYokePath(cCtx);
-  cCtx.strokeStyle = '#06080f';
-  cCtx.lineWidth = 4.6;
+  cCtx.strokeStyle = '#070a12';
+  cCtx.lineWidth = 7.5;
   cCtx.stroke();
-  drawYokePath(bCtx);
-  bCtx.strokeStyle = 'rgb(232,232,232)';
-  bCtx.lineWidth = 5;
-  bCtx.stroke();
+  drawYokePath(hCtx);
+  hCtx.strokeStyle = 'rgb(218,218,218)';
+  hCtx.lineWidth = 8.0;
+  hCtx.stroke();
 
-  // 3. Tailored Crimson Red Waist Belt Chevron (sleek band separating dark navy back from navy glutes!)
-  const beltTop = size * 0.675;
-  const beltH = size * 0.062;
+  // 3. Slim Tailored Crimson Waist Belt Chevron (clean athletic seam separating navy back from navy glutes!)
+  const beltTop = size * 0.682;
+  const beltH = size * 0.056;
   const drawBeltPath = ctx => {
     ctx.beginPath();
     ctx.moveTo(0, beltTop);
-    ctx.quadraticCurveTo(size * 0.25, beltTop + 5, size * 0.50, beltTop + 12);
-    ctx.quadraticCurveTo(size * 0.75, beltTop + 5, size, beltTop);
+    ctx.quadraticCurveTo(size * 0.25, beltTop + 8, size * 0.50, beltTop + 20);
+    ctx.quadraticCurveTo(size * 0.75, beltTop + 8, size, beltTop);
     ctx.lineTo(size, beltTop + beltH);
-    ctx.quadraticCurveTo(size * 0.75, beltTop + beltH + 5, size * 0.50, beltTop + beltH + 12);
-    ctx.quadraticCurveTo(size * 0.25, beltTop + beltH + 5, 0, beltTop + beltH);
+    ctx.quadraticCurveTo(size * 0.75, beltTop + beltH + 8, size * 0.50, beltTop + beltH + 20);
+    ctx.quadraticCurveTo(size * 0.25, beltTop + beltH + 8, 0, beltTop + beltH);
     ctx.closePath();
   };
   cCtx.save();
+  hCtx.save();
   drawBeltPath(cCtx);
-  const beltGrad = cCtx.createLinearGradient(0, beltTop, 0, beltTop + beltH + 12);
-  beltGrad.addColorStop(0, redBase);
-  beltGrad.addColorStop(1, redDeep);
+  const beltGrad = cCtx.createLinearGradient(0, beltTop, 0, beltTop + beltH + 22);
+  beltGrad.addColorStop(0, redHi);
+  beltGrad.addColorStop(1, redDark);
   cCtx.fillStyle = beltGrad;
   cCtx.fill();
   cCtx.clip();
-  cCtx.strokeStyle = 'rgba(10, 3, 5, 0.62)';
-  cCtx.lineWidth = 1.8;
-  for (let x = 0; x <= size; x += 22) {
-    cCtx.beginPath(); cCtx.moveTo(x, beltTop - 4); cCtx.lineTo(x, beltTop + beltH + 18); cCtx.stroke();
+
+  drawBeltPath(hCtx);
+  hCtx.clip();
+  cCtx.strokeStyle = 'rgba(10, 2, 4, 0.65)';
+  hCtx.strokeStyle = 'rgb(70,70,70)';
+  cCtx.lineWidth = 2.4;
+  hCtx.lineWidth = 3.0;
+  for (let x = 0; x <= size; x += 38) {
+    cCtx.beginPath(); cCtx.moveTo(x, beltTop - 6); cCtx.lineTo(x, beltTop + beltH + 26); cCtx.stroke();
+    hCtx.beginPath(); hCtx.moveTo(x, beltTop - 6); hCtx.lineTo(x, beltTop + beltH + 26); hCtx.stroke();
   }
   cCtx.restore();
+  hCtx.restore();
+
   drawBeltPath(cCtx);
-  cCtx.strokeStyle = '#06080f';
-  cCtx.lineWidth = 3.8;
+  cCtx.strokeStyle = '#070a12';
+  cCtx.lineWidth = 6.2;
   cCtx.stroke();
+  drawBeltPath(hCtx);
+  hCtx.strokeStyle = 'rgb(212,212,212)';
+  hCtx.lineWidth = 6.5;
+  hCtx.stroke();
 
-  // 4. Deep Anatomical Back Musculature AO Shading (spine groove, scapulae, V-lats, glutes)
-  const spineGrad = cCtx.createLinearGradient(size * 0.44, 0, size * 0.56, 0);
-  spineGrad.addColorStop(0, 'rgba(0,0,0,0)');
-  spineGrad.addColorStop(0.5, 'rgba(2,4,10,0.58)');
-  spineGrad.addColorStop(1, 'rgba(0,0,0,0)');
-  cCtx.fillStyle = spineGrad;
-  cCtx.fillRect(size * 0.44, size * 0.14, size * 0.12, size * 0.80);
-
-  // Subtle glute contour shadow under belt
-  const gluteGrad = cCtx.createLinearGradient(0, size * 0.74, 0, size);
-  gluteGrad.addColorStop(0, 'rgba(30,50,95,0.10)');
-  gluteGrad.addColorStop(0.65, 'rgba(0,0,0,0.18)');
-  gluteGrad.addColorStop(1, 'rgba(0,0,0,0.52)');
-  cCtx.fillStyle = gluteGrad;
-  cCtx.fillRect(0, size * 0.74, size, size * 0.26);
-
+  // Sleek tapered dark side-rib seam piping
   for (const sx of [-1, 1]) {
-    const latX = size * (0.50 + sx * 0.12);
-    const latGrad = cCtx.createRadialGradient(latX, size * 0.41, 4, latX, size * 0.41, size * 0.12);
-    latGrad.addColorStop(0, 'rgba(70, 108, 178, 0.18)');
-    latGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    cCtx.fillStyle = latGrad;
-    cCtx.fillRect(latX - size * 0.14, size * 0.26, size * 0.28, size * 0.28);
-
-    // Sleek dark athletic side seam sculpting the V-taper
-    const sideX = size * (0.50 + sx * 0.25);
-    cCtx.strokeStyle = navyDeep;
-    cCtx.lineWidth = 7;
-    cCtx.beginPath();
-    cCtx.moveTo(sideX, size * 0.28);
-    cCtx.lineTo(sideX - sx * 12, size * 0.70);
-    cCtx.stroke();
+    const sx0 = size * (0.50 + sx * 0.245);
+    const sx1 = size * (0.50 + sx * 0.215);
+    cCtx.strokeStyle = '#050812';
+    cCtx.lineWidth = 6.5;
+    cCtx.beginPath(); cCtx.moveTo(sx0, size * 0.28); cCtx.lineTo(sx1, size * 0.70); cCtx.stroke();
+    hCtx.strokeStyle = 'rgb(88,88,88)';
+    hCtx.lineWidth = 7.0;
+    hCtx.beginPath(); hCtx.moveTo(sx0, size * 0.28); hCtx.lineTo(sx1, size * 0.70); hCtx.stroke();
   }
 
-  // 5. Iconic Deep Crimson Back Spider Emblem centered cleanly on the midnight-navy mid-back
-  drawSpiderEmblem(cCtx, size * 0.50, size * 0.48, size * 0.148, emblemCol, '#260407');
-  drawSpiderEmblem(bCtx, size * 0.50, size * 0.48, size * 0.148, 'rgb(225,225,225)', 'rgb(165,165,165)');
-  drawSpiderEmblem(rCtx, size * 0.50, size * 0.48, size * 0.148, 'rgb(115,115,115)', 'rgb(138,138,138)');
+  // 4. Crisp Raised Crimson 8-Legged Back Spider Emblem centered cleanly on the midnight-navy back
+  drawSpiderEmblem(cCtx, size * 0.50, size * 0.475, size * 0.142, emblemC, '#260306', 1.0);
+  drawSpiderEmblem(hCtx, size * 0.50, size * 0.475, size * 0.142, 'rgb(240,240,240)', 'rgb(190,190,190)', 1.15);
+  drawSpiderEmblem(rCtx, size * 0.50, size * 0.475, size * 0.142, 'rgb(104,104,104)', 'rgb(128,128,128)', 1.0);
 
+  const normC = heightCanvasToNormalCanvas(hgtC, 2.8);
   return {
     map: finalizeTex(colC, {srgb: true, anisotropy}),
-    bumpMap: finalizeTex(bmpC, {srgb: false, anisotropy}),
+    normalMap: finalizeTex(normC, {srgb: false, anisotropy}),
     roughnessMap: finalizeTex(rghC, {srgb: false, anisotropy})
   };
 }
 
-// 256x256 Deep Crimson Webbed Fabric Texture for Head, Arms & Boots
-function createRedWebTextures(isP1, anisotropy = 4) {
-  const size = 256;
+// 512x512 Sleek Radial-Webbed Spider-Mask Texture & Normal Map for Head + Neck
+function createMaskTextures(isP1, anisotropy = 4) {
+  const size = 512;
   const colC = makeCanvas(size, size);
-  const bmpC = makeCanvas(size, size);
+  const hgtC = makeCanvas(size, size);
   const cCtx = colC.getContext('2d');
-  const bCtx = bmpC.getContext('2d');
+  const hCtx = hgtC.getContext('2d');
 
-  cCtx.fillStyle = isP1 ? '#82050c' : '#0a88cc';
+  const g = cCtx.createLinearGradient(0, 0, 0, size);
+  g.addColorStop(0, isP1 ? '#b2121b' : '#18a8eb');
+  g.addColorStop(0.55, isP1 ? '#8c0a12' : '#0f7db5');
+  g.addColorStop(1, isP1 ? '#5e060b' : '#094e75');
+  cCtx.fillStyle = g;
   cCtx.fillRect(0, 0, size, size);
-  bCtx.fillStyle = 'rgb(128,128,128)';
-  bCtx.fillRect(0, 0, size, size);
+  hCtx.fillStyle = 'rgb(128,128,128)';
+  hCtx.fillRect(0, 0, size, size);
 
-  for (let y = 0; y < size; y += 4) {
-    for (let x = 0; x < size; x += 4) {
-      const alt = ((x + y) >> 2) & 1;
-      cCtx.fillStyle = alt ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.10)';
-      cCtx.fillRect(x, y, 2, 2);
-      bCtx.fillStyle = alt ? 'rgb(152,152,152)' : 'rgb(106,106,106)';
-      bCtx.fillRect(x, y, 2, 2);
-    }
-  }
+  drawMicroHexWeave(cCtx, hCtx, size, 12, 0.035, 9);
 
-  cCtx.strokeStyle = isP1 ? 'rgba(8, 2, 4, 0.74)' : 'rgba(6, 20, 38, 0.60)';
-  bCtx.strokeStyle = 'rgb(64,64,64)';
-  cCtx.lineWidth = 2.0;
-  bCtx.lineWidth = 2.1;
-  const step = 32;
-  for (let x = 0; x <= size; x += step) {
+  // Subtle anatomical cranium/nape shading
+  paintMuscleRelief(cCtx, hCtx, size * 0.50, size * 0.78, size * 0.14, size * 0.14, 168, 'rgba(0,0,0,0.22)');
+
+  // Authentic Spider-mask longitudinal & curved concentric webbing lines
+  cCtx.strokeStyle = isP1 ? 'rgba(10, 2, 4, 0.68)' : 'rgba(6, 20, 38, 0.62)';
+  hCtx.strokeStyle = 'rgb(64,64,64)';
+  cCtx.lineWidth = 2.1;
+  hCtx.lineWidth = 2.6;
+  const cols = 14;
+  const stepX = size / cols;
+  for (let i = 0; i <= cols; i++) {
+    const x = i * stepX;
     cCtx.beginPath(); cCtx.moveTo(x, 0); cCtx.lineTo(x, size); cCtx.stroke();
-    bCtx.beginPath(); bCtx.moveTo(x, 0); bCtx.lineTo(x, size); bCtx.stroke();
+    hCtx.beginPath(); hCtx.moveTo(x, 0); hCtx.lineTo(x, size); hCtx.stroke();
   }
-  for (let y = 0; y <= size; y += step) {
+  for (let y = 34; y < size - 16; y += 44) {
     cCtx.beginPath();
-    bCtx.beginPath();
-    for (let x = 0; x <= size; x += step) {
-      if (x === 0) { cCtx.moveTo(x, y); bCtx.moveTo(x, y); }
+    hCtx.beginPath();
+    for (let i = 0; i <= cols; i++) {
+      const x = i * stepX;
+      if (i === 0) { cCtx.moveTo(x, y); hCtx.moveTo(x, y); }
       else {
-        cCtx.quadraticCurveTo(x - step * 0.5, y + 6, x, y);
-        bCtx.quadraticCurveTo(x - step * 0.5, y + 6, x, y);
+        cCtx.quadraticCurveTo(x - stepX * 0.5, y + 8, x, y);
+        hCtx.quadraticCurveTo(x - stepX * 0.5, y + 8, x, y);
       }
     }
     cCtx.stroke();
-    bCtx.stroke();
+    hCtx.stroke();
   }
 
+  const normC = heightCanvasToNormalCanvas(hgtC, 2.4);
   return {
-    map: finalizeTex(colC, {srgb: true, repeatX: 2, repeatY: 2, anisotropy}),
-    bumpMap: finalizeTex(bmpC, {srgb: false, repeatX: 2, repeatY: 2, anisotropy})
+    map: finalizeTex(colC, {srgb: true, anisotropy}),
+    normalMap: finalizeTex(normC, {srgb: false, anisotropy})
   };
 }
 
-// 256x256 Deep Midnight-Navy Athletic Leg Texture with muscular hamstring shading & side piping
-function createNavySuitTextures(isP1, anisotropy = 4) {
-  const size = 256;
+// 512x512 Sleek Red Webbed Sleeve/Boot PBR Texture + True Normal Map (with optional navy inner-bicep panel!)
+function createSleeveBootTextures(isP1, includeInnerNavyPanel, anisotropy = 4) {
+  const size = 512;
   const colC = makeCanvas(size, size);
-  const bmpC = makeCanvas(size, size);
+  const hgtC = makeCanvas(size, size);
   const cCtx = colC.getContext('2d');
-  const bCtx = bmpC.getContext('2d');
+  const hCtx = hgtC.getContext('2d');
 
-  cCtx.fillStyle = isP1 ? '#061130' : '#1b0c42';
+  const g = cCtx.createLinearGradient(0, 0, 0, size);
+  g.addColorStop(0, isP1 ? '#b0111a' : '#18a8eb');
+  g.addColorStop(0.6, isP1 ? '#880a11' : '#0f7db5');
+  g.addColorStop(1, isP1 ? '#5e060b' : '#094e75');
+  cCtx.fillStyle = g;
   cCtx.fillRect(0, 0, size, size);
-  bCtx.fillStyle = 'rgb(128,128,128)';
-  bCtx.fillRect(0, 0, size, size);
+  hCtx.fillStyle = 'rgb(128,128,128)';
+  hCtx.fillRect(0, 0, size, size);
 
-  for (let y = 0; y < size; y += 4) {
-    for (let x = 0; x < size; x += 4) {
-      const alt = ((x + y) >> 2) & 1;
-      cCtx.fillStyle = alt ? 'rgba(90,140,235,0.04)' : 'rgba(0,0,0,0.10)';
-      cCtx.fillRect(x, y, 2, 2);
-      bCtx.fillStyle = alt ? 'rgb(146,146,146)' : 'rgb(112,112,112)';
-      bCtx.fillRect(x, y, 2, 2);
-    }
+  drawMicroHexWeave(cCtx, hCtx, size, 12, 0.038, 10);
+
+  // Crisp fine Spider-Man webbing with recessed normal lines
+  cCtx.strokeStyle = isP1 ? 'rgba(10, 2, 4, 0.68)' : 'rgba(6, 20, 38, 0.60)';
+  hCtx.strokeStyle = 'rgb(64,64,64)';
+  cCtx.lineWidth = 2.0;
+  hCtx.lineWidth = 2.5;
+  const step = 42;
+  for (let x = 0; x <= size; x += step) {
+    cCtx.beginPath(); cCtx.moveTo(x, 0); cCtx.lineTo(x, size); cCtx.stroke();
+    hCtx.beginPath(); hCtx.moveTo(x, 0); hCtx.lineTo(x, size); hCtx.stroke();
   }
-  // Subtle muscular quad/hamstring AO + dark outer-thigh piping
-  const shadeGrad = cCtx.createLinearGradient(0, 0, size, 0);
-  shadeGrad.addColorStop(0, 'rgba(0,0,0,0.38)');
-  shadeGrad.addColorStop(0.5, 'rgba(40,85,185,0.16)');
-  shadeGrad.addColorStop(1, 'rgba(0,0,0,0.38)');
-  cCtx.fillStyle = shadeGrad;
-  cCtx.fillRect(0, 0, size, size);
+  for (let y = 0; y <= size; y += step) {
+    cCtx.beginPath();
+    hCtx.beginPath();
+    for (let x = 0; x <= size; x += step) {
+      if (x === 0) { cCtx.moveTo(x, y); hCtx.moveTo(x, y); }
+      else {
+        cCtx.quadraticCurveTo(x - step * 0.5, y + 7, x, y);
+        hCtx.quadraticCurveTo(x - step * 0.5, y + 7, x, y);
+      }
+    }
+    cCtx.stroke();
+    hCtx.stroke();
+  }
 
-  cCtx.strokeStyle = 'rgba(3, 6, 16, 0.84)';
-  cCtx.lineWidth = 4.5;
-  cCtx.beginPath();
-  cCtx.moveTo(size * 0.25, 0); cCtx.lineTo(size * 0.25, size);
-  cCtx.moveTo(size * 0.75, 0); cCtx.lineTo(size * 0.75, size);
-  cCtx.stroke();
+  // Painted midnight-navy inner-bicep panel cleanly embedded into the upper sleeve (zero stuck-on cylinder!)
+  if (includeInnerNavyPanel) {
+    const drawPanel = ctx => {
+      ctx.beginPath();
+      ctx.moveTo(size * 0.08, size * 0.04);
+      ctx.quadraticCurveTo(size * 0.24, size * 0.14, size * 0.22, size * 0.88);
+      ctx.lineTo(size * 0.02, size * 0.88);
+      ctx.closePath();
+    };
+    drawPanel(cCtx);
+    cCtx.fillStyle = isP1 ? '#0d1d40' : '#21124a';
+    cCtx.fill();
+    cCtx.strokeStyle = '#06080f';
+    cCtx.lineWidth = 5;
+    cCtx.stroke();
 
+    drawPanel(hCtx);
+    hCtx.strokeStyle = 'rgb(212,212,212)';
+    hCtx.lineWidth = 5;
+    hCtx.stroke();
+  }
+
+  const normC = heightCanvasToNormalCanvas(hgtC, 2.5);
   return {
-    map: finalizeTex(colC, {srgb: true, repeatX: 1, repeatY: 2, anisotropy}),
-    bumpMap: finalizeTex(bmpC, {srgb: false, repeatX: 1, repeatY: 2, anisotropy})
+    map: finalizeTex(colC, {srgb: true, repeatX: 1, repeatY: 1, wrapT: THREE.RepeatWrapping, anisotropy}),
+    normalMap: finalizeTex(normC, {srgb: false, repeatX: 1, repeatY: 1, wrapT: THREE.RepeatWrapping, anisotropy})
   };
 }
 
-// Organic braided/rippled 3D spider-silk cord (matches thick textured white webs in IMG_6785.jpeg!)
-function createWebStrandGeometry() {
-  const geo = new THREE.CylinderGeometry(0.088, 0.042, 1, 7, 22, true);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i); // [-0.5 .. +0.5]
-    const env = Math.sin((y + 0.5) * Math.PI);
-    const waveX = (Math.sin(y * 34.0) * 0.032 + Math.sin(y * 74.0) * 0.012) * env;
-    const waveZ = (Math.cos(y * 28.0) * 0.026 + Math.cos(y * 62.0) * 0.010) * env;
-    // Slight organic pinch/braid thickness variation along the silk strand
-    const pinch = 1.0 + 0.22 * Math.sin(y * 56.0) * env;
-    pos.setX(i, pos.getX(i) * pinch + waveX);
-    pos.setZ(i, pos.getZ(i) * pinch + waveZ);
+// 512x512 Midnight-Navy Athletic Thigh Texture + Muscle Normal Map
+function createNavyLegTextures(isP1, anisotropy = 4) {
+  const size = 512;
+  const colC = makeCanvas(size, size);
+  const hgtC = makeCanvas(size, size);
+  const cCtx = colC.getContext('2d');
+  const hCtx = hgtC.getContext('2d');
+
+  cCtx.fillStyle = isP1 ? '#0e1e42' : '#21124a';
+  cCtx.fillRect(0, 0, size, size);
+  hCtx.fillStyle = 'rgb(128,128,128)';
+  hCtx.fillRect(0, 0, size, size);
+
+  // Subtle hamstring / quadriceps muscle shading & relief
+  paintMuscleRelief(cCtx, hCtx, size * 0.50, size * 0.42, size * 0.19, size * 0.36, 194, 'rgba(70,120,220,0.14)');
+  drawMicroHexWeave(cCtx, hCtx, size, 12, 0.04, 10);
+
+  // Sleek outer-thigh dark athletic seam piping
+  for (const px of [0.24, 0.76]) {
+    cCtx.strokeStyle = '#050812';
+    cCtx.lineWidth = 6;
+    cCtx.beginPath(); cCtx.moveTo(size * px, 0); cCtx.lineTo(size * px, size); cCtx.stroke();
+    hCtx.strokeStyle = 'rgb(80,80,80)';
+    hCtx.lineWidth = 6.5;
+    hCtx.beginPath(); hCtx.moveTo(size * px, 0); hCtx.lineTo(size * px, size); hCtx.stroke();
   }
-  geo.computeVertexNormals();
-  return geo;
+
+  const normC = heightCanvasToNormalCanvas(hgtC, 2.4);
+  return {
+    map: finalizeTex(colC, {srgb: true, repeatX: 1, repeatY: 1, anisotropy}),
+    normalMap: finalizeTex(normC, {srgb: false, repeatX: 1, repeatY: 1, anisotropy})
+  };
+}
+
+// Custom Cinematic Sunset-Backlit GGX PBR Hero ShaderMaterial!
+// Gives razor-clean golden sunset rim-lighting, smooth tangent-space normal-mapped muscle sculpting,
+// rich velvety crimson & deep midnight-navy depth, and metallic cuff glints — completely immune to
+// foggy washout or behind-camera flat glare!
+const HERO_VERT = /* glsl */`
+  varying vec2 vUv;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+  void main() {
+    vUv = uv;
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorldPos = wp.xyz;
+    vWorldNormal = normalize(mat3(modelMatrix) * normal);
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`;
+
+const HERO_FRAG = /* glsl */`
+  uniform sampler2D uMap;
+  uniform sampler2D uNormalMap;
+  uniform sampler2D uRoughMap;
+  uniform float uHasMap;
+  uniform float uHasNormal;
+  uniform float uHasRough;
+  uniform vec3 uColor;
+  uniform float uRoughness;
+  uniform float uMetalness;
+  uniform float uNormalScale;
+  uniform float uRimStrength;
+  uniform vec3 uRimColor;
+
+  varying vec2 vUv;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+
+  // Screen-space cotangent frame for seamless artifact-free tangent-space normal mapping on any loft
+  mat3 cotangentFrame(vec3 N, vec3 p, vec2 uv) {
+    vec3 dp1 = dFdx(p);
+    vec3 dp2 = dFdy(p);
+    vec2 duv1 = dFdx(uv);
+    vec2 duv2 = dFdy(uv);
+    vec3 dp2perp = cross(dp2, N);
+    vec3 dp1perp = cross(N, dp1);
+    vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+    vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+    float invmax = inversesqrt(max(dot(T, T), dot(B, B)) + 1e-6);
+    return mat3(T * invmax, B * invmax, N);
+  }
+
+  float D_GGX(float NdotH, float a) {
+    float a2 = a * a;
+    float d = (NdotH * NdotH) * (a2 - 1.0) + 1.0;
+    return a2 / (3.14159265 * d * d + 1e-5);
+  }
+
+  void main() {
+    vec3 albedo = uColor;
+    if (uHasMap > 0.5) {
+      albedo *= texture2D(uMap, vUv).rgb;
+    }
+
+    float rough = uRoughness;
+    if (uHasRough > 0.5) {
+      rough *= texture2D(uRoughMap, vUv).g;
+    }
+    rough = clamp(rough, 0.12, 0.96);
+
+    vec3 V = normalize(cameraPosition - vWorldPos);
+    vec3 N = normalize(vWorldNormal);
+    if (uHasNormal > 0.5) {
+      vec3 mapN = texture2D(uNormalMap, vUv).xyz * 2.0 - 1.0;
+      mapN.xy *= uNormalScale;
+      mat3 TBN = cotangentFrame(N, -V, vUv);
+      N = normalize(TBN * mapN);
+    }
+
+    // 1. Primary Sunset Back-Key Light (shining from down the Manhattan canyon ahead of the hero: -Z!)
+    vec3 sunDir = normalize(vec3(-0.14, 0.36, -0.92));
+    // 2. Sculpting Side-Top Fill (gently carves shoulder blades, spine valley, spider emblem & calves!)
+    vec3 keyDir = normalize(vec3(0.56, 0.62, 0.55));
+    // 3. Soft Cool Left Rim-Fill
+    vec3 fillDir = normalize(vec3(-0.72, 0.35, 0.60));
+
+    float NdotV = max(dot(N, V), 0.001);
+    float NdotSun = max(dot(N, sunDir), 0.0);
+    float NdotKey = max(dot(N, keyDir), 0.0);
+    float NdotFill = max(dot(N, fillDir), 0.0);
+
+    // Wrapped soft diffuse for realistic fabric/muscle curvature (zero harsh cartoon bands!)
+    float keyWrap = clamp((dot(N, keyDir) + 0.32) / 1.32, 0.0, 1.0);
+    float fillWrap = clamp((dot(N, fillDir) + 0.28) / 1.28, 0.0, 1.0);
+
+    vec3 diffColor = albedo * (1.0 - uMetalness);
+    vec3 F0 = mix(vec3(0.032), albedo, uMetalness);
+
+    // Rich directional diffuse modeling + cool sky top bounce + warm street bottom bounce
+    vec3 hemi = mix(vec3(0.24, 0.16, 0.13), vec3(0.26, 0.36, 0.56), N.y * 0.5 + 0.5);
+    vec3 lighting = hemi * 0.68;
+    lighting += vec3(1.00, 0.88, 0.76) * keyWrap * 0.92;
+    lighting += vec3(0.58, 0.72, 0.95) * fillWrap * 0.36;
+    lighting += vec3(1.00, 0.72, 0.42) * NdotSun * 1.10;
+
+    vec3 color = diffColor * lighting;
+
+    // Subtle physically-based GGX specular sheen along muscle curves & brushed metal cuffs
+    float a = rough * rough;
+    vec3 Hkey = normalize(keyDir + V);
+    float NdotHKey = max(dot(N, Hkey), 0.0);
+    vec3 Fkey = F0 + (1.0 - F0) * pow(1.0 - max(dot(Hkey, V), 0.0), 5.0);
+    float specKey = D_GGX(NdotHKey, a) * 0.24;
+    color += Fkey * specKey * vec3(1.00, 0.90, 0.78) * (0.35 + 0.65 * NdotKey) * (0.28 + 1.65 * uMetalness);
+
+    vec3 Hsun = normalize(sunDir + V);
+    float NdotHSun = max(dot(N, Hsun), 0.0);
+    float specSun = D_GGX(NdotHSun, a) * 0.28;
+    color += F0 * specSun * vec3(1.00, 0.76, 0.48) * (0.4 + 0.6 * uMetalness);
+
+    // Iconic IMG_6785.jpeg Golden Sunset Backlit Fresnel Rim Halo!
+    // Crisp thin rim edge (pow 3.65) wrapping silhouette edges without washing boots orange or lighting undersides
+    float fresnel = pow(1.0 - NdotV, 3.65);
+    float topBias = clamp(N.y * 0.45 + 0.65, 0.12, 1.05);
+    float sideSunBias = clamp(0.60 + 0.40 * (1.0 - abs(N.z)), 0.30, 1.0);
+    vec3 rimTint = mix(uRimColor, albedo * 1.45 + uRimColor * 0.45, 0.28);
+    color += rimTint * fresnel * topBias * sideSunBias * uRimStrength;
+
+    // Prevent hero specular/rim from over-blooming past UnrealBloomPass threshold (1.15)
+    color = min(color, vec3(1.04));
+    gl_FragColor = vec4(color, 1.0);
+  }
+`;
+
+function createHeroShaderMaterial({
+  map = null,
+  normalMap = null,
+  roughnessMap = null,
+  color = '#ffffff',
+  roughness = 0.72,
+  metalness = 0.04,
+  normalScale = 1.0,
+  rimStrength = 0.68,
+  rimColor = '#ffbe70'
+} = {}) {
+  return new THREE.ShaderMaterial({
+    vertexShader: HERO_VERT,
+    fragmentShader: HERO_FRAG,
+    uniforms: {
+      uMap: {value: map},
+      uNormalMap: {value: normalMap},
+      uRoughMap: {value: roughnessMap},
+      uHasMap: {value: map ? 1.0 : 0.0},
+      uHasNormal: {value: normalMap ? 1.0 : 0.0},
+      uHasRough: {value: roughnessMap ? 1.0 : 0.0},
+      uColor: {value: new THREE.Color(color)},
+      uRoughness: {value: roughness},
+      uMetalness: {value: metalness},
+      uNormalScale: {value: normalScale},
+      uRimStrength: {value: rimStrength},
+      uRimColor: {value: new THREE.Color(rimColor)}
+    },
+    fog: false
+  });
+}
+
+// Double-strand braided organic 3D spider-silk cord (primary undulating strand + twisted helical filament!)
+function createBraidedWebGeometry() {
+  const buildStrand = (rTop, rBot, phase, ampX, ampZ, twistFreq, radialSegs = 6, heightSegs = 26) => {
+    const geo = new THREE.CylinderGeometry(rTop, rBot, 1, radialSegs, heightSegs, true);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i); // [-0.5 .. +0.5]
+      const env = Math.sin((y + 0.5) * Math.PI);
+      const wx = (Math.sin(y * twistFreq + phase) * ampX + Math.sin(y * 78.0 + phase) * 0.010) * env;
+      const wz = (Math.cos(y * twistFreq * 0.85 + phase) * ampZ + Math.cos(y * 64.0) * 0.008) * env;
+      const braid = 1.0 + 0.24 * Math.sin(y * 68.0 + phase) * env;
+      pos.setX(i, pos.getX(i) * braid + wx);
+      pos.setZ(i, pos.getZ(i) * braid + wz);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  };
+
+  const g1 = buildStrand(0.082, 0.036, 0.0, 0.026, 0.022, 32.0, 7, 26);
+  const g2 = buildStrand(0.034, 0.018, 2.1, 0.068, 0.058, 52.0, 5, 26);
+
+  // Merge both strands into a single BufferGeometry (1 draw call per web!)
+  const p1 = g1.attributes.position.array;
+  const p2 = g2.attributes.position.array;
+  const n1 = g1.attributes.normal.array;
+  const n2 = g2.attributes.normal.array;
+  const i1 = g1.index.array;
+  const i2 = g2.index.array;
+
+  const pos = new Float32Array(p1.length + p2.length);
+  pos.set(p1, 0);
+  pos.set(p2, p1.length);
+
+  const norm = new Float32Array(n1.length + n2.length);
+  norm.set(n1, 0);
+  norm.set(n2, n1.length);
+
+  const vertOff = p1.length / 3;
+  const idx = new Uint16Array(i1.length + i2.length);
+  idx.set(i1, 0);
+  for (let k = 0; k < i2.length; k++) idx[i1.length + k] = i2[k] + vertOff;
+
+  g1.dispose();
+  g2.dispose();
+
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+  merged.setIndex(new THREE.BufferAttribute(idx, 1));
+  return merged;
 }
 
 export function createHeroMesh(heroIdx, anisotropy = 4) {
   const isP1 = heroIdx === 0;
   const torsoTex = createTorsoSuitTextures(isP1, anisotropy);
-  const redTex = createRedWebTextures(isP1, anisotropy);
-  const navyTex = createNavySuitTextures(isP1, anisotropy);
+  const maskTex = createMaskTextures(isP1, anisotropy);
+  const sleeveTex = createSleeveBootTextures(isP1, true, anisotropy);
+  const bootTex = createSleeveBootTextures(isP1, false, anisotropy);
+  const navyTex = createNavyLegTextures(isP1, anisotropy);
 
-  // Low specularIntensity (0.06) + low envMapIntensity (0.06) + fog:false eliminates warm dielectric glare
-  // from behind-camera sun/rim lights so the Spider-suit reads as rich, deep velvety crimson & midnight blue!
-  const torsoMat = new THREE.MeshPhysicalMaterial({
-    color: '#9aa8c4',
+  const depthMat = new THREE.MeshDepthMaterial({depthPacking: THREE.RGBADepthPacking});
+  const rimCol = isP1 ? '#ffbd6e' : '#8ae4ff';
+
+  const torsoMat = createHeroShaderMaterial({
     map: torsoTex.map,
-    bumpMap: torsoTex.bumpMap,
+    normalMap: torsoTex.normalMap,
     roughnessMap: torsoTex.roughnessMap,
-    bumpScale: 0.048,
-    roughness: 0.90,
-    metalness: 0.0,
-    specularIntensity: 0.06,
-    envMapIntensity: 0.06,
-    fog: false
-  });
-  const redMat = new THREE.MeshPhysicalMaterial({
-    color: '#b0b8c8',
-    map: redTex.map,
-    bumpMap: redTex.bumpMap,
-    bumpScale: 0.042,
-    roughness: 0.82,
-    metalness: 0.0,
-    specularIntensity: 0.08,
-    envMapIntensity: 0.07,
-    fog: false
-  });
-  const navyMat = new THREE.MeshPhysicalMaterial({
-    color: '#889ec8',
-    map: navyTex.map,
-    bumpMap: navyTex.bumpMap,
-    bumpScale: 0.038,
-    roughness: 0.86,
-    metalness: 0.0,
-    specularIntensity: 0.06,
-    envMapIntensity: 0.06,
-    fog: false
-  });
-  const cuffMat = new THREE.MeshStandardMaterial({
-    color: '#b5c0ce',
-    roughness: 0.24,
-    metalness: 0.88,
-    envMapIntensity: 0.85,
-    fog: false
-  });
-  const cuffTrimMat = new THREE.MeshStandardMaterial({
-    color: '#12151c',
-    roughness: 0.55,
-    metalness: 0.45,
-    envMapIntensity: 0.25,
-    fog: false
-  });
-  const soleMat = new THREE.MeshStandardMaterial({
-    color: '#1a0608',
-    roughness: 0.88,
+    roughness: 0.78,
     metalness: 0.04,
-    envMapIntensity: 0.12,
-    fog: false
+    normalScale: 1.15,
+    rimStrength: 0.72,
+    rimColor: rimCol
   });
+  const maskMat = createHeroShaderMaterial({
+    map: maskTex.map,
+    normalMap: maskTex.normalMap,
+    roughness: 0.64,
+    metalness: 0.04,
+    normalScale: 0.95,
+    rimStrength: 0.80,
+    rimColor: rimCol
+  });
+  const sleeveMat = createHeroShaderMaterial({
+    map: sleeveTex.map,
+    normalMap: sleeveTex.normalMap,
+    roughness: 0.66,
+    metalness: 0.04,
+    normalScale: 1.0,
+    rimStrength: 0.76,
+    rimColor: rimCol
+  });
+  const bootMat = createHeroShaderMaterial({
+    map: bootTex.map,
+    normalMap: bootTex.normalMap,
+    color: '#e6d8da',
+    roughness: 0.62,
+    metalness: 0.05,
+    normalScale: 1.0,
+    rimStrength: 0.58,
+    rimColor: rimCol
+  });
+  const navyMat = createHeroShaderMaterial({
+    map: navyTex.map,
+    normalMap: navyTex.normalMap,
+    roughness: 0.72,
+    metalness: 0.06,
+    normalScale: 1.0,
+    rimStrength: 0.62,
+    rimColor: rimCol
+  });
+  const cuffMat = createHeroShaderMaterial({
+    color: '#b8c4d2',
+    roughness: 0.22,
+    metalness: 0.90,
+    rimStrength: 0.95,
+    rimColor: '#ffe0b0'
+  });
+  const cuffDarkMat = createHeroShaderMaterial({
+    color: '#161b26',
+    roughness: 0.45,
+    metalness: 0.62,
+    rimStrength: 0.45,
+    rimColor: '#ffd49e'
+  });
+  const soleMat = createHeroShaderMaterial({
+    color: '#1b0709',
+    roughness: 0.88,
+    metalness: 0.05,
+    rimStrength: 0.28,
+    rimColor: '#ffa864'
+  });
+
+  const makeMesh = (geo, mat, castShadow = true) => {
+    const m = new THREE.Mesh(geo, mat);
+    if (castShadow) {
+      m.castShadow = true;
+      m.customDepthMaterial = depthMat;
+    }
+    return m;
+  };
 
   const root = new THREE.Group();
 
-  // 1. Continuous Anatomical Sculpted Human Torso (pelvis/glutes -> narrow waist -> V-lats -> scapulae -> traps)
-  const torsoGeo = createLoftedGeo([
-    {y: -0.70, rx: 0.20, rz: 0.16, oz: 0.02},                                  // seamless pelvis base (no crotch gap!)
-    {y: -0.58, rx: 0.35, rz: 0.25, oz: 0.045, backGroove: 0.055},              // sculpted athletic glutes
-    {y: -0.40, rx: 0.355, rz: 0.235, oz: 0.015, backGroove: 0.035},            // hips / waist belt
-    {y: -0.20, rx: 0.305, rz: 0.205, oz: 0.00, backGroove: 0.03},              // narrow athletic waist
-    {y:  0.02, rx: 0.365, rz: 0.23, oz: -0.01, backGroove: 0.04},              // lower ribcage / lats
-    {y:  0.26, rx: 0.455, rz: 0.265, oz: -0.02, backGroove: 0.05, scapula: 0.025}, // broad V-lats
-    {y:  0.49, rx: 0.52, rz: 0.275, oz: -0.01, backGroove: 0.05, scapula: 0.05, frontBulge: 0.04}, // upper back / scapulae
-    {y:  0.66, rx: 0.535, rz: 0.25, oz: 0.00, backGroove: 0.032, scapula: 0.032},  // broad athletic shoulders
-    {y:  0.80, rx: 0.33, rz: 0.195, oz: 0.01, backGroove: 0.018},              // trapezius slope
-    {y:  0.92, rx: 0.155, rz: 0.145, oz: 0.01}                                 // neck base
-  ], 24);
-  const torso = new THREE.Mesh(torsoGeo, torsoMat);
-  torso.castShadow = true;
-  root.add(torso);
+  // 1. Silky-Smooth Catmull-Rom Sculpted Human Torso (36 radial segs x ~28 vertical slices!)
+  const torsoGeo = createSmoothLoftedGeo([
+    {y: -0.70, rx: 0.12, rz: 0.11, oz: 0.01},                                                   // closed smooth pelvis base
+    {y: -0.62, rx: 0.29, rz: 0.22, oz: 0.025, gluteSplit: 0.044},                               // lower sculpted glutes
+    {y: -0.50, rx: 0.345, rz: 0.248, oz: 0.036, gluteSplit: 0.058},                             // rounded athletic glutes
+    {y: -0.36, rx: 0.335, rz: 0.225, oz: 0.012, backGroove: 0.028},                             // upper hips / belt line
+    {y: -0.18, rx: 0.285, rz: 0.195, oz: -0.004, backGroove: 0.034},                            // sleek narrow Spider-Man waist
+    {y:  0.04, rx: 0.345, rz: 0.222, oz: -0.012, backGroove: 0.042, latFlare: 0.018},           // lower ribcage / lats
+    {y:  0.26, rx: 0.450, rz: 0.255, oz: -0.016, backGroove: 0.048, scapula: 0.026, latFlare: 0.026}, // sculpted V-taper lats
+    {y:  0.48, rx: 0.512, rz: 0.264, oz: -0.008, backGroove: 0.046, scapula: 0.044, frontBulge: 0.035}, // scapulae / upper back
+    {y:  0.65, rx: 0.510, rz: 0.240, oz: 0.002, backGroove: 0.026, scapula: 0.024},             // broad athletic shoulders
+    {y:  0.79, rx: 0.300, rz: 0.185, oz: 0.008, backGroove: 0.014},                             // smooth trapezius slope
+    {y:  0.90, rx: 0.135, rz: 0.132, oz: 0.006}                                                 // slender athletic neck collar
+  ], 36, 3);
+  root.add(makeMesh(torsoGeo, torsoMat));
 
-  // 2. Realistic Proportionate Athletic Neck & Sleek Sculpted Human Head
-  const neckGeo = createLoftedGeo([
-    {y: 0.87, rx: 0.155, rz: 0.145, oz: 0.01},
-    {y: 1.00, rx: 0.122, rz: 0.122, oz: 0.00},
-    {y: 1.09, rx: 0.128, rz: 0.132, oz: 0.00}
-  ], 14);
-  const neck = new THREE.Mesh(neckGeo, redMat);
-  root.add(neck);
+  // 2. Proportionate Sculpted Neck & Sleek Anatomical Spider-Mask Head (24 radial segs!)
+  const neckGeo = createSmoothLoftedGeo([
+    {y: 0.85, rx: 0.145, rz: 0.140, oz: 0.006},
+    {y: 0.98, rx: 0.114, rz: 0.118, oz: 0.002},
+    {y: 1.09, rx: 0.118, rz: 0.124, oz: -0.004}
+  ], 20, 2);
+  root.add(makeMesh(neckGeo, maskMat, false));
 
-  const headGeo = createLoftedGeo([
-    {y: 1.05, rx: 0.125, rz: 0.138, oz: -0.01},
-    {y: 1.14, rx: 0.175, rz: 0.198, oz: -0.02},
-    {y: 1.25, rx: 0.205, rz: 0.228, oz: -0.01},
-    {y: 1.37, rx: 0.210, rz: 0.236, oz: 0.01},
-    {y: 1.47, rx: 0.165, rz: 0.186, oz: 0.01},
-    {y: 1.53, rx: 0.068, rz: 0.078, oz: 0.00},
-    {y: 1.55, rx: 0.01, rz: 0.01, oz: 0.00}
-  ], 18);
-  const head = new THREE.Mesh(headGeo, redMat);
-  head.castShadow = true;
-  root.add(head);
+  const headGeo = createSmoothLoftedGeo([
+    {y: 1.04, rx: 0.112, rz: 0.126, oz: -0.014}, // chin / jaw base
+    {y: 1.13, rx: 0.162, rz: 0.186, oz: -0.018}, // sleek jawline
+    {y: 1.24, rx: 0.194, rz: 0.218, oz: -0.006}, // cheekbones & lower occiput
+    {y: 1.36, rx: 0.200, rz: 0.228, oz:  0.010}, // parietal / back of cranium
+    {y: 1.46, rx: 0.162, rz: 0.182, oz:  0.008}, // upper crown
+    {y: 1.52, rx: 0.080, rz: 0.090, oz:  0.002}, // top dome
+    {y: 1.545, rx: 0.006, rz: 0.006, oz: 0.000}
+  ], 24, 3);
+  root.add(makeMesh(headGeo, maskMat));
 
-  // 3. Sculpted Articulated Arms: seamless deltoid -> biceps -> elbow -> forearm -> gunmetal cuff -> splayed 5-finger hand!
-  const upperArmGeo = createLoftedGeo([
-    {y: -0.08, rx: 0.150, rz: 0.150}, // deep shoulder cap embedded seamlessly into torso
-    {y:  0.10, rx: 0.172, rz: 0.162}, // sculpted deltoid cap
-    {y:  0.34, rx: 0.142, rz: 0.146}, // athletic biceps/triceps
-    {y:  0.58, rx: 0.112, rz: 0.116}, // lower biceps
-    {y:  0.68, rx: 0.104, rz: 0.108}  // elbow joint
-  ], 16);
+  // Shared smooth anatomical joint cap geometry (zero exposed open-tube seams at shoulders, elbows, hips, knees!)
+  const jointCapGeo = new THREE.SphereGeometry(1, 18, 14);
 
-  const forearmGeo = createLoftedGeo([
-    {y: 0.00, rx: 0.104, rz: 0.108},  // elbow
-    {y: 0.19, rx: 0.122, rz: 0.118},  // forearm muscle swell
-    {y: 0.45, rx: 0.086, rz: 0.082},  // tapered lower forearm
-    {y: 0.65, rx: 0.072, rz: 0.064}   // slim wrist
-  ], 16);
+  // 3. Seamless Sculpted Arms: Deltoid Cap -> Bicep/Tricep -> Tapered Forearm -> Web-Shooter -> Curved 5-Finger Hand!
+  const upperArmGeo = createSmoothLoftedGeo([
+    {y: -0.10, rx: 0.115, rz: 0.115},           // deeply embedded shoulder socket
+    {y:  0.02, rx: 0.160, rz: 0.154},           // full rounded deltoid cap
+    {y:  0.16, rx: 0.154, rz: 0.150},           // lower deltoid taper
+    {y:  0.38, rx: 0.132, rz: 0.138, oz: 0.012},// sculpted bicep + tricep horseshoe
+    {y:  0.58, rx: 0.106, rz: 0.110},           // above elbow
+    {y:  0.69, rx: 0.098, rz: 0.100}            // smooth elbow joint
+  ], 20, 2);
+
+  const forearmGeo = createSmoothLoftedGeo([
+    {y: -0.02, rx: 0.098, rz: 0.100},           // elbow overlap
+    {y:  0.16, rx: 0.116, rz: 0.112, oz: 0.008},// brachioradialis forearm swell
+    {y:  0.38, rx: 0.090, rz: 0.086},           // sleek lower forearm taper
+    {y:  0.56, rx: 0.070, rz: 0.064},           // wrist base
+    {y:  0.66, rx: 0.066, rz: 0.056}            // slim articulated wrist
+  ], 20, 2);
+
+  // Sculpted organic palm loft (replaces boxy BoxGeometry!)
+  const palmGeo = createSmoothLoftedGeo([
+    {y: -0.01, rx: 0.062, rz: 0.044},
+    {y:  0.04, rx: 0.082, rz: 0.042},
+    {y:  0.10, rx: 0.092, rz: 0.036},
+    {y:  0.14, rx: 0.084, rz: 0.028},
+    {y:  0.155, rx: 0.045, rz: 0.016}
+  ], 16, 2);
 
   const makeArm = side => {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.43, 0.67, -0.01);
+    pivot.position.set(side * 0.43, 0.635, -0.008);
 
-    const upperArm = new THREE.Mesh(upperArmGeo, redMat);
-    upperArm.castShadow = true;
+    // Seamless rounded deltoid shoulder cap blending trapezius, scapulae & upper arm
+    const deltCap = makeMesh(jointCapGeo, bootMat, false);
+    deltCap.scale.set(0.168, 0.156, 0.154);
+    deltCap.position.set(-side * 0.015, 0.015, 0.002);
+    pivot.add(deltCap);
+
+    const upperArm = makeMesh(upperArmGeo, sleeveMat);
+    if (side < 0) upperArm.scale.x = -1; // Mirror inner-navy bicep panel cleanly onto inside of left arm!
     pivot.add(upperArm);
 
-    // Classic Spider-suit midnight-navy inner-bicep stripe
-    const underStripe = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.074, 0.44, 8), navyMat);
-    underStripe.position.set(-side * 0.082, 0.34, 0.01);
-    pivot.add(underStripe);
-
     const elbow = new THREE.Group();
-    elbow.position.set(0, 0.66, 0);
-    const forearm = new THREE.Mesh(forearmGeo, redMat);
+    elbow.position.set(0, 0.665, 0);
+    const elbowCap = makeMesh(jointCapGeo, bootMat, false);
+    elbowCap.scale.set(0.098, 0.098, 0.100);
+    elbow.add(elbowCap);
+    const forearm = makeMesh(forearmGeo, bootMat);
     elbow.add(forearm);
 
-    // Gunmetal-silver dual web-shooter wrist cuff with dark recess channel (matches IMG_6785.jpeg!)
-    const cuffBase = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.082, 0.11, 12), cuffTrimMat);
-    cuffBase.position.set(0, 0.59, 0);
-    const cuffA = new THREE.Mesh(new THREE.CylinderGeometry(0.084, 0.088, 0.044, 12), cuffMat);
-    cuffA.position.set(0, 0.555, 0);
-    const cuffB = new THREE.Mesh(new THREE.CylinderGeometry(0.079, 0.082, 0.036, 12), cuffMat);
-    cuffB.position.set(0, 0.625, 0);
-    elbow.add(cuffBase, cuffA, cuffB);
+    // Detailed Brushed Titanium-Silver Web-Shooter Gauntlet (recessed black core + twin bevel rings + wrist nozzle)
+    const cuffCore = makeMesh(new THREE.CylinderGeometry(0.072, 0.078, 0.12, 18), cuffDarkMat, false);
+    cuffCore.position.set(0, 0.575, 0);
+    const cuffRing1 = makeMesh(new THREE.CylinderGeometry(0.081, 0.085, 0.034, 18), cuffMat, false);
+    cuffRing1.position.set(0, 0.535, 0);
+    const cuffRing2 = makeMesh(new THREE.CylinderGeometry(0.077, 0.080, 0.030, 18), cuffMat, false);
+    cuffRing2.position.set(0, 0.585, 0);
+    const cuffRing3 = makeMesh(new THREE.CylinderGeometry(0.073, 0.075, 0.022, 18), cuffMat, false);
+    cuffRing3.position.set(0, 0.628, 0);
+    elbow.add(cuffCore, cuffRing1, cuffRing2, cuffRing3);
 
-    // Sculpted 5-fingered splayed superhero hand (prominent heroic silhouette against the sky!)
+    // Sculpted Organic Palm + 5 Articulated 2-Segment Curved Tapered Fingers!
     const hand = new THREE.Group();
-    hand.position.set(0, 0.69, 0);
-    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.145, 0.068), redMat);
-    palm.position.set(0, 0.055, 0);
-    hand.add(palm);
+    hand.position.set(0, 0.66, 0);
+    hand.scale.setScalar(1.16);
+    hand.add(makeMesh(palmGeo, bootMat, false));
 
+    // [baseX, baseY, len1, len2, zSplay, curl1, curl2, rad]
     const fingerSpecs = [
-      // [xOffset, yLen, zAngle, xAngle] — wide heroic 5-finger fan!
-      [-0.105 * side, 0.135, -0.68 * side, 0.20], // thumb
-      [-0.060 * side, 0.185, -0.28 * side, 0.10], // index
-      [-0.016 * side, 0.200, -0.05 * side, 0.15], // middle
-      [ 0.032 * side, 0.185,  0.18 * side, 0.16], // ring
-      [ 0.078 * side, 0.155,  0.44 * side, 0.12]  // pinky
+      [-0.082 * side, 0.060, 0.068, 0.056, -0.78 * side, 0.24, 0.34, 0.020], // thumb
+      [-0.058 * side, 0.132, 0.095, 0.078, -0.32 * side, 0.16, 0.28, 0.017], // index
+      [-0.018 * side, 0.142, 0.105, 0.084, -0.06 * side, 0.24, 0.38, 0.018], // middle
+      [ 0.024 * side, 0.136, 0.096, 0.076,  0.18 * side, 0.26, 0.38, 0.017], // ring
+      [ 0.062 * side, 0.122, 0.078, 0.062,  0.46 * side, 0.18, 0.28, 0.015]  // pinky
     ];
-    for (const [fx, flen, rz, rx] of fingerSpecs) {
-      const f = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.023, flen, 6), redMat);
-      f.position.set(fx, 0.115 + flen * 0.44, 0.008);
-      f.rotation.set(rx, 0, rz);
-      hand.add(f);
+    for (const [fx, fy, l1, l2, rz, c1, c2, rad] of fingerSpecs) {
+      const fBase = new THREE.Group();
+      fBase.position.set(fx, fy, 0.0);
+      fBase.rotation.set(c1, 0, rz);
+      const seg1 = makeMesh(new THREE.CylinderGeometry(rad * 0.86, rad, l1, 8), bootMat, false);
+      seg1.position.y = l1 * 0.5;
+      fBase.add(seg1);
+
+      const fTip = new THREE.Group();
+      fTip.position.y = l1;
+      fTip.rotation.x = c2;
+      const seg2 = makeMesh(new THREE.CylinderGeometry(rad * 0.52, rad * 0.84, l2, 8), bootMat, false);
+      seg2.position.y = l2 * 0.48;
+      fTip.add(seg2);
+      fBase.add(fTip);
+      hand.add(fBase);
     }
+
     elbow.add(hand);
     pivot.add(elbow);
     root.add(pivot);
@@ -579,50 +1091,63 @@ export function createHeroMesh(heroIdx, anisotropy = 4) {
   const leftArm = makeArm(-1);
   const rightArm = makeArm(1);
 
-  // 4. Sculpted Knee-Jointed Muscular Legs (seamless athletic navy thighs + tall crimson calves & contoured boots!)
-  const thighGeo = createLoftedGeo([
-    {y:  0.08, rx: 0.200, rz: 0.210}, // embedded deeply into pelvis/glutes (zero hip seam!)
-    {y: -0.16, rx: 0.195, rz: 0.205}, // muscular upper quad & hamstring
-    {y: -0.44, rx: 0.160, rz: 0.170}, // tapered mid thigh
-    {y: -0.70, rx: 0.126, rz: 0.134}, // above knee
-    {y: -0.80, rx: 0.118, rz: 0.126}  // knee cap
-  ], 16);
+  // 4. Sculpted Muscular Legs (Seamless Pelvis -> Athletic Thighs -> Rounded Knee Cap -> Contoured Calves & Sleek Boots!)
+  const thighGeo = createSmoothLoftedGeo([
+    {y:  0.14, rx: 0.080, rz: 0.085},            // closed upper hip dome
+    {y:  0.04, rx: 0.188, rz: 0.198, oz: 0.010}, // deeply nested inside sculpted glutes (ZERO crotch gap!)
+    {y: -0.10, rx: 0.196, rz: 0.206, oz: 0.014}, // upper hamstring & quad fullness
+    {y: -0.32, rx: 0.176, rz: 0.188, oz: 0.008}, // athletic mid-thigh
+    {y: -0.56, rx: 0.138, rz: 0.146},            // sleek taper toward knee
+    {y: -0.76, rx: 0.114, rz: 0.122},            // above kneecap
+    {y: -0.84, rx: 0.068, rz: 0.072}             // closed rounded knee dome (ZERO open-tube rim ring!)
+  ], 22, 2);
 
-  const calfGeo = createLoftedGeo([
-    {y:  0.04, rx: 0.118, rz: 0.126}, // seamless knee overlap
-    {y: -0.18, rx: 0.142, rz: 0.152, oz: 0.025}, // athletic gastrocnemius calf swell!
-    {y: -0.46, rx: 0.104, rz: 0.112}, // lower crimson boot shaft
-    {y: -0.68, rx: 0.086, rz: 0.094}, // slim ankle
-    {y: -0.78, rx: 0.094, rz: 0.102}  // sculpted heel collar
-  ], 16);
+  const calfGeo = createSmoothLoftedGeo([
+    {y:  0.06, rx: 0.056, rz: 0.060},            // closed upper knee dome (ZERO open-tube rim ring!)
+    {y: -0.02, rx: 0.108, rz: 0.116},            // smooth knee-collar transition
+    {y: -0.16, rx: 0.134, rz: 0.148, oz: 0.028}, // sculpted gastrocnemius calf peak
+    {y: -0.36, rx: 0.118, rz: 0.126, oz: 0.018}, // lower calf muscle taper
+    {y: -0.58, rx: 0.086, rz: 0.094, oz: 0.004}, // slender Achilles & boot shaft
+    {y: -0.74, rx: 0.078, rz: 0.088, oz: 0.006}, // slim ankle
+    {y: -0.80, rx: 0.084, rz: 0.096, oz: 0.010}  // heel collar
+  ], 22, 2);
 
-  // Sculpted contoured superhero boot (rounded toe box + raised heel + dark treaded sole)
-  const bootGeo = createLoftedGeo([
-    {y: -0.84, rx: 0.084, rz: 0.145, oz: -0.065},
-    {y: -0.79, rx: 0.092, rz: 0.162, oz: -0.065},
-    {y: -0.74, rx: 0.076, rz: 0.125, oz: -0.045},
-    {y: -0.70, rx: 0.040, rz: 0.065, oz: -0.025}
-  ], 14);
+  // Sleek Sculpted Curved Superhero Boot (zero boxy cubes — smooth heel, arch, instep & rounded toe!)
+  const bootGeo = createSmoothLoftedGeo([
+    {y: -0.88, rx: 0.074, rz: 0.148, oz: -0.072}, // bottom edge of curved boot
+    {y: -0.83, rx: 0.088, rz: 0.172, oz: -0.076}, // contoured instep & rounded toe box
+    {y: -0.77, rx: 0.082, rz: 0.142, oz: -0.056}, // bridge of foot
+    {y: -0.72, rx: 0.068, rz: 0.098, oz: -0.028}, // ankle join
+    {y: -0.69, rx: 0.036, rz: 0.052, oz: -0.012}
+  ], 18, 2);
+
+  const soleGeo = createSmoothLoftedGeo([
+    {y: -0.900, rx: 0.068, rz: 0.142, oz: -0.074},
+    {y: -0.880, rx: 0.078, rz: 0.156, oz: -0.074},
+    {y: -0.868, rx: 0.066, rz: 0.136, oz: -0.072}
+  ], 16, 1);
 
   const makeLeg = side => {
     const hip = new THREE.Group();
-    hip.position.set(side * 0.165, -0.56, 0.01);
+    hip.position.set(side * 0.152, -0.54, 0.012);
 
-    const thigh = new THREE.Mesh(thighGeo, navyMat);
-    thigh.castShadow = true;
-    hip.add(thigh);
+    // Smooth rounded hip-socket bridge merging pelvis glutes seamlessly into thighs
+    const hipCap = makeMesh(jointCapGeo, navyMat, false);
+    hipCap.scale.set(0.194, 0.190, 0.204);
+    hipCap.position.set(0, 0.01, 0.012);
+    hip.add(hipCap);
 
-    // Real anatomical knee joint so crimson boots tuck sharply behind like IMG_6785.jpeg!
+    hip.add(makeMesh(thighGeo, navyMat));
+
+    // Real anatomical knee joint with sculpted spherical knee cap (zero white seam ring!)
     const knee = new THREE.Group();
-    knee.position.set(0, -0.78, 0.0);
-    const calf = new THREE.Mesh(calfGeo, redMat);
-    calf.castShadow = true;
-    knee.add(calf);
-
-    const boot = new THREE.Mesh(bootGeo, redMat);
-    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.148, 0.022, 0.295), soleMat);
-    sole.position.set(0, -0.85, -0.065);
-    knee.add(boot, sole);
+    knee.position.set(0, -0.79, 0.0);
+    const kneeCap = makeMesh(jointCapGeo, navyMat, false);
+    kneeCap.scale.set(0.114, 0.114, 0.122);
+    knee.add(kneeCap);
+    knee.add(makeMesh(calfGeo, bootMat));
+    knee.add(makeMesh(bootGeo, bootMat, false));
+    knee.add(makeMesh(soleGeo, soleMat, false));
 
     hip.add(knee);
     root.add(hip);
@@ -631,13 +1156,13 @@ export function createHeroMesh(heroIdx, anisotropy = 4) {
   const leftLeg = makeLeg(-1);
   const rightLeg = makeLeg(1);
 
-  // 5. Braided Organic White Spider-Silk Web Strands (textured natural silk white, NOT thin glowing laser)
-  const ropeGeo = createWebStrandGeometry();
+  // 5. Braided Double-Strand Organic White Spider-Silk Webs
+  const ropeGeo = createBraidedWebGeometry();
   const ropeMat = new THREE.MeshStandardMaterial({
-    color: '#f2f5fa',
-    emissive: '#d6e4f5',
-    emissiveIntensity: 0.62,
-    roughness: 0.42,
+    color: '#f5f7fc',
+    emissive: '#dce8f8',
+    emissiveIntensity: 0.56,
+    roughness: 0.40,
     metalness: 0.04,
     fog: false
   });
@@ -646,7 +1171,7 @@ export function createHeroMesh(heroIdx, anisotropy = 4) {
   leftRopeMesh.visible = false;
   rightRopeMesh.visible = false;
 
-  root.scale.setScalar(1.72);
+  root.scale.setScalar(1.74);
 
   return {
     root,
@@ -656,11 +1181,17 @@ export function createHeroMesh(heroIdx, anisotropy = 4) {
     rightLeg,
     leftRopeMesh,
     rightRopeMesh,
-    textures: [torsoTex.map, torsoTex.bumpMap, torsoTex.roughnessMap, redTex.map, redTex.bumpMap, navyTex.map, navyTex.bumpMap]
+    textures: [
+      torsoTex.map, torsoTex.normalMap, torsoTex.roughnessMap,
+      maskTex.map, maskTex.normalMap,
+      sleeveTex.map, sleeveTex.normalMap,
+      bootTex.map, bootTex.normalMap,
+      navyTex.map, navyTex.normalMap
+    ]
   };
 }
 
-// Drive realistic, asymmetric Spider-Man mid-air acrobatics (matching IMG_6785.jpeg!)
+// Drive fluid, dynamic Spider-Man mid-air acrobatics (matching IMG_6785.jpeg!)
 export function updateHeroPose(hm, hr, g, twoP, canyonHalfW, heroZ, tmpA, tmpB, tmpDir, tmpUp) {
   if (!hr || hr.crashed) {
     hm.root.visible = false;
@@ -676,41 +1207,45 @@ export function updateHeroPose(hm, hr, g, twoP, canyonHalfW, heroZ, tmpA, tmpB, 
   const swinging = hr.leftRope.active || hr.rightRope.active;
   const bothWeb = hr.leftRope.active && hr.rightRope.active;
   const bank = clamp((hr.laneX - hr.baseX) * 0.45 + (hr.rightRope.active ? 0.22 : 0) - (hr.leftRope.active ? 0.22 : 0), -0.45, 0.45);
-  const breath = Math.sin(g.elapsed * 4.5 + hr.id) * 0.03;
+  const breath = Math.sin(g.elapsed * 4.5 + hr.id) * 0.028;
 
   // Dynamic torso pitch & banking
-  hm.root.rotation.set(swinging ? -0.14 + breath : 0.44, 0, -bank * 0.85);
+  hm.root.rotation.set(swinging ? -0.15 + breath : 0.44, 0, -bank * 0.82);
 
-  // Arms: iconic wide Y-grip (~45° spread) along spider-silk strands; swept-back dive when freefalling!
+  // Arms: wide athletic Y-stretch with subtle natural elbow flex & web-gripping wrists
   if (hr.leftRope.active) {
-    hm.leftArm.pivot.rotation.set(-0.20, 0.08, 0.74);
-    hm.leftArm.elbow.rotation.set(-0.06, 0, 0.06);
+    hm.leftArm.pivot.rotation.set(-0.22, 0.12, 0.70);
+    hm.leftArm.elbow.rotation.set(-0.14, 0.04, 0.08);
+    hm.leftArm.hand.rotation.set(0.10, 0.15, -0.06);
   } else {
     hm.leftArm.pivot.rotation.set(0.55, 0, 2.22);
-    hm.leftArm.elbow.rotation.set(0.35, 0, -0.25);
+    hm.leftArm.elbow.rotation.set(0.38, 0, -0.26);
+    hm.leftArm.hand.rotation.set(0.15, 0, 0);
   }
   if (hr.rightRope.active) {
-    hm.rightArm.pivot.rotation.set(-0.20, -0.08, -0.74);
-    hm.rightArm.elbow.rotation.set(-0.06, 0, -0.06);
+    hm.rightArm.pivot.rotation.set(-0.22, -0.12, -0.70);
+    hm.rightArm.elbow.rotation.set(-0.14, -0.04, -0.08);
+    hm.rightArm.hand.rotation.set(0.10, -0.15, 0.06);
   } else {
     hm.rightArm.pivot.rotation.set(0.55, 0, -2.22);
-    hm.rightArm.elbow.rotation.set(0.35, 0, 0.25);
+    hm.rightArm.elbow.rotation.set(0.38, 0, 0.26);
+    hm.rightArm.hand.rotation.set(0.15, 0, 0);
   }
 
-  // Asymmetric heroic mid-air knee tuck matching IMG_6785.jpeg:
-  // Left leg tucked higher & angled outward with sculpted crimson calf/boot clearly visible;
-  // Right leg trails slightly lower with a natural ~64° knee bend showing full crimson calf & boot!
+  // Iconic dynamic asymmetric mid-air Spider-Man knee tuck matching IMG_6785.jpeg:
+  // Left thigh swings outward-forward & left crimson boot tucks cleanly across behind;
+  // Right thigh drops gracefully slightly lower with natural athletic knee bend & trailing crimson boot!
   if (bothWeb || swinging) {
-    const swingWave = Math.sin(g.elapsed * 3.8 + hr.id) * 0.05;
-    hm.leftLeg.hip.rotation.set(0.32 + swingWave, 0.12, -0.24);
-    hm.leftLeg.knee.rotation.set(-1.38, 0, 0.16);
-    hm.rightLeg.hip.rotation.set(0.06 - swingWave, -0.06, 0.08);
-    hm.rightLeg.knee.rotation.set(-1.12, 0, -0.08);
+    const swingWave = Math.sin(g.elapsed * 3.8 + hr.id) * 0.045;
+    hm.leftLeg.hip.rotation.set(0.46 + swingWave, 0.16, -0.32);
+    hm.leftLeg.knee.rotation.set(-1.58, 0, 0.26);
+    hm.rightLeg.hip.rotation.set(0.14 - swingWave, -0.10, 0.14);
+    hm.rightLeg.knee.rotation.set(-1.24, 0, -0.16);
   } else {
-    hm.leftLeg.hip.rotation.set(-0.18, 0, -0.12);
-    hm.leftLeg.knee.rotation.set(-0.82, 0, 0);
-    hm.rightLeg.hip.rotation.set(-0.28, 0, 0.12);
-    hm.rightLeg.knee.rotation.set(-0.98, 0, 0);
+    hm.leftLeg.hip.rotation.set(-0.18, 0, -0.14);
+    hm.leftLeg.knee.rotation.set(-0.84, 0, 0.04);
+    hm.rightLeg.hip.rotation.set(-0.28, 0, 0.14);
+    hm.rightLeg.knee.rotation.set(-1.02, 0, -0.04);
   }
 
   hm.root.updateMatrixWorld(true);
