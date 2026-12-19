@@ -18,32 +18,32 @@ import {
   createSidewalkTextures,
   createBuildingTextureSet,
   createNatureTextures
-} from './swing-textures.js?v=1';
+} from './swing-textures.js?v=2';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const CANYON_HALF_W = 22.5;
-const HERO_Z = -15.0;
+const HERO_Z = -13.2;
 
 // Per-scene cinematic lighting, tone mapping exposure, fog, and sky palette presets
 export const SCENE_LIGHTING_PRESETS = {
   city: {
-    // GTA V Los Santos Golden Hour: rich contrast, zero sky whiteout, selective HDR bloom only on lights
-    exposure: 1.08,
-    skyTop: '#152b5c',
-    skyMid: '#7d5a76',
-    skyHorizon: '#e88743',
-    sunColor: '#ffba6b',
-    sunIntensity: 2.65,
-    sunPos: [-48, 32, 26],
-    hemiSky: '#73acf2',
-    hemiGround: '#453126',
-    hemiIntensity: 0.92,
-    rimColor: '#90c2ff',
-    rimIntensity: 0.65,
-    fogColor: '#c88660',
-    fogDensity: 0.0045,
-    bloomStrength: 0.32,
-    bloomRadius: 0.42,
+    // Sunlit Manhattan/GTA Golden Hour: crisp gray reflective glass towers, tree-lined wet avenue, warm sunset sky
+    exposure: 1.12,
+    skyTop: '#4a628a',
+    skyMid: '#9a8fa8',
+    skyHorizon: '#efb37a',
+    sunColor: '#ffc885',
+    sunIntensity: 3.15,
+    sunPos: [-46, 36, 22],
+    hemiSky: '#98c4f2',
+    hemiGround: '#544336',
+    hemiIntensity: 1.12,
+    rimColor: '#ffd39c',
+    rimIntensity: 0.78,
+    fogColor: '#d9a882',
+    fogDensity: 0.0040,
+    bloomStrength: 0.34,
+    bloomRadius: 0.44,
     bloomThreshold: 1.15
   },
   forest: {
@@ -105,7 +105,7 @@ export const SCENE_LIGHTING_PRESETS = {
   }
 };
 
-// Procedural sunset/atmospheric gradient sky sphere shader
+// Procedural golden-hour sunset sky dome with subtle sunlit wispy clouds (clamped below bloom threshold)
 function createSkyDome(preset) {
   const geo = new THREE.SphereGeometry(250, 20, 14);
   const mat = new THREE.ShaderMaterial({
@@ -116,7 +116,7 @@ function createSkyDome(preset) {
       uTop: {value: new THREE.Color(preset.skyTop)},
       uMid: {value: new THREE.Color(preset.skyMid)},
       uHorizon: {value: new THREE.Color(preset.skyHorizon)},
-      uSunDir: {value: new THREE.Vector3(-0.12, 0.14, -0.98).normalize()}
+      uSunDir: {value: new THREE.Vector3(-0.08, 0.16, -0.98).normalize()}
     },
     vertexShader: /* glsl */`
       varying vec3 vWorldDir;
@@ -135,12 +135,18 @@ function createSkyDome(preset) {
       void main() {
         vec3 d = normalize(vWorldDir);
         float h = clamp(d.y, 0.0, 1.0);
-        vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.34, h));
-        col = mix(col, uTop, smoothstep(0.26, 0.84, h));
+        vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.36, h));
+        col = mix(col, uTop, smoothstep(0.28, 0.85, h));
+        // Subtle procedural wispy sunlit evening clouds
+        vec2 cuv = d.xz / (h + 0.24);
+        float w1 = sin(cuv.x * 1.9 + cuv.y * 1.1) * cos(cuv.y * 1.7 - cuv.x * 0.8);
+        float w2 = sin(cuv.x * 4.2 - cuv.y * 2.6) * 0.5;
+        float cloud = smoothstep(0.18, 0.82, (w1 + w2) * 0.5 + 0.35) * smoothstep(0.05, 0.28, h) * (1.0 - smoothstep(0.55, 0.92, h));
+        col = mix(col, mix(uHorizon, vec3(0.96, 0.86, 0.76), 0.45), cloud * 0.24);
         float sunAmt = max(dot(d, normalize(uSunDir)), 0.0);
-        col += vec3(0.95, 0.56, 0.24) * pow(sunAmt, 10.0) * 0.38;
-        col += vec3(1.00, 0.80, 0.48) * pow(sunAmt, 140.0) * 0.45;
-        col = min(col, vec3(0.96, 0.88, 0.78));
+        col += vec3(0.95, 0.62, 0.32) * pow(sunAmt, 9.0) * 0.34;
+        col += vec3(1.00, 0.84, 0.56) * pow(sunAmt, 120.0) * 0.38;
+        col = min(col, vec3(0.96, 0.88, 0.79));
         gl_FragColor = vec4(col, 1.0);
       }
     `
@@ -174,82 +180,112 @@ function createFinishBannerTexture() {
   return tex;
 }
 
-// Build an articulated PBR 3D Superhero group (P1 Red/Navy or P2 Cyan/Purple)
+// Build a sculpted, athletic PBR 3D Superhero (P1 Red/Navy Spider-style or P2 Cyan/Purple)
 function createHeroMesh(heroIdx) {
   const isP1 = heroIdx === 0;
-  const primaryCol = isP1 ? '#cc1c26' : '#1aaee8';
-  const secondaryCol = isP1 ? '#1a2c54' : '#422570';
-  const emblemCol = isP1 ? '#12151f' : '#e8f6ff';
+  const primaryCol = isP1 ? '#b81922' : '#1aaee8';
+  const secondaryCol = isP1 ? '#172546' : '#3a2263';
+  const emblemCol = isP1 ? '#0e1118' : '#e8f6ff';
 
   const suitPrimary = new THREE.MeshPhysicalMaterial({
     color: primaryCol,
-    roughness: 0.42,
-    metalness: 0.14,
-    clearcoat: 0.35,
-    clearcoatRoughness: 0.35
+    roughness: 0.44,
+    metalness: 0.12,
+    clearcoat: 0.30,
+    clearcoatRoughness: 0.38
   });
   const suitSecondary = new THREE.MeshPhysicalMaterial({
     color: secondaryCol,
-    roughness: 0.52,
-    metalness: 0.12,
+    roughness: 0.50,
+    metalness: 0.14,
     clearcoat: 0.22,
-    clearcoatRoughness: 0.45
+    clearcoatRoughness: 0.42
   });
   const maskMat = new THREE.MeshPhysicalMaterial({
     color: primaryCol,
-    roughness: 0.32,
-    metalness: 0.15,
-    clearcoat: 0.55,
-    clearcoatRoughness: 0.24
+    roughness: 0.36,
+    metalness: 0.14,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.28
   });
   const emblemMat = new THREE.MeshStandardMaterial({
     color: emblemCol,
     roughness: 0.35,
     metalness: 0.35
   });
-  const gloveGlowMat = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    emissive: isP1 ? '#b8e8ff' : '#94f2ff',
-    emissiveIntensity: 1.4,
-    roughness: 0.25
+  const cuffMat = new THREE.MeshStandardMaterial({
+    color: '#d8e2ec',
+    roughness: 0.28,
+    metalness: 0.72
   });
 
   const root = new THREE.Group();
 
-  // Torso & pelvis
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.48, 1.45, 14), suitPrimary);
-  torso.position.y = 0.25;
-  torso.castShadow = true;
-  root.add(torso);
+  // Athletic V-tapered upper chest (red) + tapered narrow navy waist & hips
+  const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.36, 0.88, 14), suitPrimary);
+  chest.scale.set(1.06, 1.0, 0.68);
+  chest.position.y = 0.44;
+  chest.castShadow = true;
+  root.add(chest);
 
-  const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.50, 12, 10), suitSecondary);
-  pelvis.position.y = -0.45;
-  pelvis.castShadow = true;
+  const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.39, 0.62, 12), suitSecondary);
+  waist.scale.set(1.0, 1.0, 0.68);
+  waist.position.y = -0.26;
+  root.add(waist);
+
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.40, 0.38, 0.16, 12), suitPrimary);
+  belt.scale.set(1.01, 1.0, 0.70);
+  belt.position.y = -0.52;
+  root.add(belt);
+
+  const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 10), suitSecondary);
+  pelvis.scale.set(1.02, 0.82, 0.72);
+  pelvis.position.y = -0.66;
   root.add(pelvis);
 
-  // Back spider emblem
-  const emblem = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), emblemMat);
-  emblem.scale.set(0.7, 1.1, 0.35);
-  emblem.position.set(0, 0.32, 0.56);
-  root.add(emblem);
+  // Back spider emblem (body + 4 paired stylized legs)
+  const emblemBody = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), emblemMat);
+  emblemBody.scale.set(0.65, 1.25, 0.32);
+  emblemBody.position.set(0, 0.42, 0.37);
+  root.add(emblemBody);
+  for (const sy of [-1, 1]) {
+    for (let k = 0; k < 2; k++) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.032, 0.04), emblemMat);
+      leg.position.set(sy * 0.15, 0.45 + (k === 0 ? 0.08 : -0.07), 0.37);
+      leg.rotation.z = sy * (k === 0 ? 0.45 : -0.45);
+      root.add(leg);
+    }
+  }
 
-  // Head
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.46, 16, 14), maskMat);
-  head.position.set(0, 1.32, 0.02);
-  head.scale.set(0.94, 1.06, 0.98);
+  // Sculpted neck + streamlined superhero head
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.20, 0.24, 10), suitPrimary);
+  neck.position.set(0, 0.96, 0.02);
+  root.add(neck);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 14), maskMat);
+  head.position.set(0, 1.24, 0.04);
+  head.scale.set(0.88, 1.12, 0.94);
   head.castShadow = true;
   root.add(head);
 
-  // Articulated arms (pivoted at shoulders)
+  // Athletic articulated arms (deltoid + upper arm + forearm + silver web-shooter cuff + gloved hand)
   const makeArm = side => {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.72, 0.78, 0);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 1.25, 6, 10), suitPrimary);
-    arm.position.set(0, 0.65, 0);
-    arm.castShadow = true;
-    pivot.add(arm);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.20, 10, 8), gloveGlowMat);
-    hand.position.set(0, 1.38, 0);
+    pivot.position.set(side * 0.58, 0.78, 0);
+    const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.20, 10, 8), suitPrimary);
+    pivot.add(deltoid);
+    const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.135, 0.62, 6, 10), suitPrimary);
+    upperArm.position.set(0, 0.40, 0);
+    upperArm.castShadow = true;
+    pivot.add(upperArm);
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.64, 6, 10), suitPrimary);
+    forearm.position.set(0, 1.04, 0);
+    pivot.add(forearm);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.12, 10), cuffMat);
+    cuff.position.set(0, 1.32, 0);
+    pivot.add(cuff);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), suitPrimary);
+    hand.position.set(0, 1.46, 0);
     pivot.add(hand);
     root.add(pivot);
     return {pivot, hand};
@@ -257,20 +293,18 @@ function createHeroMesh(heroIdx) {
   const leftArm = makeArm(-1);
   const rightArm = makeArm(1);
 
-  // Articulated legs (thigh + shin/boot)
+  // Athletic articulated legs (muscular navy thigh + bent knee + tucked red calf/boot)
   const makeLeg = side => {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.32, -0.48, 0);
-    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.72, 6, 10), suitSecondary);
-    thigh.position.set(side * 0.16, -0.42, -0.18);
-    thigh.rotation.x = 0.55;
-    thigh.rotation.z = side * 0.25;
-    thigh.castShadow = true;
+    pivot.position.set(side * 0.24, -0.68, 0);
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.175, 0.66, 6, 10), suitSecondary);
+    thigh.position.set(side * 0.08, -0.38, -0.14);
+    thigh.rotation.x = 0.42;
+    thigh.rotation.z = side * 0.14;
     pivot.add(thigh);
-    const boot = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.70, 6, 10), suitPrimary);
-    boot.position.set(side * 0.22, -0.95, 0.22);
-    boot.rotation.x = -0.65;
-    boot.castShadow = true;
+    const boot = new THREE.Mesh(new THREE.CapsuleGeometry(0.135, 0.68, 6, 10), suitPrimary);
+    boot.position.set(side * 0.14, -0.86, 0.24);
+    boot.rotation.x = -0.82;
     pivot.add(boot);
     root.add(pivot);
     return pivot;
@@ -278,21 +312,21 @@ function createHeroMesh(heroIdx) {
   const leftLeg = makeLeg(-1);
   const rightLeg = makeLeg(1);
 
-  // Glowing 3D web-rope cylinders
-  const ropeGeo = new THREE.CylinderGeometry(0.085, 0.055, 1, 8, 1, true);
+  // Crisp, slim glowing 3D web strands
+  const ropeGeo = new THREE.CylinderGeometry(0.058, 0.036, 1, 6, 1, true);
   const ropeMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
-    emissive: '#cceeff',
-    emissiveIntensity: 1.9,
-    roughness: 0.2,
-    metalness: 0.1
+    emissive: '#e6f4ff',
+    emissiveIntensity: 1.55,
+    roughness: 0.25,
+    metalness: 0.08
   });
   const leftRopeMesh = new THREE.Mesh(ropeGeo, ropeMat);
   const rightRopeMesh = new THREE.Mesh(ropeGeo, ropeMat);
   leftRopeMesh.visible = false;
   rightRopeMesh.visible = false;
 
-  root.scale.setScalar(1.38);
+  root.scale.setScalar(1.42);
 
   return {
     root,
@@ -431,7 +465,8 @@ class Swing3DRenderer {
       coneGeo: new THREE.ConeGeometry(0.7, 1, 6),
       wheelGeo: new THREE.CylinderGeometry(0.42, 0.42, 0.34, 10),
       poleGeo: new THREE.CylinderGeometry(0.12, 0.16, 11, 8),
-      ringGeo: new THREE.TorusGeometry(3.4, 0.42, 14, 32),
+      foliageGeo: new THREE.DodecahedronGeometry(1, 1),
+      ringGeo: new THREE.TorusGeometry(3.8, 0.48, 16, 40),
 
       // Asphalt PBR road with damp puddles!
       asphaltMat: new THREE.MeshStandardMaterial({
@@ -516,21 +551,16 @@ class Swing3DRenderer {
       lampGlowMat: new THREE.MeshStandardMaterial({
         color: '#fff2cc',
         emissive: '#ffca6b',
-        emissiveIntensity: 3.4,
+        emissiveIntensity: 3.2,
         roughness: 0.15
       }),
-      neonMats: [
-        new THREE.MeshStandardMaterial({color: '#ff526b', emissive: '#ff2b52', emissiveIntensity: 2.9, roughness: 0.2}),
-        new THREE.MeshStandardMaterial({color: '#52ebff', emissive: '#1fd6ff', emissiveIntensity: 2.9, roughness: 0.2}),
-        new THREE.MeshStandardMaterial({color: '#ffbe47', emissive: '#ff9d1c', emissiveIntensity: 2.8, roughness: 0.2})
-      ],
       ringMat: new THREE.MeshStandardMaterial({
-        color: '#ffd447',
-        emissive: '#ffa61a',
-        emissiveIntensity: 1.45,
-        metalness: 0.92,
-        roughness: 0.16,
-        envMapIntensity: 1.5
+        color: '#ffd652',
+        emissive: '#ffae24',
+        emissiveIntensity: 1.55,
+        metalness: 0.96,
+        roughness: 0.12,
+        envMapIntensity: 1.75
       }),
       barkMat: new THREE.MeshStandardMaterial({
         map: this.natureTex.barkMap,
@@ -543,6 +573,16 @@ class Swing3DRenderer {
         color: '#347d38',
         roughness: 0.78,
         metalness: 0.04
+      }),
+      streetLeafMat: new THREE.MeshStandardMaterial({
+        color: '#3c572b',
+        roughness: 0.84,
+        metalness: 0.02
+      }),
+      medianMat: new THREE.MeshStandardMaterial({
+        color: '#46543d',
+        roughness: 0.90,
+        metalness: 0.02
       }),
       rockMat: new THREE.MeshStandardMaterial({
         map: this.natureTex.rockMap,
@@ -571,21 +611,18 @@ class Swing3DRenderer {
       })
     };
 
-    // 4 PBR Skyscraper Facade Materials (Glass, Brick, Art-Deco Limestone, Dark Corporate)
+    // 4 PBR Skyscraper Facade Materials — pure gray reflective architectural glass (zero glowing room lights)
     this.buildingMats = this.buildingTexSets.map(set => new THREE.MeshStandardMaterial({
       map: set.map,
       roughnessMap: set.roughnessMap,
       bumpMap: set.bumpMap,
       bumpScale: set.glass ? 0.08 : 0.18,
-      emissive: '#ffffff',
-      emissiveMap: set.emissiveMap,
-      emissiveIntensity: 1.45,
-      roughness: 1.0, // Driven by roughnessMap (glass ~0.086, stone ~0.85)
-      metalness: set.glass ? 0.58 : 0.14,
-      envMapIntensity: set.glass ? 1.65 : 1.05
+      roughness: 1.0, // Driven per-pixel by roughnessMap (gray glass ~0.07, stone ~0.82)
+      metalness: set.glass ? 0.56 : 0.16,
+      envMapIntensity: set.glass ? 1.85 : 1.15
     }));
 
-    // 5. Ground Road, Sidewalks, Stream/River & Cloud Deck (tightened to camera.far)
+    // 5. Ground Road, Sidewalks, Landscaped Median, Stream/River & Cloud Deck (tightened to camera.far)
     this.asphaltTex.map.repeat.y = 6;
     this.asphaltTex.roughnessMap.repeat.y = 6;
     this.asphaltTex.bumpMap.repeat.y = 6;
@@ -607,6 +644,11 @@ class Swing3DRenderer {
     this.sidewalkR.receiveShadow = true;
     this.scene.add(this.sidewalkL, this.sidewalkR);
 
+    this.medianMesh = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.36, 270), this.shared.medianMat);
+    this.medianMesh.position.set(0, 0.18, -120);
+    this.medianMesh.receiveShadow = true;
+    this.scene.add(this.medianMesh);
+
     this.streamMesh = new THREE.Mesh(new THREE.PlaneGeometry(16, 270), this.shared.waterMat);
     this.streamMesh.rotation.x = -Math.PI * 0.5;
     this.streamMesh.position.set(0, 0.08, -120);
@@ -621,10 +663,8 @@ class Swing3DRenderer {
       mainMesh.castShadow = true;
       mainMesh.receiveShadow = true;
       mainMesh.visible = false;
-      const neon = new THREE.Mesh(this.shared.boxGeo, this.shared.neonMats[i % 3]);
-      neon.visible = false;
-      this.scene.add(mainMesh, neon);
-      this.propPool.push({mainMesh, neon});
+      this.scene.add(mainMesh);
+      this.propPool.push({mainMesh});
     }
 
     const makeInst = (geo, mat, maxCount, receiveShadow = false) => {
@@ -637,12 +677,14 @@ class Swing3DRenderer {
       return inst;
     };
 
-    // Batched rooftop slabs, HVAC units, aviation beacons, foliage/cloud crowns, and spires
+    // Batched rooftop slabs, HVAC units, aviation beacons, foliage/cloud crowns, spires & boulevard street trees
     this.roofInst = makeInst(this.shared.boxGeo, this.shared.roofMat, 24, true);
     this.hvacInst = makeInst(this.shared.boxGeo, this.shared.metalDarkMat, 24);
     this.beaconInst = makeInst(this.shared.sphereGeo, this.shared.beaconMat, 24);
     this.crownInst = makeInst(this.shared.sphereGeo, this.shared.canopyMat, 48);
     this.spireInst = makeInst(this.shared.coneGeo, this.shared.spireMat, 24);
+    this.streetTreeTrunkInst = makeInst(this.shared.cylGeo, this.shared.barkMat, 36);
+    this.streetTreeCrownInst = makeInst(this.shared.foliageGeo, this.shared.streetLeafMat, 72);
 
     // Batched distant skyline backdrop silhouettes (6 towers -> 1 draw call at Z = -235)
     this.tmpObj = new THREE.Object3D();
@@ -782,12 +824,14 @@ class Swing3DRenderer {
       this.sidewalkR.visible = true;
       this.sidewalkL.material = this.shared.sidewalkMat;
       this.sidewalkR.material = this.shared.sidewalkMat;
+      this.medianMesh.visible = true;
       this.streamMesh.visible = false;
       this.skylineInst.visible = true;
     } else if (env === 'forest') {
       this.roadMesh.material = this.shared.forestFloorMat;
       this.sidewalkL.visible = false;
       this.sidewalkR.visible = false;
+      this.medianMesh.visible = false;
       this.streamMesh.visible = true;
       this.skylineInst.visible = false;
       this.crownInst.material = this.shared.canopyMat;
@@ -797,12 +841,14 @@ class Swing3DRenderer {
       this.sidewalkR.visible = true;
       this.sidewalkL.material = this.shared.rockMat;
       this.sidewalkR.material = this.shared.rockMat;
+      this.medianMesh.visible = false;
       this.streamMesh.visible = false;
       this.skylineInst.visible = false;
     } else {
       this.roadMesh.material = this.shared.cloudFloorMat;
       this.sidewalkL.visible = false;
       this.sidewalkR.visible = false;
+      this.medianMesh.visible = false;
       this.streamMesh.visible = false;
       this.skylineInst.visible = false;
       this.crownInst.material = this.shared.cloudMat;
@@ -830,10 +876,10 @@ class Swing3DRenderer {
 
     const preset = SCENE_LIGHTING_PRESETS[g.env] || SCENE_LIGHTING_PRESETS.city;
     const camX = g.camX * CANYON_HALF_W * 0.85;
-    const camY = Math.max(8, g.camAlt + 4.3);
+    const camY = Math.max(8, g.camAlt + 2.4);
     this.camera.position.set(camX, camY, 2.5);
-    const lookY = clamp(camY - 4.2 + g.camVy * 0.14, 4, 92);
-    this.camera.lookAt(camX * 0.65, lookY, -75);
+    const lookY = clamp(camY - 1.4 + g.camVy * 0.10, 5, 92);
+    this.camera.lookAt(camX * 0.65, lookY, -78);
 
     // Keep sky dome & directional shadow frustum anchored to camera
     this.skyDome.position.set(camX, camY * 0.3, -10);
@@ -866,13 +912,11 @@ class Swing3DRenderer {
       const prop = g.props[i];
       if (!prop) {
         slot.mainMesh.visible = false;
-        slot.neon.visible = false;
         continue;
       }
       const relZ = (prop.z + prop.depth * 0.5) - g.worldZ;
       if (relZ < -26 || relZ > 225) {
         slot.mainMesh.visible = false;
-        slot.neon.visible = false;
         continue;
       }
       const s = prop.side;
@@ -891,12 +935,6 @@ class Swing3DRenderer {
         pushInst(this.roofInst, roofN++, px, prop.height + 0.6, pz, wallW + 0.6, 1.2, prop.depth + 0.6);
         pushInst(this.hvacInst, hvacN++, px - s * 4.5, prop.height + 2.4, pz, 5.5, 3.2, 6.2);
 
-        slot.neon.visible = prop.hasAwning;
-        if (prop.hasAwning) {
-          slot.neon.scale.set(0.45, 1.1, prop.depth * 0.42);
-          slot.neon.position.set(s * (innerEdge - 0.25), 8.2, pz);
-        }
-
         if (prop.height > 125 && Math.sin(g.elapsed * 4.5 + prop.seed) > 0.1) {
           pushInst(this.beaconInst, beaconN++, px - s * 5.0, prop.height + 4.8, pz, 0.55, 0.55, 0.55);
         }
@@ -905,7 +943,6 @@ class Swing3DRenderer {
         slot.mainMesh.scale.set(6.5, prop.height, 6.5);
         slot.mainMesh.position.set(s * (innerEdge + 3.2), prop.height * 0.5, pz);
         slot.mainMesh.visible = true;
-        slot.neon.visible = false;
         pushInst(this.crownInst, crownN++, s * (innerEdge - 2.0), prop.height * 0.86, pz, 16, 12, 16);
         pushInst(this.crownInst, crownN++, s * (innerEdge + 4.0), prop.height * 0.68, pz - 4, 13, 10, 13);
       } else if (g.env === 'canyon') {
@@ -913,10 +950,8 @@ class Swing3DRenderer {
         slot.mainMesh.scale.set(wallW, prop.height, prop.depth);
         slot.mainMesh.position.set(px, prop.height * 0.5, pz);
         slot.mainMesh.visible = true;
-        slot.neon.visible = false;
       } else {
         slot.mainMesh.visible = false;
-        slot.neon.visible = false;
         pushInst(this.crownInst, crownN++, s * (innerEdge + 4), prop.height * 0.62, pz, 18, 10, 18);
         pushInst(this.crownInst, crownN++, s * (innerEdge + 2), prop.height * 0.80, pz, 15, 9, 15);
         if (prop.hasSpire) {
@@ -935,10 +970,10 @@ class Swing3DRenderer {
     commitInst(this.crownInst, crownN);
     commitInst(this.spireInst, spireN);
 
-    // 2. Sync Roadside Streetlamps in City Mode (batched into 3 InstancedMeshes!)
-    let lampN = 0;
+    // 2. Sync Roadside Streetlamps & Lush Boulevard Street Trees in City Mode (InstancedMesh!)
+    let lampN = 0, treeTrunkN = 0, treeCrownN = 0;
     if (g.env === 'city') {
-      const lampSpacing = 32;
+      const lampSpacing = 34;
       const lampBase = Math.floor(g.worldZ / lampSpacing) * lampSpacing;
       for (let i = 0; i < 16; i++) {
         const pairIdx = Math.floor(i / 2);
@@ -946,22 +981,48 @@ class Swing3DRenderer {
         const lz = lampBase + (pairIdx + 1) * lampSpacing - g.worldZ;
         if (lz < -8 || lz > 225) continue;
         const lx = side * (CANYON_HALF_W * 0.85);
-        const inward = -side; // Arm extends inward toward street center
+        const inward = -side;
         pushInst(this.lampPoleInst, lampN, lx, 5.9, -lz, 1, 1, 1);
         pushInst(this.lampArmInst, lampN, lx + inward * 1.1, 11.3, -lz, 2.4, 0.16, 0.16);
         pushInst(this.lampGlobeInst, lampN, lx + inward * 2.15, 11.15, -lz, 0.95, 0.24, 0.42);
         lampN++;
       }
+
+      // Lush boulevard trees along both sidewalks + center landscaped median (no cars/people!)
+      const treeSpacing = 22;
+      const treeBase = Math.floor(g.worldZ / treeSpacing) * treeSpacing;
+      for (let row = 0; row < 10; row++) {
+        const tz = treeBase + (row + 1) * treeSpacing - g.worldZ;
+        if (tz < -6 || tz > 225) continue;
+        const pz = -tz;
+        const worldIdx = Math.round((treeBase + (row + 1) * treeSpacing) / treeSpacing);
+        for (const side of [-1, 1]) {
+          if (treeTrunkN >= 36 || treeCrownN >= 70) break;
+          const tx = side * (CANYON_HALF_W * 0.78);
+          const sc = 0.90 + ((worldIdx * 37 + (side > 0 ? 11 : 0)) % 7) * 0.06;
+          pushInst(this.streetTreeTrunkInst, treeTrunkN++, tx, 3.0 * sc, pz, 0.85, 6.0 * sc, 0.85);
+          pushInst(this.streetTreeCrownInst, treeCrownN++, tx, 7.6 * sc, pz, 3.6 * sc, 3.2 * sc, 3.6 * sc, worldIdx * 0.7);
+          pushInst(this.streetTreeCrownInst, treeCrownN++, tx - side * 0.7, 9.5 * sc, pz + 0.5, 2.6 * sc, 2.5 * sc, 2.6 * sc, worldIdx * 1.3);
+        }
+        // Compact center median trees every second block
+        if (worldIdx % 2 === 0 && treeTrunkN < 36 && treeCrownN < 70) {
+          pushInst(this.streetTreeTrunkInst, treeTrunkN++, 0, 2.4, pz, 0.65, 4.6, 0.65);
+          pushInst(this.streetTreeCrownInst, treeCrownN++, 0, 5.8, pz, 2.4, 2.3, 2.4, worldIdx * 0.9);
+          pushInst(this.streetTreeCrownInst, treeCrownN++, 0.2, 7.3, pz - 0.3, 1.8, 1.7, 1.8, worldIdx * 1.5);
+        }
+      }
     }
     commitInst(this.lampPoleInst, lampN);
     commitInst(this.lampArmInst, lampN);
     commitInst(this.lampGlobeInst, lampN);
+    commitInst(this.streetTreeTrunkInst, treeTrunkN);
+    commitInst(this.streetTreeCrownInst, treeCrownN);
 
-    // 3. Sync Clearcoat PBR Vehicles / Canyon Rafts / Forest Boulders from g.movers
+    // 3. Sync Non-City Movers (City mode stays clean: trees & street only, zero cars/people!)
     for (let i = 0; i < this.vehiclePool.length; i++) {
       const v = this.vehiclePool[i];
       const m = g.movers[i];
-      if (!m) {
+      if (g.env === 'city' || !m) {
         v.group.visible = false;
         continue;
       }
@@ -973,63 +1034,16 @@ class Swing3DRenderer {
       v.group.visible = true;
       const vx = m.lane * CANYON_HALF_W * 0.78;
       const vz = -rz;
-
-      if (g.env === 'city') {
-        const wCar = m.isBus ? 3.5 : 2.65;
-        const hCar = m.isBus ? 2.8 : 1.15;
-        const lCar = m.isBus ? 10.2 : 5.3;
-        v.bodyMat.color.set(m.isTaxi ? '#e6b41e' : m.color);
-        v.bodyMat.metalness = m.isBus ? 0.45 : 0.78;
-        v.bodyMat.clearcoat = 1.0;
-
-        v.lower.scale.set(wCar, hCar, lCar);
-        v.lower.position.set(0, hCar * 0.5 + 0.36, 0);
-
-        v.cabin.visible = !m.isBus;
-        v.cabin.scale.set(wCar * 0.84, 0.92, lCar * 0.54);
-        v.cabin.position.set(0, hCar + 0.76, -0.15);
-
-        const wy = 0.44;
-        const wx = wCar * 0.50;
-        const wz = lCar * 0.32;
-        v.wheels[0].position.set(-wx, wy, -wz);
-        v.wheels[1].position.set(wx, wy, -wz);
-        v.wheels[2].position.set(-wx, wy, wz);
-        v.wheels[3].position.set(wx, wy, wz);
-        for (const wh of v.wheels) wh.visible = true;
-
-        // Traffic going away (lane > 0) shows glowing red taillights toward camera (+Z), headlights forward (-Z)
-        const away = m.lane > 0;
-        const fz = away ? -lCar * 0.505 : lCar * 0.505;
-        const rzLight = away ? lCar * 0.505 : -lCar * 0.505;
-        for (const [lm, lx, lzL] of [
-          [v.frontLightL, -wCar * 0.34, fz],
-          [v.frontLightR, wCar * 0.34, fz],
-          [v.rearLightL, -wCar * 0.34, rzLight],
-          [v.rearLightR, wCar * 0.34, rzLight]
-        ]) {
-          lm.visible = true;
-          lm.scale.set(0.62, 0.30, 0.16);
-          lm.position.set(lx, hCar * 0.5 + 0.48, lzL);
-        }
-
-        v.taxiSign.visible = m.isTaxi && !m.isBus;
-        v.taxiSign.scale.set(0.85, 0.28, 0.35);
-        v.taxiSign.position.set(0, hCar + 1.28, -0.1);
-        v.group.position.set(vx, 0, vz);
-      } else {
-        // Non-city movers (canyon rafts / forest boulders / cloud gliders)
-        v.bodyMat.color.set(g.env === 'canyon' ? (m.isTaxi ? '#ff9f1c' : '#e64739') : g.env === 'forest' ? '#5e6b62' : '#ffffff');
-        v.bodyMat.metalness = 0.15;
-        v.bodyMat.clearcoat = g.env === 'canyon' ? 0.6 : 0.1;
-        v.lower.scale.set(2.4, g.env === 'clouds' ? 0.35 : 1.1, g.env === 'canyon' ? 4.4 : 2.4);
-        v.lower.position.set(0, g.env === 'clouds' ? 12 + Math.sin(g.elapsed * 3 + m.phase) * 2 : 0.55, 0);
-        v.cabin.visible = false;
-        v.taxiSign.visible = false;
-        for (const wh of v.wheels) wh.visible = false;
-        v.frontLightL.visible = v.frontLightR.visible = v.rearLightL.visible = v.rearLightR.visible = false;
-        v.group.position.set(vx, 0, vz);
-      }
+      v.bodyMat.color.set(g.env === 'canyon' ? (m.isTaxi ? '#ff9f1c' : '#e64739') : g.env === 'forest' ? '#5e6b62' : '#ffffff');
+      v.bodyMat.metalness = 0.15;
+      v.bodyMat.clearcoat = g.env === 'canyon' ? 0.6 : 0.1;
+      v.lower.scale.set(2.4, g.env === 'clouds' ? 0.35 : 1.1, g.env === 'canyon' ? 4.4 : 2.4);
+      v.lower.position.set(0, g.env === 'clouds' ? 12 + Math.sin(g.elapsed * 3 + m.phase) * 2 : 0.55, 0);
+      v.cabin.visible = false;
+      v.taxiSign.visible = false;
+      for (const wh of v.wheels) wh.visible = false;
+      v.frontLightL.visible = v.frontLightR.visible = v.rearLightL.visible = v.rearLightR.visible = false;
+      v.group.position.set(vx, 0, vz);
     }
 
     // 4. Sync Golden PBR Aerial Torus Rings (batched into 1 InstancedMesh!)

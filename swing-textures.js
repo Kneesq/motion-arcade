@@ -240,23 +240,21 @@ export function createBuildingTextureSet(variant, anisotropy = 8) {
   const colC = makeCanvas(size, size);
   const rghC = makeCanvas(size, size);
   const bmpC = makeCanvas(size, size);
-  const emiC = makeCanvas(size, size);
   const cCtx = colC.getContext('2d');
   const rCtx = rghC.getContext('2d');
   const bCtx = bmpC.getContext('2d');
-  const eCtx = emiC.getContext('2d');
   const rand = mulberry32(4100 + variant * 197);
 
-  // 4 realistic GTA architectural facades:
-  // 0: Reflective Modern Glass Curtain Wall
-  // 1: Classic Red-Brown Downtown Brick
-  // 2: Warm Art-Deco Limestone / Concrete
-  // 3: Sleek Dark Graphite Corporate Tower
+  // 4 realistic Manhattan/GTA architectural facades with pure gray reflective glass (zero lit interiors):
+  // 0: Dark Steel & Gray Glass Curtain Wall
+  // 1: Warm Tan / Sandstone Midtown Masonry with Gray Glass
+  // 2: Weathered Brownstone / Urban Brick with Gray Glass
+  // 3: Modern Pewter-Gray Glass Office Tower
   const styles = [
-    {wall: '#3c4c5c', trim: '#708496', brick: false, glass: true, wallRough: 96, cols: 6, rows: 10},
-    {wall: '#753f32', trim: '#b8a088', brick: true, glass: false, wallRough: 222, cols: 5, rows: 9},
-    {wall: '#a89b8a', trim: '#cfc4b4', brick: false, glass: false, wallRough: 208, cols: 5, rows: 10},
-    {wall: '#2c333d', trim: '#596473', brick: false, glass: true, wallRough: 112, cols: 6, rows: 11}
+    {wall: '#343940', trim: '#4b525c', brick: false, glass: true, wallRough: 95, cols: 8, rows: 12},
+    {wall: '#8c7a68', trim: '#aba093', brick: false, glass: false, wallRough: 205, cols: 7, rows: 11},
+    {wall: '#665448', trim: '#827164', brick: true, glass: false, wallRough: 222, cols: 6, rows: 10},
+    {wall: '#525963', trim: '#6e7682', brick: false, glass: true, wallRough: 105, cols: 8, rows: 13}
   ];
   const st = styles[variant % styles.length];
 
@@ -264,111 +262,81 @@ export function createBuildingTextureSet(variant, anisotropy = 8) {
   cCtx.fillRect(0, 0, size, size);
   rCtx.fillStyle = `rgb(${st.wallRough},${st.wallRough},${st.wallRough})`;
   rCtx.fillRect(0, 0, size, size);
-  bCtx.fillStyle = 'rgb(165,165,165)';
+  bCtx.fillStyle = 'rgb(168,168,168)';
   bCtx.fillRect(0, 0, size, size);
-  eCtx.fillStyle = '#000000';
-  eCtx.fillRect(0, 0, size, size);
 
-  // Surface texture: brick courses or concrete/metal panel grain
+  // Architectural wall grain / stone courses
   if (st.brick) {
-    for (let by = 0; by < size; by += 12) {
-      const off = (Math.floor(by / 12) % 2) * 14;
-      for (let bx = -14; bx < size; bx += 28) {
-        const d = Math.floor((rand() - 0.5) * 24);
-        cCtx.fillStyle = `rgb(${118 + d},${62 + Math.floor(d * 0.6)},${48 + Math.floor(d * 0.5)})`;
-        cCtx.fillRect(bx + off + 1, by + 1, 26, 10);
+    for (let by = 0; by < size; by += 10) {
+      const off = (Math.floor(by / 10) % 2) * 12;
+      for (let bx = -12; bx < size; bx += 24) {
+        const d = Math.floor((rand() - 0.5) * 18);
+        cCtx.fillStyle = `rgb(${102 + d},${84 + Math.floor(d * 0.8)},${72 + Math.floor(d * 0.7)})`;
+        cCtx.fillRect(bx + off + 1, by + 1, 22, 8);
       }
-      bCtx.fillStyle = 'rgb(98,98,98)';
+      bCtx.fillStyle = 'rgb(104,104,104)';
       bCtx.fillRect(0, by, size, 1.5);
     }
   } else {
-    for (let i = 0; i < 2400; i++) {
+    for (let i = 0; i < 2200; i++) {
       const x = rand() * size, y = rand() * size;
-      const a = 0.04 + rand() * 0.08;
+      const a = 0.03 + rand() * 0.06;
       cCtx.fillStyle = rand() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`;
       cCtx.fillRect(x, y, 3, 3);
-      const bv = 135 + Math.floor(rand() * 45);
+      const bv = 140 + Math.floor(rand() * 38);
       bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
       bCtx.fillRect(x, y, 2, 2);
     }
   }
 
-  // Horizontal architectural floor spandrel ledges
+  // Horizontal spandrel ledges + sleek dark-gray reflective window panes
   const cellW = size / st.cols;
   const cellH = size / st.rows;
   for (let r = 0; r < st.rows; r++) {
     const fy = r * cellH;
     cCtx.fillStyle = st.trim;
-    cCtx.fillRect(0, fy, size, st.glass ? 6 : 8);
-    bCtx.fillStyle = 'rgb(235,235,235)';
-    bCtx.fillRect(0, fy, size, st.glass ? 5 : 7);
-    rCtx.fillStyle = st.glass ? 'rgb(85,85,85)' : 'rgb(190,190,190)';
-    rCtx.fillRect(0, fy, size, 6);
+    cCtx.fillRect(0, fy, size, st.glass ? 5 : 7);
+    bCtx.fillStyle = 'rgb(232,232,232)';
+    bCtx.fillRect(0, fy, size, st.glass ? 4 : 6);
+    rCtx.fillStyle = st.glass ? 'rgb(88,88,88)' : 'rgb(192,192,192)';
+    rCtx.fillRect(0, fy, size, 5);
 
     for (let c = 0; c < st.cols; c++) {
       const fx = c * cellW;
-      const padX = st.glass ? cellW * 0.08 : cellW * 0.17;
-      const padTop = st.glass ? cellH * 0.14 : cellH * 0.22;
-      const padBot = st.glass ? cellH * 0.08 : cellH * 0.16;
+      const padX = st.glass ? cellW * 0.06 : cellW * 0.16;
+      const padTop = st.glass ? cellH * 0.12 : cellH * 0.20;
+      const padBot = st.glass ? cellH * 0.06 : cellH * 0.14;
       const wx = fx + padX;
       const wy = fy + padTop;
       const ww = cellW - padX * 2;
       const wh = cellH - padTop - padBot;
 
-      // Recessed dark architectural glass pane with subtle sky gradient tint
-      const litRoll = rand();
-      const isLit = litRoll < (st.glass ? 0.36 : 0.30);
-      const isWarm = rand() < 0.80;
+      // Pure neutral-to-cool gray reflective glass with subtle pane-to-pane tonal variation
+      const shade = Math.floor((rand() - 0.5) * 20);
+      const topG = (st.glass ? 96 : 78) + shade;
+      const botG = (st.glass ? 54 : 44) + Math.floor(shade * 0.7);
+      const dg = cCtx.createLinearGradient(wx, wy, wx + ww * 0.35, wy + wh);
+      dg.addColorStop(0, `rgb(${topG},${topG + 5},${topG + 11})`);
+      dg.addColorStop(0.55, `rgb(${Math.floor((topG + botG) * 0.5)},${Math.floor((topG + botG) * 0.5) + 4},${Math.floor((topG + botG) * 0.5) + 8})`);
+      dg.addColorStop(1, `rgb(${botG},${botG + 3},${botG + 7})`);
+      cCtx.fillStyle = dg;
+      cCtx.fillRect(wx, wy, ww, wh);
 
-      if (isLit) {
-        const wg = cCtx.createLinearGradient(wx, wy, wx, wy + wh);
-        if (isWarm) {
-          wg.addColorStop(0, '#ffd48a');
-          wg.addColorStop(0.55, '#c98b44');
-          wg.addColorStop(1, '#5c3c22');
-        } else {
-          wg.addColorStop(0, '#b5e3ff');
-          wg.addColorStop(0.6, '#6598ba');
-          wg.addColorStop(1, '#2b475e');
-        }
-        cCtx.fillStyle = wg;
-        cCtx.fillRect(wx, wy, ww, wh);
-
-        // Emissive map illuminates warm office interiors & triggers selective subtle bloom on brightest panes
-        const eg = eCtx.createLinearGradient(wx, wy, wx, wy + wh);
-        eg.addColorStop(0, isWarm ? '#ffd07d' : '#9ed9ff');
-        eg.addColorStop(0.6, isWarm ? '#a86928' : '#3a6f96');
-        eg.addColorStop(1, '#120c06');
-        eCtx.fillStyle = eg;
-        eCtx.fillRect(wx, wy, ww, wh);
-
-        // Interior window blinds / room silhouettes for realistic depth!
-        if (rand() < 0.55) {
-          cCtx.fillStyle = 'rgba(18, 16, 20, 0.32)';
-          eCtx.fillStyle = 'rgba(0, 0, 0, 0.52)';
-          const bh = wh * (0.25 + rand() * 0.35);
-          cCtx.fillRect(wx, wy, ww, bh);
-          eCtx.fillRect(wx, wy, ww, bh);
-        }
-      } else {
-        const dg = cCtx.createLinearGradient(wx, wy, wx, wy + wh);
-        dg.addColorStop(0, st.glass ? '#354d66' : '#222d3b');
-        dg.addColorStop(1, '#121922');
-        cCtx.fillStyle = dg;
-        cCtx.fillRect(wx, wy, ww, wh);
+      // Subtle architectural gray venetian shade / sky sheen variation on some panes
+      if (rand() < 0.38) {
+        cCtx.fillStyle = 'rgba(205, 212, 220, 0.10)';
+        cCtx.fillRect(wx, wy, ww, wh * (0.28 + rand() * 0.30));
       }
 
-      // Window glass is glossy (very low roughness = 22/255 -> 0.086) & recessed in bumpMap!
-      rCtx.fillStyle = 'rgb(22,22,22)';
+      // Glossy mirror-like gray glass roughness (18/255 ≈ 0.07) & crisp recessed bump
+      rCtx.fillStyle = 'rgb(18,18,18)';
       rCtx.fillRect(wx, wy, ww, wh);
       bCtx.fillStyle = 'rgb(52,52,52)';
       bCtx.fillRect(wx, wy, ww, wh);
 
-      // Center vertical window mullion bar
-      cCtx.fillStyle = st.glass ? '#242e38' : '#383432';
-      cCtx.fillRect(wx + ww * 0.48, wy, Math.max(2, ww * 0.05), wh);
-      eCtx.fillStyle = '#000000';
-      eCtx.fillRect(wx + ww * 0.48, wy, Math.max(2, ww * 0.05), wh);
+      // Crisp thin architectural steel mullion bar
+      cCtx.fillStyle = st.glass ? '#242930' : '#353230';
+      cCtx.fillRect(wx + ww * 0.48, wy, Math.max(1.5, ww * 0.045), wh);
     }
   }
 
@@ -376,7 +344,6 @@ export function createBuildingTextureSet(variant, anisotropy = 8) {
     map: configureTex(colC, {srgb: true, repeatX: 2, repeatY: 4, anisotropy}),
     roughnessMap: configureTex(rghC, {srgb: false, repeatX: 2, repeatY: 4, anisotropy}),
     bumpMap: configureTex(bmpC, {srgb: false, repeatX: 2, repeatY: 4, anisotropy}),
-    emissiveMap: configureTex(emiC, {srgb: true, repeatX: 2, repeatY: 4, anisotropy}),
     glass: st.glass
   };
 }
