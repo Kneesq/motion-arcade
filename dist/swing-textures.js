@@ -245,16 +245,16 @@ export function createBuildingTextureSet(variant, anisotropy = 8) {
   const bCtx = bmpC.getContext('2d');
   const rand = mulberry32(4100 + variant * 197);
 
-  // 4 realistic Manhattan/GTA architectural facades with pure gray reflective glass (zero lit interiors):
-  // 0: Dark Steel & Gray Glass Curtain Wall
-  // 1: Warm Tan / Sandstone Midtown Masonry with Gray Glass
-  // 2: Weathered Brownstone / Urban Brick with Gray Glass
-  // 3: Modern Pewter-Gray Glass Office Tower
+  // 4 moody Manhattan/GTA architectural facades with pure dark-gray reflective glass (zero lit interiors):
+  // 0: Charcoal Steel & Deep Gray Glass Curtain Wall
+  // 1: Warm Limestone / Sandstone Midtown Tower with Dark Gray Glass
+  // 2: Weathered Dark Brownstone / Brick with Deep Gray Glass
+  // 3: Modern Dark Slate-Aluminum Glass High-Rise
   const styles = [
-    {wall: '#343940', trim: '#4b525c', brick: false, glass: true, wallRough: 95, cols: 8, rows: 12},
-    {wall: '#8c7a68', trim: '#aba093', brick: false, glass: false, wallRough: 205, cols: 7, rows: 11},
-    {wall: '#665448', trim: '#827164', brick: true, glass: false, wallRough: 222, cols: 6, rows: 10},
-    {wall: '#525963', trim: '#6e7682', brick: false, glass: true, wallRough: 105, cols: 8, rows: 13}
+    {wall: '#20242a', trim: '#383e46', brick: false, glass: true, wallRough: 90, cols: 8, rows: 12},
+    {wall: '#6e5e4e', trim: '#8a7a6a', brick: false, glass: false, wallRough: 210, cols: 7, rows: 11},
+    {wall: '#4d3e34', trim: '#69584c', brick: true, glass: false, wallRough: 226, cols: 6, rows: 10},
+    {wall: '#323842', trim: '#4e5662', brick: false, glass: true, wallRough: 98, cols: 8, rows: 13}
   ];
   const st = styles[variant % styles.length];
 
@@ -262,23 +262,23 @@ export function createBuildingTextureSet(variant, anisotropy = 8) {
   cCtx.fillRect(0, 0, size, size);
   rCtx.fillStyle = `rgb(${st.wallRough},${st.wallRough},${st.wallRough})`;
   rCtx.fillRect(0, 0, size, size);
-  bCtx.fillStyle = 'rgb(168,168,168)';
+  bCtx.fillStyle = 'rgb(172,172,172)';
   bCtx.fillRect(0, 0, size, size);
 
-  // Architectural wall grain / stone courses
+  // Architectural wall weathering / stone & brick courses
   if (st.brick) {
     for (let by = 0; by < size; by += 10) {
       const off = (Math.floor(by / 10) % 2) * 12;
       for (let bx = -12; bx < size; bx += 24) {
-        const d = Math.floor((rand() - 0.5) * 18);
-        cCtx.fillStyle = `rgb(${102 + d},${84 + Math.floor(d * 0.8)},${72 + Math.floor(d * 0.7)})`;
+        const d = Math.floor((rand() - 0.5) * 16);
+        cCtx.fillStyle = `rgb(${78 + d},${63 + Math.floor(d * 0.8)},${53 + Math.floor(d * 0.7)})`;
         cCtx.fillRect(bx + off + 1, by + 1, 22, 8);
       }
-      bCtx.fillStyle = 'rgb(104,104,104)';
+      bCtx.fillStyle = 'rgb(96,96,96)';
       bCtx.fillRect(0, by, size, 1.5);
     }
   } else {
-    for (let i = 0; i < 2200; i++) {
+    for (let i = 0; i < 2400; i++) {
       const x = rand() * size, y = rand() * size;
       const a = 0.03 + rand() * 0.06;
       cCtx.fillStyle = rand() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`;
@@ -289,53 +289,62 @@ export function createBuildingTextureSet(variant, anisotropy = 8) {
     }
   }
 
-  // Horizontal spandrel ledges + sleek dark-gray reflective window panes
+  // Structural vertical pilasters & horizontal floor cornices for deep architectural relief
   const cellW = size / st.cols;
   const cellH = size / st.rows;
+  for (let c = 0; c < st.cols; c++) {
+    if (c % 2 === 0) {
+      cCtx.fillStyle = st.trim;
+      cCtx.fillRect(c * cellW, 0, st.glass ? 4 : 6, size);
+      bCtx.fillStyle = 'rgb(240,240,240)';
+      bCtx.fillRect(c * cellW, 0, st.glass ? 4 : 6, size);
+    }
+  }
+
   for (let r = 0; r < st.rows; r++) {
     const fy = r * cellH;
     cCtx.fillStyle = st.trim;
-    cCtx.fillRect(0, fy, size, st.glass ? 5 : 7);
-    bCtx.fillStyle = 'rgb(232,232,232)';
-    bCtx.fillRect(0, fy, size, st.glass ? 4 : 6);
-    rCtx.fillStyle = st.glass ? 'rgb(88,88,88)' : 'rgb(192,192,192)';
+    cCtx.fillRect(0, fy, size, st.glass ? 5 : 8);
+    bCtx.fillStyle = 'rgb(238,238,238)';
+    bCtx.fillRect(0, fy, size, st.glass ? 4 : 7);
+    rCtx.fillStyle = st.glass ? 'rgb(84,84,84)' : 'rgb(196,196,196)';
     rCtx.fillRect(0, fy, size, 5);
 
     for (let c = 0; c < st.cols; c++) {
       const fx = c * cellW;
-      const padX = st.glass ? cellW * 0.06 : cellW * 0.16;
-      const padTop = st.glass ? cellH * 0.12 : cellH * 0.20;
-      const padBot = st.glass ? cellH * 0.06 : cellH * 0.14;
+      const padX = st.glass ? cellW * 0.07 : cellW * 0.16;
+      const padTop = st.glass ? cellH * 0.12 : cellH * 0.21;
+      const padBot = st.glass ? cellH * 0.07 : cellH * 0.14;
       const wx = fx + padX;
       const wy = fy + padTop;
       const ww = cellW - padX * 2;
       const wh = cellH - padTop - padBot;
 
-      // Pure neutral-to-cool gray reflective glass with subtle pane-to-pane tonal variation
-      const shade = Math.floor((rand() - 0.5) * 20);
-      const topG = (st.glass ? 96 : 78) + shade;
-      const botG = (st.glass ? 54 : 44) + Math.floor(shade * 0.7);
-      const dg = cCtx.createLinearGradient(wx, wy, wx + ww * 0.35, wy + wh);
-      dg.addColorStop(0, `rgb(${topG},${topG + 5},${topG + 11})`);
-      dg.addColorStop(0.55, `rgb(${Math.floor((topG + botG) * 0.5)},${Math.floor((topG + botG) * 0.5) + 4},${Math.floor((topG + botG) * 0.5) + 8})`);
-      dg.addColorStop(1, `rgb(${botG},${botG + 3},${botG + 7})`);
+      // Deep realistic dark-gray architectural glass (zero yellow/orange lights)
+      const shade = Math.floor((rand() - 0.5) * 18);
+      const topG = (st.glass ? 72 : 58) + shade;
+      const botG = (st.glass ? 34 : 28) + Math.floor(shade * 0.6);
+      const dg = cCtx.createLinearGradient(wx, wy, wx + ww * 0.4, wy + wh);
+      dg.addColorStop(0, `rgb(${topG},${topG + 4},${topG + 9})`);
+      dg.addColorStop(0.55, `rgb(${Math.floor((topG + botG) * 0.5)},${Math.floor((topG + botG) * 0.5) + 3},${Math.floor((topG + botG) * 0.5) + 6})`);
+      dg.addColorStop(1, `rgb(${botG},${botG + 2},${botG + 5})`);
       cCtx.fillStyle = dg;
       cCtx.fillRect(wx, wy, ww, wh);
 
-      // Subtle architectural gray venetian shade / sky sheen variation on some panes
-      if (rand() < 0.38) {
-        cCtx.fillStyle = 'rgba(205, 212, 220, 0.10)';
-        cCtx.fillRect(wx, wy, ww, wh * (0.28 + rand() * 0.30));
+      // Subtle diagonal sky reflection highlight & neutral dark interior depth
+      if (rand() < 0.42) {
+        cCtx.fillStyle = 'rgba(175, 185, 198, 0.09)';
+        cCtx.fillRect(wx, wy, ww, wh * (0.26 + rand() * 0.28));
       }
 
-      // Glossy mirror-like gray glass roughness (18/255 ≈ 0.07) & crisp recessed bump
-      rCtx.fillStyle = 'rgb(18,18,18)';
+      // Mirror-gloss dark gray glass roughness (14/255 ≈ 0.055) & recessed frame bump
+      rCtx.fillStyle = 'rgb(14,14,14)';
       rCtx.fillRect(wx, wy, ww, wh);
-      bCtx.fillStyle = 'rgb(52,52,52)';
+      bCtx.fillStyle = 'rgb(44,44,44)';
       bCtx.fillRect(wx, wy, ww, wh);
 
-      // Crisp thin architectural steel mullion bar
-      cCtx.fillStyle = st.glass ? '#242930' : '#353230';
+      // Crisp thin dark steel mullion bar
+      cCtx.fillStyle = st.glass ? '#181c22' : '#262320';
       cCtx.fillRect(wx + ww * 0.48, wy, Math.max(1.5, ww * 0.045), wh);
     }
   }
@@ -348,29 +357,196 @@ export function createBuildingTextureSet(variant, anisotropy = 8) {
   };
 }
 
+// Woven matte athletic Spider-suit PBR fabric texture (eliminates glossy plastic mannequin look!)
+export function createHeroSuitTextures(isP1 = true, anisotropy = 4) {
+  const size = 256;
+  const colC = makeCanvas(size, size);
+  const bmpC = makeCanvas(size, size);
+  const cCtx = colC.getContext('2d');
+  const bCtx = bmpC.getContext('2d');
+
+  // Deep crimson (P1) or heroic cyan (P2) athletic textile base
+  cCtx.fillStyle = isP1 ? '#a81820' : '#189ad6';
+  cCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = 'rgb(128,128,128)';
+  bCtx.fillRect(0, 0, size, size);
+
+  // Micro-weave fabric grain
+  for (let y = 0; y < size; y += 4) {
+    for (let x = 0; x < size; x += 4) {
+      const alt = ((x + y) >> 2) & 1;
+      cCtx.fillStyle = alt ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.07)';
+      cCtx.fillRect(x, y, 2, 2);
+      bCtx.fillStyle = alt ? 'rgb(154,154,154)' : 'rgb(106,106,106)';
+      bCtx.fillRect(x, y, 2, 2);
+    }
+  }
+
+  // Fine dark athletic webbing seam lines across suit
+  cCtx.strokeStyle = isP1 ? 'rgba(22, 12, 16, 0.58)' : 'rgba(12, 34, 58, 0.52)';
+  bCtx.strokeStyle = 'rgb(65,65,65)';
+  cCtx.lineWidth = 2.0;
+  bCtx.lineWidth = 2.2;
+  const step = 32;
+  for (let x = 0; x <= size; x += step) {
+    cCtx.beginPath(); cCtx.moveTo(x, 0); cCtx.lineTo(x, size); cCtx.stroke();
+    bCtx.beginPath(); bCtx.moveTo(x, 0); bCtx.lineTo(x, size); bCtx.stroke();
+  }
+  for (let y = 0; y <= size; y += step) {
+    cCtx.beginPath();
+    bCtx.beginPath();
+    for (let x = 0; x <= size; x += step) {
+      const mx = x + step * 0.5;
+      if (x === 0) {
+        cCtx.moveTo(x, y);
+        bCtx.moveTo(x, y);
+      }
+      if (x < size) {
+        cCtx.quadraticCurveTo(mx, y + 6, x + step, y);
+        bCtx.quadraticCurveTo(mx, y + 6, x + step, y);
+      }
+    }
+    cCtx.stroke();
+    bCtx.stroke();
+  }
+
+  return {
+    map: configureTex(colC, {srgb: true, repeatX: 2, repeatY: 2, anisotropy}),
+    bumpMap: configureTex(bmpC, {srgb: false, repeatX: 2, repeatY: 2, anisotropy})
+  };
+}
+
 export function createNatureTextures(anisotropy = 8) {
   const size = 256;
   const rand = mulberry32(8831);
 
-  // 1. Bark texture for Forest giant redwoods
+  // 1. Deeply furrowed dark redwood bark texture (organic fissures + moss streaks)
   const barkC = makeCanvas(size, size);
   const barkB = makeCanvas(size, size);
   const bc = barkC.getContext('2d');
   const bb = barkB.getContext('2d');
-  bc.fillStyle = '#5c3c24';
+  bc.fillStyle = '#3b2517';
   bc.fillRect(0, 0, size, size);
-  bb.fillStyle = 'rgb(128,128,128)';
+  bb.fillStyle = 'rgb(96,96,96)';
   bb.fillRect(0, 0, size, size);
-  for (let x = 0; x < size; x += 6) {
-    const d = Math.floor((rand() - 0.5) * 32);
-    bc.fillStyle = `rgb(${88 + d},${56 + Math.floor(d * 0.7)},${34 + Math.floor(d * 0.5)})`;
-    bc.fillRect(x, 0, 5, size);
-    const bv = 75 + Math.floor(rand() * 110);
+  for (let i = 0; i < 160; i++) {
+    const x = rand() * size;
+    const w = 3 + rand() * 8;
+    const shade = Math.floor((rand() - 0.5) * 28);
+    bc.fillStyle = `rgb(${68 + shade},${44 + Math.floor(shade * 0.7)},${28 + Math.floor(shade * 0.5)})`;
+    bc.fillRect(x, 0, w, size);
+    const bv = 135 + Math.floor(rand() * 90);
     bb.fillStyle = `rgb(${bv},${bv},${bv})`;
-    bb.fillRect(x, 0, 5, size);
+    bb.fillRect(x, 0, w * 0.75, size);
+  }
+  // Dark organic vertical bark crevices & subtle moss flecks
+  for (let i = 0; i < 42; i++) {
+    let x = rand() * size, y = 0;
+    bc.strokeStyle = 'rgba(18,10,6,0.72)';
+    bb.strokeStyle = 'rgb(30,30,30)';
+    bc.lineWidth = 1.5 + rand() * 2.5;
+    bb.lineWidth = 2.5;
+    bc.beginPath(); bb.beginPath();
+    bc.moveTo(x, y); bb.moveTo(x, y);
+    for (let s = 0; s < 10; s++) {
+      x += (rand() - 0.5) * 10;
+      y += size / 10;
+      bc.lineTo(x, y); bb.lineTo(x, y);
+    }
+    bc.stroke(); bb.stroke();
+  }
+  for (let i = 0; i < 120; i++) {
+    bc.fillStyle = `rgba(52, 74, 38, ${0.15 + rand() * 0.22})`;
+    bc.beginPath();
+    bc.ellipse(rand() * size, rand() * size, 3 + rand() * 7, 6 + rand() * 14, 0, 0, Math.PI * 2);
+    bc.fill();
   }
 
-  // 2. Stratified red sandstone cliff texture for Canyon
+  // 2. Organic alpha-tested jagged foliage cluster texture (for realistic street trees & forest boughs!)
+  const leafC = makeCanvas(size, size);
+  const lc = leafC.getContext('2d');
+  lc.clearRect(0, 0, size, size);
+  // Subtle dark interior branches
+  lc.strokeStyle = '#2d2014';
+  lc.lineWidth = 5;
+  for (let b = 0; b < 5; b++) {
+    const a = (b / 5) * Math.PI * 2 + rand() * 0.5;
+    lc.beginPath();
+    lc.moveTo(size * 0.5, size * 0.52);
+    lc.lineTo(size * 0.5 + Math.cos(a) * size * 0.34, size * 0.5 + Math.sin(a) * size * 0.32);
+    lc.stroke();
+  }
+  // Hundreds of individually angled dark-to-sunlit organic leaves forming natural jagged canopy edges
+  for (let i = 0; i < 340; i++) {
+    const ang = rand() * Math.PI * 2;
+    const rad = Math.pow(rand(), 0.62) * size * 0.43;
+    const lx = size * 0.5 + Math.cos(ang) * rad;
+    const ly = size * 0.5 + Math.sin(ang) * rad * 0.92;
+    const leafLen = 9 + rand() * 13;
+    const leafW = 4.5 + rand() * 5.5;
+    const shade = (1 - (ly / size)) * 28 + (rand() - 0.5) * 30;
+    const r = Math.max(18, Math.min(115, Math.round(44 + shade * 0.8)));
+    const g = Math.max(32, Math.min(148, Math.round(74 + shade * 1.15)));
+    const b = Math.max(14, Math.min(82, Math.round(30 + shade * 0.45)));
+    lc.save();
+    lc.translate(lx, ly);
+    lc.rotate(ang + (rand() - 0.5) * 1.4);
+    lc.fillStyle = `rgb(${r},${g},${b})`;
+    lc.beginPath();
+    lc.ellipse(0, 0, leafLen, leafW, 0, 0, Math.PI * 2);
+    lc.fill();
+    lc.restore();
+  }
+  const leafTex = new THREE.CanvasTexture(leafC);
+  leafTex.colorSpace = THREE.SRGBColorSpace;
+  leafTex.anisotropy = anisotropy;
+  leafTex.needsUpdate = true;
+
+  // 3. Textured pine-needle conifer cone wrap texture (for tall realistic redwoods/pines!)
+  const pineC = makeCanvas(size, size);
+  const pineB = makeCanvas(size, size);
+  const pc = pineC.getContext('2d');
+  const pb = pineB.getContext('2d');
+  pc.fillStyle = '#1f361d';
+  pc.fillRect(0, 0, size, size);
+  pb.fillStyle = 'rgb(90,90,90)';
+  pb.fillRect(0, 0, size, size);
+  for (let i = 0; i < 650; i++) {
+    const x = rand() * size, y = rand() * size;
+    const len = 8 + rand() * 14;
+    const ang = Math.PI * 0.5 + (rand() - 0.5) * 1.1;
+    const shade = Math.floor((rand() - 0.5) * 36);
+    pc.strokeStyle = `rgb(${38 + shade},${68 + Math.floor(shade * 1.2)},${30 + Math.floor(shade * 0.5)})`;
+    pc.lineWidth = 2.4;
+    pc.beginPath();
+    pc.moveTo(x, y);
+    pc.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    pc.stroke();
+    const bv = 130 + Math.floor(rand() * 100);
+    pb.strokeStyle = `rgb(${bv},${bv},${bv})`;
+    pb.lineWidth = 2.2;
+    pb.beginPath();
+    pb.moveTo(x, y);
+    pb.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    pb.stroke();
+  }
+
+  // 4. Mossy dappled forest floor texture
+  const floorC = makeCanvas(size, size);
+  const fc = floorC.getContext('2d');
+  fc.fillStyle = '#26381f';
+  fc.fillRect(0, 0, size, size);
+  for (let i = 0; i < 1200; i++) {
+    const x = rand() * size, y = rand() * size;
+    const r = 2 + rand() * 7;
+    const d = Math.floor((rand() - 0.5) * 28);
+    fc.fillStyle = rand() < 0.25
+      ? `rgb(${74 + d},${54 + d},${34 + d})`
+      : `rgb(${36 + d},${58 + Math.floor(d * 1.1)},${26 + Math.floor(d * 0.6)})`;
+    fc.beginPath(); fc.arc(x, y, r, 0, Math.PI * 2); fc.fill();
+  }
+
+  // 5. Stratified red sandstone cliff texture for Canyon
   const rockC = makeCanvas(size, size);
   const rockB = makeCanvas(size, size);
   const rc = rockC.getContext('2d');
@@ -387,7 +563,7 @@ export function createNatureTextures(anisotropy = 8) {
     rb.fillRect(0, y, size, 8);
   }
 
-  // 3. Rippled water bump/roughness for Canyon river & Forest stream
+  // 6. Rippled water bump/roughness for Canyon river & Forest stream
   const watB = makeCanvas(size, size);
   const wb = watB.getContext('2d');
   wb.fillStyle = 'rgb(128,128,128)';
@@ -403,6 +579,10 @@ export function createNatureTextures(anisotropy = 8) {
   return {
     barkMap: configureTex(barkC, {srgb: true, repeatX: 2, repeatY: 6, anisotropy}),
     barkBump: configureTex(barkB, {srgb: false, repeatX: 2, repeatY: 6, anisotropy}),
+    leafMap: leafTex,
+    pineMap: configureTex(pineC, {srgb: true, repeatX: 3, repeatY: 2, anisotropy}),
+    pineBump: configureTex(pineB, {srgb: false, repeatX: 3, repeatY: 2, anisotropy}),
+    forestFloorMap: configureTex(floorC, {srgb: true, repeatX: 4, repeatY: 16, anisotropy}),
     rockMap: configureTex(rockC, {srgb: true, repeatX: 2, repeatY: 3, anisotropy}),
     rockBump: configureTex(rockB, {srgb: false, repeatX: 2, repeatY: 3, anisotropy}),
     waterBump: configureTex(watB, {srgb: false, repeatX: 2, repeatY: 16, anisotropy})
