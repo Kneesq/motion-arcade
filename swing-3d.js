@@ -17,9 +17,9 @@ import {
   createAsphaltTextures,
   createSidewalkTextures,
   createBuildingTextureSet,
-  createNatureTextures,
-  createHeroSuitTextures
+  createNatureTextures
 } from './swing-textures.js?v=3';
+import {createHeroMesh, updateHeroPose} from './swing-hero.js?v=4';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const CANYON_HALF_W = 22.5;
@@ -215,173 +215,6 @@ function createFinishBannerTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
-}
-
-// Build an anatomical, matte-textile Spider-suit Superhero (zero glossy plastic toy seams!)
-function createHeroMesh(heroIdx, anisotropy = 4) {
-  const isP1 = heroIdx === 0;
-  const suitTex = createHeroSuitTextures(isP1, anisotropy);
-  const secondaryCol = isP1 ? '#14203d' : '#321e57';
-  const emblemCol = isP1 ? '#0c0e14' : '#e8f6ff';
-
-  const suitPrimary = new THREE.MeshStandardMaterial({
-    map: suitTex.map,
-    bumpMap: suitTex.bumpMap,
-    bumpScale: 0.04,
-    roughness: 0.68,
-    metalness: 0.04
-  });
-  const suitSecondary = new THREE.MeshStandardMaterial({
-    color: secondaryCol,
-    bumpMap: suitTex.bumpMap,
-    bumpScale: 0.025,
-    roughness: 0.72,
-    metalness: 0.05
-  });
-  const emblemMat = new THREE.MeshStandardMaterial({
-    color: emblemCol,
-    roughness: 0.48,
-    metalness: 0.15
-  });
-  const cuffMat = new THREE.MeshStandardMaterial({
-    color: '#c4cdd6',
-    roughness: 0.35,
-    metalness: 0.68
-  });
-
-  const root = new THREE.Group();
-
-  // Smooth continuous sculpted upper torso via LatheGeometry (athletic V-taper, zero blocky cylinder edge!)
-  const chestPts = [
-    new THREE.Vector2(0.01, 0.96),
-    new THREE.Vector2(0.24, 0.92),
-    new THREE.Vector2(0.46, 0.80),
-    new THREE.Vector2(0.54, 0.62),
-    new THREE.Vector2(0.46, 0.34),
-    new THREE.Vector2(0.36, 0.04),
-    new THREE.Vector2(0.32, -0.04)
-  ];
-  const chest = new THREE.Mesh(new THREE.LatheGeometry(chestPts, 16), suitPrimary);
-  chest.scale.set(1.06, 1.0, 0.64);
-  chest.castShadow = true;
-  root.add(chest);
-
-  // Smooth sculpted navy lower torso & athletic hips
-  const hipPts = [
-    new THREE.Vector2(0.33, 0.02),
-    new THREE.Vector2(0.31, -0.22),
-    new THREE.Vector2(0.38, -0.46),
-    new THREE.Vector2(0.36, -0.66),
-    new THREE.Vector2(0.18, -0.78),
-    new THREE.Vector2(0.01, -0.80)
-  ];
-  const hips = new THREE.Mesh(new THREE.LatheGeometry(hipPts, 14), suitSecondary);
-  hips.scale.set(1.04, 1.0, 0.66);
-  root.add(hips);
-
-  // Waist crimson belt chevron
-  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 0.11, 14), suitPrimary);
-  belt.scale.set(1.04, 1.0, 0.67);
-  belt.position.y = -0.34;
-  root.add(belt);
-
-  // Subtle flat back spider emblem hugging the upper back curve
-  const emblemBody = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), emblemMat);
-  emblemBody.scale.set(0.68, 1.32, 0.18);
-  emblemBody.position.set(0, 0.48, 0.31);
-  root.add(emblemBody);
-  for (const sx of [-1, 1]) {
-    for (const [dy, rot] of [[0.10, 0.62], [0.03, 0.24], [-0.04, -0.26], [-0.11, -0.65]]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.022, 0.022), emblemMat);
-      leg.position.set(sx * 0.13, 0.48 + dy, 0.30);
-      leg.rotation.z = sx * rot;
-      root.add(leg);
-    }
-  }
-
-  // Sculpted neck + streamlined oval superhero head
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, 0.24, 12), suitPrimary);
-  neck.position.set(0, 0.98, 0.02);
-  root.add(neck);
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 14), suitPrimary);
-  head.position.set(0, 1.24, 0.03);
-  head.scale.set(0.86, 1.14, 0.94);
-  head.castShadow = true;
-  root.add(head);
-
-  // Seamless tapered athletic arms (embedded into shoulder contour — no popping spheres!)
-  const makeArm = side => {
-    const pivot = new THREE.Group();
-    pivot.position.set(side * 0.46, 0.72, 0);
-    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.155, 0.72, 12), suitPrimary);
-    upperArm.position.set(0, 0.34, 0);
-    upperArm.castShadow = true;
-    pivot.add(upperArm);
-    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.118, 0.70, 12), suitPrimary);
-    forearm.position.set(0, 0.98, 0);
-    pivot.add(forearm);
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.09, 10), cuffMat);
-    cuff.position.set(0, 1.26, 0);
-    pivot.add(cuff);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.105, 10, 8), suitPrimary);
-    hand.scale.set(0.85, 1.15, 0.75);
-    hand.position.set(0, 1.38, 0);
-    pivot.add(hand);
-    root.add(pivot);
-    return {pivot, hand};
-  };
-  const leftArm = makeArm(-1);
-  const rightArm = makeArm(1);
-
-  // Sculpted athletic legs (tapered navy thigh + tucked crimson calf/boot matching reference swing pose!)
-  const makeLeg = side => {
-    const pivot = new THREE.Group();
-    pivot.position.set(side * 0.21, -0.64, 0);
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.175, 0.76, 12), suitSecondary);
-    thigh.position.set(side * 0.06, -0.34, -0.14);
-    thigh.rotation.x = 0.44;
-    thigh.rotation.z = side * 0.12;
-    pivot.add(thigh);
-    const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.125, 0.72, 12), suitPrimary);
-    calf.position.set(side * 0.11, -0.78, 0.22);
-    calf.rotation.x = -0.92;
-    pivot.add(calf);
-    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), suitPrimary);
-    foot.scale.set(0.85, 0.7, 1.55);
-    foot.position.set(side * 0.12, -1.04, 0.54);
-    pivot.add(foot);
-    root.add(pivot);
-    return pivot;
-  };
-  const leftLeg = makeLeg(-1);
-  const rightLeg = makeLeg(1);
-
-  // Crisp, slim glowing 3D web strands
-  const ropeGeo = new THREE.CylinderGeometry(0.052, 0.032, 1, 6, 1, true);
-  const ropeMat = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    emissive: '#e6f4ff',
-    emissiveIntensity: 1.50,
-    roughness: 0.28,
-    metalness: 0.06
-  });
-  const leftRopeMesh = new THREE.Mesh(ropeGeo, ropeMat);
-  const rightRopeMesh = new THREE.Mesh(ropeGeo, ropeMat);
-  leftRopeMesh.visible = false;
-  rightRopeMesh.visible = false;
-
-  root.scale.setScalar(1.48);
-
-  return {
-    root,
-    leftArm,
-    rightArm,
-    leftLeg,
-    rightLeg,
-    leftRopeMesh,
-    rightRopeMesh
-  };
 }
 
 // Build a clearcoated metallic PBR 3D car / taxi / bus mesh with HDR headlights & taillights!
@@ -1158,64 +991,10 @@ class Swing3DRenderer {
       this.finishGroup.position.set(0, 0, -remRelZ);
     }
 
-    // 6. Sync 1P / 2P Articulated PBR Heroes & Glowing 3D Web Ropes
+    // 6. Sync 1P / 2P Sculpted Anatomical PBR Heroes & Organic Spider-Silk Web Strands
     const twoP = g.heroes.length > 1;
     for (let i = 0; i < this.heroes.length; i++) {
-      const hm = this.heroes[i];
-      const hr = g.heroes[i];
-      if (!hr || hr.crashed) {
-        hm.root.visible = false;
-        hm.leftRopeMesh.visible = false;
-        hm.rightRopeMesh.visible = false;
-        continue;
-      }
-      hm.root.visible = true;
-      const hx = hr.laneX * (twoP ? 10.5 : 8.5);
-      const hy = clamp(hr.alt, 1.5, 96);
-      const hz = HERO_Z;
-      hm.root.position.set(hx, hy, hz);
-
-      const swinging = hr.leftRope.active || hr.rightRope.active;
-      const bank = clamp((hr.laneX - hr.baseX) * 0.45 + (hr.rightRope.active ? 0.22 : 0) - (hr.leftRope.active ? 0.22 : 0), -0.45, 0.45);
-      hm.root.rotation.set(swinging ? -0.30 : 0.42, 0, -bank);
-
-      // Animate arms high in a dramatic V when web-swinging, swept back smoothly when diving (no rigid T-pose!)
-      hm.leftArm.pivot.rotation.z = hr.leftRope.active ? 0.58 : 2.15;
-      hm.leftArm.pivot.rotation.x = hr.leftRope.active ? -0.28 : 0.55;
-      hm.rightArm.pivot.rotation.z = hr.rightRope.active ? -0.58 : -2.15;
-      hm.rightArm.pivot.rotation.x = hr.rightRope.active ? -0.28 : 0.55;
-
-      const legBend = swinging ? -0.48 : -0.25;
-      hm.leftLeg.rotation.x = legBend;
-      hm.rightLeg.rotation.x = legBend;
-
-      hm.root.updateMatrixWorld(true);
-
-      // Stretch glowing 3D cylindrical web ropes from exact world hand positions to 3D wall anchor points!
-      const syncRope = (ropeData, handObj, ropeMesh) => {
-        if (!ropeData.active) {
-          ropeMesh.visible = false;
-          return;
-        }
-        handObj.getWorldPosition(this.tmpA);
-        const relZ = Math.max(8, ropeData.anchorZ - g.worldZ);
-        this.tmpB.set(ropeData.sideX * CANYON_HALF_W * 1.02, clamp(ropeData.anchorAlt, 32, 128), -relZ);
-        const shootT = clamp(ropeData.shootT, 0.08, 1);
-        this.tmpB.lerpVectors(this.tmpA, this.tmpB, shootT);
-        this.tmpDir.subVectors(this.tmpB, this.tmpA);
-        const dist = this.tmpDir.length();
-        if (dist < 0.2) {
-          ropeMesh.visible = false;
-          return;
-        }
-        ropeMesh.visible = true;
-        ropeMesh.position.copy(this.tmpA).addScaledVector(this.tmpDir, 0.5);
-        ropeMesh.scale.set(1, dist, 1);
-        ropeMesh.quaternion.setFromUnitVectors(this.tmpUp, this.tmpDir.normalize());
-      };
-
-      syncRope(hr.leftRope, hm.leftArm.hand, hm.leftRopeMesh);
-      syncRope(hr.rightRope, hm.rightArm.hand, hm.rightRopeMesh);
+      updateHeroPose(this.heroes[i], g.heroes[i], g, twoP, CANYON_HALF_W, HERO_Z, this.tmpA, this.tmpB, this.tmpDir, this.tmpUp);
     }
 
     // Render full HDR + half-res selective Bloom + ACESFilmic OutputPass!
@@ -1246,6 +1025,9 @@ class Swing3DRenderer {
     });
     for (const set of [this.asphaltTex, this.sidewalkTex, this.natureTex, ...(this.buildingTexSets || [])]) {
       if (set) Object.values(set).forEach(collectTex);
+    }
+    for (const h of this.heroes || []) {
+      if (h?.textures) h.textures.forEach(collectTex);
     }
     collectTex(this.finishBannerTex);
     geos.forEach(g => g.dispose());
