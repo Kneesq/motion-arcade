@@ -17,8 +17,9 @@ import {
   createAsphaltTextures,
   createSidewalkTextures,
   createBuildingTextureSet,
-  createNatureTextures
-} from './swing-textures.js?v=2';
+  createNatureTextures,
+  createHeroSuitTextures
+} from './swing-textures.js?v=3';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const CANYON_HALF_W = 22.5;
@@ -27,62 +28,63 @@ const HERO_Z = -13.2;
 // Per-scene cinematic lighting, tone mapping exposure, fog, and sky palette presets
 export const SCENE_LIGHTING_PRESETS = {
   city: {
-    // Sunlit Manhattan/GTA Golden Hour: crisp gray reflective glass towers, tree-lined wet avenue, warm sunset sky
-    exposure: 1.12,
-    skyTop: '#4a628a',
-    skyMid: '#9a8fa8',
-    skyHorizon: '#efb37a',
-    sunColor: '#ffc885',
-    sunIntensity: 3.15,
-    sunPos: [-46, 36, 22],
-    hemiSky: '#98c4f2',
-    hemiGround: '#544336',
-    hemiIntensity: 1.12,
-    rimColor: '#ffd39c',
-    rimIntensity: 0.78,
-    fogColor: '#d9a882',
-    fogDensity: 0.0040,
+    // Deep moody Manhattan/GTA Golden Hour: sunlit upper towers, rich cool-shadowed canyon floor
+    exposure: 1.06,
+    skyTop: '#3e537a',
+    skyMid: '#8d809c',
+    skyHorizon: '#eba96c',
+    sunColor: '#ffbc70',
+    sunIntensity: 3.45,
+    sunPos: [-42, 34, 18],
+    hemiSky: '#82aedb',
+    hemiGround: '#241c18',
+    hemiIntensity: 0.68,
+    rimColor: '#ffcf94',
+    rimIntensity: 0.72,
+    fogColor: '#c9936e',
+    fogDensity: 0.0038,
     bloomStrength: 0.34,
     bloomRadius: 0.44,
     bloomThreshold: 1.15
   },
   forest: {
-    exposure: 1.08,
-    skyTop: '#245d68',
-    skyMid: '#78bda2',
-    skyHorizon: '#f6df9e',
-    sunColor: '#ffe09e',
-    sunIntensity: 2.70,
-    sunPos: [-45, 38, 35],
-    hemiSky: '#98e0c8',
-    hemiGround: '#2f4528',
-    hemiIntensity: 1.02,
-    rimColor: '#c9f5b5',
-    rimIntensity: 0.55,
-    fogColor: '#b7d4a6',
-    fogDensity: 0.0052,
+    // Sunlit Pacific Northwest Redwood Forest: deep pine shadows + warm golden mist beams
+    exposure: 1.06,
+    skyTop: '#244e5e',
+    skyMid: '#76a89b',
+    skyHorizon: '#f2d394',
+    sunColor: '#ffd98c',
+    sunIntensity: 3.15,
+    sunPos: [-44, 40, 28],
+    hemiSky: '#8bc8b5',
+    hemiGround: '#1b2916',
+    hemiIntensity: 0.78,
+    rimColor: '#cfe8a8',
+    rimIntensity: 0.58,
+    fogColor: '#9ab596',
+    fogDensity: 0.0044,
     bloomStrength: 0.28,
     bloomRadius: 0.40,
-    bloomThreshold: 1.10
+    bloomThreshold: 1.12
   },
   canyon: {
-    exposure: 1.10,
+    exposure: 1.08,
     skyTop: '#2458a8',
     skyMid: '#7daee0',
     skyHorizon: '#f7b97c',
     sunColor: '#ffbe7d',
-    sunIntensity: 2.95,
+    sunIntensity: 3.10,
     sunPos: [-56, 32, 34],
     hemiSky: '#8cc5ff',
-    hemiGround: '#6e3a24',
-    hemiIntensity: 0.95,
+    hemiGround: '#542c1a',
+    hemiIntensity: 0.80,
     rimColor: '#ffcf9e',
     rimIntensity: 0.60,
     fogColor: '#d99e78',
-    fogDensity: 0.0048,
+    fogDensity: 0.0045,
     bloomStrength: 0.30,
     bloomRadius: 0.40,
-    bloomThreshold: 1.10
+    bloomThreshold: 1.12
   },
   clouds: {
     exposure: 1.06,
@@ -94,16 +96,51 @@ export const SCENE_LIGHTING_PRESETS = {
     sunPos: [0, 44, -60],
     hemiSky: '#b5dcff',
     hemiGround: '#7a8ca8',
-    hemiIntensity: 1.15,
+    hemiIntensity: 1.05,
     rimColor: '#fff2cc',
     rimIntensity: 0.65,
     fogColor: '#dfdfe8',
-    fogDensity: 0.0044,
+    fogDensity: 0.0042,
     bloomStrength: 0.30,
     bloomRadius: 0.45,
     bloomThreshold: 1.12
   }
 };
+
+// Volumetric 3-plane crossed foliage cluster geometry (12 triangles -> jagged organic leaves from any angle!)
+function createCrossedLeafGeometry() {
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const indices = [];
+  const angles = [0, Math.PI / 3, (Math.PI * 2) / 3];
+  for (let p = 0; p < angles.length; p++) {
+    const a = angles[p];
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const tilt = p === 1 ? 0.18 : p === 2 ? -0.18 : 0;
+    const base = p * 4;
+    const corners = [
+      [-1, -1, 0, 0, 0],
+      [1, -1, 0, 1, 0],
+      [1, 1, 0, 1, 1],
+      [-1, 1, 0, 0, 1]
+    ];
+    for (const [cx, cy, _cz, u, v] of corners) {
+      const rx = cx * ca - cy * tilt * sa;
+      const rz = cx * sa + cy * tilt * ca;
+      positions.push(rx, cy, rz);
+      normals.push(0, 0.72, 0.68);
+      uvs.push(u, v);
+    }
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  return geo;
+}
 
 // Procedural golden-hour sunset sky dome with subtle sunlit wispy clouds (clamped below bloom threshold)
 function createSkyDome(preset) {
@@ -180,112 +217,116 @@ function createFinishBannerTexture() {
   return tex;
 }
 
-// Build a sculpted, athletic PBR 3D Superhero (P1 Red/Navy Spider-style or P2 Cyan/Purple)
-function createHeroMesh(heroIdx) {
+// Build an anatomical, matte-textile Spider-suit Superhero (zero glossy plastic toy seams!)
+function createHeroMesh(heroIdx, anisotropy = 4) {
   const isP1 = heroIdx === 0;
-  const primaryCol = isP1 ? '#b81922' : '#1aaee8';
-  const secondaryCol = isP1 ? '#172546' : '#3a2263';
-  const emblemCol = isP1 ? '#0e1118' : '#e8f6ff';
+  const suitTex = createHeroSuitTextures(isP1, anisotropy);
+  const secondaryCol = isP1 ? '#14203d' : '#321e57';
+  const emblemCol = isP1 ? '#0c0e14' : '#e8f6ff';
 
-  const suitPrimary = new THREE.MeshPhysicalMaterial({
-    color: primaryCol,
-    roughness: 0.44,
-    metalness: 0.12,
-    clearcoat: 0.30,
-    clearcoatRoughness: 0.38
+  const suitPrimary = new THREE.MeshStandardMaterial({
+    map: suitTex.map,
+    bumpMap: suitTex.bumpMap,
+    bumpScale: 0.04,
+    roughness: 0.68,
+    metalness: 0.04
   });
-  const suitSecondary = new THREE.MeshPhysicalMaterial({
+  const suitSecondary = new THREE.MeshStandardMaterial({
     color: secondaryCol,
-    roughness: 0.50,
-    metalness: 0.14,
-    clearcoat: 0.22,
-    clearcoatRoughness: 0.42
-  });
-  const maskMat = new THREE.MeshPhysicalMaterial({
-    color: primaryCol,
-    roughness: 0.36,
-    metalness: 0.14,
-    clearcoat: 0.42,
-    clearcoatRoughness: 0.28
+    bumpMap: suitTex.bumpMap,
+    bumpScale: 0.025,
+    roughness: 0.72,
+    metalness: 0.05
   });
   const emblemMat = new THREE.MeshStandardMaterial({
     color: emblemCol,
-    roughness: 0.35,
-    metalness: 0.35
+    roughness: 0.48,
+    metalness: 0.15
   });
   const cuffMat = new THREE.MeshStandardMaterial({
-    color: '#d8e2ec',
-    roughness: 0.28,
-    metalness: 0.72
+    color: '#c4cdd6',
+    roughness: 0.35,
+    metalness: 0.68
   });
 
   const root = new THREE.Group();
 
-  // Athletic V-tapered upper chest (red) + tapered narrow navy waist & hips
-  const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.36, 0.88, 14), suitPrimary);
-  chest.scale.set(1.06, 1.0, 0.68);
-  chest.position.y = 0.44;
+  // Smooth continuous sculpted upper torso via LatheGeometry (athletic V-taper, zero blocky cylinder edge!)
+  const chestPts = [
+    new THREE.Vector2(0.01, 0.96),
+    new THREE.Vector2(0.24, 0.92),
+    new THREE.Vector2(0.46, 0.80),
+    new THREE.Vector2(0.54, 0.62),
+    new THREE.Vector2(0.46, 0.34),
+    new THREE.Vector2(0.36, 0.04),
+    new THREE.Vector2(0.32, -0.04)
+  ];
+  const chest = new THREE.Mesh(new THREE.LatheGeometry(chestPts, 16), suitPrimary);
+  chest.scale.set(1.06, 1.0, 0.64);
   chest.castShadow = true;
   root.add(chest);
 
-  const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.39, 0.62, 12), suitSecondary);
-  waist.scale.set(1.0, 1.0, 0.68);
-  waist.position.y = -0.26;
-  root.add(waist);
+  // Smooth sculpted navy lower torso & athletic hips
+  const hipPts = [
+    new THREE.Vector2(0.33, 0.02),
+    new THREE.Vector2(0.31, -0.22),
+    new THREE.Vector2(0.38, -0.46),
+    new THREE.Vector2(0.36, -0.66),
+    new THREE.Vector2(0.18, -0.78),
+    new THREE.Vector2(0.01, -0.80)
+  ];
+  const hips = new THREE.Mesh(new THREE.LatheGeometry(hipPts, 14), suitSecondary);
+  hips.scale.set(1.04, 1.0, 0.66);
+  root.add(hips);
 
-  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.40, 0.38, 0.16, 12), suitPrimary);
-  belt.scale.set(1.01, 1.0, 0.70);
-  belt.position.y = -0.52;
+  // Waist crimson belt chevron
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 0.11, 14), suitPrimary);
+  belt.scale.set(1.04, 1.0, 0.67);
+  belt.position.y = -0.34;
   root.add(belt);
 
-  const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 10), suitSecondary);
-  pelvis.scale.set(1.02, 0.82, 0.72);
-  pelvis.position.y = -0.66;
-  root.add(pelvis);
-
-  // Back spider emblem (body + 4 paired stylized legs)
-  const emblemBody = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), emblemMat);
-  emblemBody.scale.set(0.65, 1.25, 0.32);
-  emblemBody.position.set(0, 0.42, 0.37);
+  // Subtle flat back spider emblem hugging the upper back curve
+  const emblemBody = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), emblemMat);
+  emblemBody.scale.set(0.68, 1.32, 0.18);
+  emblemBody.position.set(0, 0.48, 0.31);
   root.add(emblemBody);
-  for (const sy of [-1, 1]) {
-    for (let k = 0; k < 2; k++) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.032, 0.04), emblemMat);
-      leg.position.set(sy * 0.15, 0.45 + (k === 0 ? 0.08 : -0.07), 0.37);
-      leg.rotation.z = sy * (k === 0 ? 0.45 : -0.45);
+  for (const sx of [-1, 1]) {
+    for (const [dy, rot] of [[0.10, 0.62], [0.03, 0.24], [-0.04, -0.26], [-0.11, -0.65]]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.022, 0.022), emblemMat);
+      leg.position.set(sx * 0.13, 0.48 + dy, 0.30);
+      leg.rotation.z = sx * rot;
       root.add(leg);
     }
   }
 
-  // Sculpted neck + streamlined superhero head
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.20, 0.24, 10), suitPrimary);
-  neck.position.set(0, 0.96, 0.02);
+  // Sculpted neck + streamlined oval superhero head
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, 0.24, 12), suitPrimary);
+  neck.position.set(0, 0.98, 0.02);
   root.add(neck);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 14), maskMat);
-  head.position.set(0, 1.24, 0.04);
-  head.scale.set(0.88, 1.12, 0.94);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 14), suitPrimary);
+  head.position.set(0, 1.24, 0.03);
+  head.scale.set(0.86, 1.14, 0.94);
   head.castShadow = true;
   root.add(head);
 
-  // Athletic articulated arms (deltoid + upper arm + forearm + silver web-shooter cuff + gloved hand)
+  // Seamless tapered athletic arms (embedded into shoulder contour — no popping spheres!)
   const makeArm = side => {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.58, 0.78, 0);
-    const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.20, 10, 8), suitPrimary);
-    pivot.add(deltoid);
-    const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.135, 0.62, 6, 10), suitPrimary);
-    upperArm.position.set(0, 0.40, 0);
+    pivot.position.set(side * 0.46, 0.72, 0);
+    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.155, 0.72, 12), suitPrimary);
+    upperArm.position.set(0, 0.34, 0);
     upperArm.castShadow = true;
     pivot.add(upperArm);
-    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.64, 6, 10), suitPrimary);
-    forearm.position.set(0, 1.04, 0);
+    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.118, 0.70, 12), suitPrimary);
+    forearm.position.set(0, 0.98, 0);
     pivot.add(forearm);
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.12, 10), cuffMat);
-    cuff.position.set(0, 1.32, 0);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.09, 10), cuffMat);
+    cuff.position.set(0, 1.26, 0);
     pivot.add(cuff);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), suitPrimary);
-    hand.position.set(0, 1.46, 0);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.105, 10, 8), suitPrimary);
+    hand.scale.set(0.85, 1.15, 0.75);
+    hand.position.set(0, 1.38, 0);
     pivot.add(hand);
     root.add(pivot);
     return {pivot, hand};
@@ -293,19 +334,23 @@ function createHeroMesh(heroIdx) {
   const leftArm = makeArm(-1);
   const rightArm = makeArm(1);
 
-  // Athletic articulated legs (muscular navy thigh + bent knee + tucked red calf/boot)
+  // Sculpted athletic legs (tapered navy thigh + tucked crimson calf/boot matching reference swing pose!)
   const makeLeg = side => {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.24, -0.68, 0);
-    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.175, 0.66, 6, 10), suitSecondary);
-    thigh.position.set(side * 0.08, -0.38, -0.14);
-    thigh.rotation.x = 0.42;
-    thigh.rotation.z = side * 0.14;
+    pivot.position.set(side * 0.21, -0.64, 0);
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.175, 0.76, 12), suitSecondary);
+    thigh.position.set(side * 0.06, -0.34, -0.14);
+    thigh.rotation.x = 0.44;
+    thigh.rotation.z = side * 0.12;
     pivot.add(thigh);
-    const boot = new THREE.Mesh(new THREE.CapsuleGeometry(0.135, 0.68, 6, 10), suitPrimary);
-    boot.position.set(side * 0.14, -0.86, 0.24);
-    boot.rotation.x = -0.82;
-    pivot.add(boot);
+    const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.125, 0.72, 12), suitPrimary);
+    calf.position.set(side * 0.11, -0.78, 0.22);
+    calf.rotation.x = -0.92;
+    pivot.add(calf);
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), suitPrimary);
+    foot.scale.set(0.85, 0.7, 1.55);
+    foot.position.set(side * 0.12, -1.04, 0.54);
+    pivot.add(foot);
     root.add(pivot);
     return pivot;
   };
@@ -313,20 +358,20 @@ function createHeroMesh(heroIdx) {
   const rightLeg = makeLeg(1);
 
   // Crisp, slim glowing 3D web strands
-  const ropeGeo = new THREE.CylinderGeometry(0.058, 0.036, 1, 6, 1, true);
+  const ropeGeo = new THREE.CylinderGeometry(0.052, 0.032, 1, 6, 1, true);
   const ropeMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
     emissive: '#e6f4ff',
-    emissiveIntensity: 1.55,
-    roughness: 0.25,
-    metalness: 0.08
+    emissiveIntensity: 1.50,
+    roughness: 0.28,
+    metalness: 0.06
   });
   const leftRopeMesh = new THREE.Mesh(ropeGeo, ropeMat);
   const rightRopeMesh = new THREE.Mesh(ropeGeo, ropeMat);
   leftRopeMesh.visible = false;
   rightRopeMesh.visible = false;
 
-  root.scale.setScalar(1.42);
+  root.scale.setScalar(1.48);
 
   return {
     root,
@@ -465,7 +510,9 @@ class Swing3DRenderer {
       coneGeo: new THREE.ConeGeometry(0.7, 1, 6),
       wheelGeo: new THREE.CylinderGeometry(0.42, 0.42, 0.34, 10),
       poleGeo: new THREE.CylinderGeometry(0.12, 0.16, 11, 8),
-      foliageGeo: new THREE.DodecahedronGeometry(1, 1),
+      trunkGeo: new THREE.CylinderGeometry(0.42, 0.68, 1, 10),
+      pineConeGeo: new THREE.ConeGeometry(1, 1, 9),
+      leafCardGeo: createCrossedLeafGeometry(),
       ringGeo: new THREE.TorusGeometry(3.8, 0.48, 16, 40),
 
       // Asphalt PBR road with damp puddles!
@@ -487,8 +534,8 @@ class Swing3DRenderer {
         metalness: 0.05
       }),
       forestFloorMat: new THREE.MeshStandardMaterial({
-        color: '#2d5c2b',
-        roughness: 0.90,
+        map: this.natureTex.forestFloorMap,
+        roughness: 0.94,
         metalness: 0.02
       }),
       waterMat: new THREE.MeshPhysicalMaterial({
@@ -507,9 +554,9 @@ class Swing3DRenderer {
         metalness: 0.0
       }),
       roofMat: new THREE.MeshStandardMaterial({
-        color: '#525861',
-        roughness: 0.82,
-        metalness: 0.12
+        color: '#3f444c',
+        roughness: 0.85,
+        metalness: 0.14
       }),
       metalDarkMat: new THREE.MeshStandardMaterial({
         color: '#252c36',
@@ -565,23 +612,27 @@ class Swing3DRenderer {
       barkMat: new THREE.MeshStandardMaterial({
         map: this.natureTex.barkMap,
         bumpMap: this.natureTex.barkBump,
-        bumpScale: 0.28,
-        roughness: 0.92,
+        bumpScale: 0.42,
+        roughness: 0.94,
         metalness: 0.02
       }),
-      canopyMat: new THREE.MeshStandardMaterial({
-        color: '#347d38',
-        roughness: 0.78,
-        metalness: 0.04
+      pineMat: new THREE.MeshStandardMaterial({
+        map: this.natureTex.pineMap,
+        bumpMap: this.natureTex.pineBump,
+        bumpScale: 0.35,
+        roughness: 0.88,
+        metalness: 0.02
       }),
       streetLeafMat: new THREE.MeshStandardMaterial({
-        color: '#3c572b',
-        roughness: 0.84,
+        map: this.natureTex.leafMap,
+        alphaTest: 0.35,
+        side: THREE.DoubleSide,
+        roughness: 0.86,
         metalness: 0.02
       }),
       medianMat: new THREE.MeshStandardMaterial({
-        color: '#46543d',
-        roughness: 0.90,
+        color: '#34422c',
+        roughness: 0.92,
         metalness: 0.02
       }),
       rockMat: new THREE.MeshStandardMaterial({
@@ -611,15 +662,15 @@ class Swing3DRenderer {
       })
     };
 
-    // 4 PBR Skyscraper Facade Materials — pure gray reflective architectural glass (zero glowing room lights)
+    // 4 PBR Skyscraper Facade Materials — pure dark-gray reflective architectural glass (zero glowing room lights)
     this.buildingMats = this.buildingTexSets.map(set => new THREE.MeshStandardMaterial({
       map: set.map,
       roughnessMap: set.roughnessMap,
       bumpMap: set.bumpMap,
-      bumpScale: set.glass ? 0.08 : 0.18,
-      roughness: 1.0, // Driven per-pixel by roughnessMap (gray glass ~0.07, stone ~0.82)
-      metalness: set.glass ? 0.56 : 0.16,
-      envMapIntensity: set.glass ? 1.85 : 1.15
+      bumpScale: set.glass ? 0.10 : 0.22,
+      roughness: 1.0, // Driven per-pixel by roughnessMap (gray glass ~0.055, stone ~0.85)
+      metalness: set.glass ? 0.58 : 0.16,
+      envMapIntensity: set.glass ? 1.95 : 1.15
     }));
 
     // 5. Ground Road, Sidewalks, Landscaped Median, Stream/River & Cloud Deck (tightened to camera.far)
@@ -656,7 +707,7 @@ class Swing3DRenderer {
     this.streamMesh.visible = false;
     this.scene.add(this.streamMesh);
 
-    // 6. Reusable Object Pools + InstancedMesh Batches (cuts ~190+ draw calls!)
+    // 6. Reusable Object Pools + InstancedMesh Batches (cuts ~200+ draw calls!)
     this.propPool = [];
     for (let i = 0; i < 24; i++) {
       const mainMesh = new THREE.Mesh(this.shared.boxGeo, this.buildingMats[i % 4]);
@@ -667,24 +718,30 @@ class Swing3DRenderer {
       this.propPool.push({mainMesh});
     }
 
-    const makeInst = (geo, mat, maxCount, receiveShadow = false) => {
+    const makeInst = (geo, mat, maxCount, receiveShadow = false, castShadow = false) => {
       const inst = new THREE.InstancedMesh(geo, mat, maxCount);
       inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       inst.frustumCulled = false;
       inst.receiveShadow = receiveShadow;
+      inst.castShadow = castShadow;
       inst.count = 0;
       this.scene.add(inst);
       return inst;
     };
 
-    // Batched rooftop slabs, HVAC units, aviation beacons, foliage/cloud crowns, spires & boulevard street trees
+    // Batched city rooftops, stepped setback crowns, rooftop antennas, HVAC, beacons, clouds, spires,
+    // realistic cylindrical redwood trunks + multi-tier conifer pine canopies, and jagged leafy street trees!
     this.roofInst = makeInst(this.shared.boxGeo, this.shared.roofMat, 24, true);
+    this.setbackInst = makeInst(this.shared.boxGeo, this.buildingMats[0], 24, true);
     this.hvacInst = makeInst(this.shared.boxGeo, this.shared.metalDarkMat, 24);
+    this.antennaInst = makeInst(this.shared.cylGeo, this.shared.metalDarkMat, 24);
     this.beaconInst = makeInst(this.shared.sphereGeo, this.shared.beaconMat, 24);
-    this.crownInst = makeInst(this.shared.sphereGeo, this.shared.canopyMat, 48);
+    this.crownInst = makeInst(this.shared.sphereGeo, this.shared.cloudMat, 48);
     this.spireInst = makeInst(this.shared.coneGeo, this.shared.spireMat, 24);
-    this.streetTreeTrunkInst = makeInst(this.shared.cylGeo, this.shared.barkMat, 36);
-    this.streetTreeCrownInst = makeInst(this.shared.foliageGeo, this.shared.streetLeafMat, 72);
+    this.forestTrunkInst = makeInst(this.shared.trunkGeo, this.shared.barkMat, 24, true, true);
+    this.forestPineInst = makeInst(this.shared.pineConeGeo, this.shared.pineMat, 96, true);
+    this.streetTreeTrunkInst = makeInst(this.shared.trunkGeo, this.shared.barkMat, 36);
+    this.streetTreeCrownInst = makeInst(this.shared.leafCardGeo, this.shared.streetLeafMat, 96);
 
     // Batched distant skyline backdrop silhouettes (6 towers -> 1 draw call at Z = -235)
     this.tmpObj = new THREE.Object3D();
@@ -706,7 +763,7 @@ class Swing3DRenderer {
     this.lampArmInst = makeInst(this.shared.boxGeo, this.shared.metalDarkMat, 16);
     this.lampGlobeInst = makeInst(this.shared.boxGeo, this.shared.lampGlowMat, 16);
 
-    // Vehicle / mover pool (16 clearcoated PBR vehicles / canyon rafts / forest boulders)
+    // Vehicle / mover pool (non-city movers: canyon rafts / forest boulders / cloud gliders)
     this.vehiclePool = [];
     for (let i = 0; i < 16; i++) {
       const v = createVehicleMesh(this.shared);
@@ -761,8 +818,8 @@ class Swing3DRenderer {
     this.finishGroup.visible = false;
     this.scene.add(this.finishGroup);
 
-    // Hero meshes (P1 & P2) + their 3D web ropes
-    this.heroes = [createHeroMesh(0), createHeroMesh(1)];
+    // Hero meshes (P1 & P2) with matte woven Spider-suit fabric + glowing 3D web strands
+    this.heroes = [createHeroMesh(0, maxAniso), createHeroMesh(1, maxAniso)];
     for (const h of this.heroes) {
       h.root.visible = false;
       this.scene.add(h.root, h.leftRopeMesh, h.rightRopeMesh);
@@ -815,9 +872,9 @@ class Swing3DRenderer {
     this.skyDome.material.uniforms.uTop.value.set(p.skyTop);
     this.skyDome.material.uniforms.uMid.value.set(p.skyMid);
     this.skyDome.material.uniforms.uHorizon.value.set(p.skyHorizon);
-    this.skyDome.material.uniforms.uSunDir.value.set(env === 'city' ? -0.10 : p.sunPos[0] * 0.008, env === 'city' ? 0.14 : 0.24, -0.98).normalize();
+    this.skyDome.material.uniforms.uSunDir.value.set(env === 'city' ? -0.08 : p.sunPos[0] * 0.008, env === 'city' ? 0.16 : 0.24, -0.98).normalize();
 
-    // Swap ground & instanced crown materials per scene
+    // Swap ground materials per scene
     if (env === 'city') {
       this.roadMesh.material = this.shared.asphaltMat;
       this.sidewalkL.visible = true;
@@ -834,7 +891,6 @@ class Swing3DRenderer {
       this.medianMesh.visible = false;
       this.streamMesh.visible = true;
       this.skylineInst.visible = false;
-      this.crownInst.material = this.shared.canopyMat;
     } else if (env === 'canyon') {
       this.roadMesh.material = this.shared.waterMat;
       this.sidewalkL.visible = true;
@@ -851,7 +907,6 @@ class Swing3DRenderer {
       this.medianMesh.visible = false;
       this.streamMesh.visible = false;
       this.skylineInst.visible = false;
-      this.crownInst.material = this.shared.cloudMat;
     }
   }
 
@@ -887,7 +942,7 @@ class Swing3DRenderer {
     this.sunLight.target.position.set(camX, 0, -55);
     this.sunLight.target.updateMatrixWorld();
 
-    // Scroll road, sidewalk, and water UV textures seamlessly with worldZ!
+    // Scroll road, sidewalk, forest floor, and water UV textures seamlessly with worldZ!
     const roadScroll = (g.worldZ * 0.022) % 1;
     this.asphaltTex.map.offset.y = -roadScroll;
     this.asphaltTex.roughnessMap.offset.y = -roadScroll;
@@ -895,6 +950,7 @@ class Swing3DRenderer {
     this.sidewalkTex.map.offset.y = -(g.worldZ * 0.036) % 1;
     this.sidewalkTex.roughnessMap.offset.y = -(g.worldZ * 0.036) % 1;
     this.sidewalkTex.bumpMap.offset.y = -(g.worldZ * 0.036) % 1;
+    this.natureTex.forestFloorMap.offset.y = -(g.worldZ * 0.028) % 1;
     this.natureTex.waterBump.offset.y = -(g.worldZ * 0.032 + g.elapsed * 0.04) % 1;
 
     const pushInst = (inst, idx, x, y, z, sx, sy, sz, ry = 0) => {
@@ -905,8 +961,9 @@ class Swing3DRenderer {
       inst.setMatrixAt(idx, this.tmpObj.matrix);
     };
 
-    // 1. Sync Canyon Buildings / Trees / Cliffs / Cloud Pillars from g.props (batched with InstancedMesh!)
-    let roofN = 0, hvacN = 0, beaconN = 0, crownN = 0, spireN = 0;
+    // 1. Sync Canyon Buildings / Cylindrical Redwoods + Layered Pines / Cliffs / Cloud Pillars
+    let roofN = 0, setbackN = 0, hvacN = 0, antennaN = 0, beaconN = 0;
+    let forestTrunkN = 0, forestPineN = 0, crownN = 0, spireN = 0;
     for (let i = 0; i < this.propPool.length; i++) {
       const slot = this.propPool[i];
       const prop = g.props[i];
@@ -935,16 +992,36 @@ class Swing3DRenderer {
         pushInst(this.roofInst, roofN++, px, prop.height + 0.6, pz, wallW + 0.6, 1.2, prop.depth + 0.6);
         pushInst(this.hvacInst, hvacN++, px - s * 4.5, prop.height + 2.4, pz, 5.5, 3.2, 6.2);
 
+        // Stepped Manhattan setback upper crown + slender rooftop radio spire on taller towers!
+        if (prop.height > 108 && setbackN < 24) {
+          const sh = 16 + (Math.floor(prop.seed) % 14);
+          pushInst(this.setbackInst, setbackN++, px + s * 2.0, prop.height + sh * 0.5, pz, wallW * 0.62, sh, prop.depth * 0.64);
+          if (prop.height > 125 && antennaN < 24) {
+            pushInst(this.antennaInst, antennaN++, px + s * 2.0, prop.height + sh + 11, pz, 0.55, 22, 0.55);
+          }
+        }
         if (prop.height > 125 && Math.sin(g.elapsed * 4.5 + prop.seed) > 0.1) {
           pushInst(this.beaconInst, beaconN++, px - s * 5.0, prop.height + 4.8, pz, 0.55, 0.55, 0.55);
         }
       } else if (g.env === 'forest') {
-        slot.mainMesh.material = this.shared.barkMat;
-        slot.mainMesh.scale.set(6.5, prop.height, 6.5);
-        slot.mainMesh.position.set(s * (innerEdge + 3.2), prop.height * 0.5, pz);
-        slot.mainMesh.visible = true;
-        pushInst(this.crownInst, crownN++, s * (innerEdge - 2.0), prop.height * 0.86, pz, 16, 12, 16);
-        pushInst(this.crownInst, crownN++, s * (innerEdge + 4.0), prop.height * 0.68, pz - 4, 13, 10, 13);
+        // Real cylindrical tapered redwood trunks + 4 stacked textured pine tiers (ZERO square boxes or smooth balls!)
+        slot.mainMesh.visible = false;
+        const tx = s * (innerEdge + 4.2);
+        const th = prop.height * 0.92;
+        if (forestTrunkN < 24) {
+          pushInst(this.forestTrunkInst, forestTrunkN++, tx, th * 0.5, pz, 5.6, th, 5.6, prop.seed);
+        }
+        const tiers = [
+          {y: 0.44, r: 14.5, h: 24},
+          {y: 0.62, r: 12.2, h: 22},
+          {y: 0.78, r: 9.8, h: 20},
+          {y: 0.93, r: 6.8, h: 18}
+        ];
+        for (let t = 0; t < tiers.length && forestPineN < 96; t++) {
+          const tier = tiers[t];
+          const jx = (t % 2 === 0 ? -1.4 : 1.1) * s;
+          pushInst(this.forestPineInst, forestPineN++, tx + jx, th * tier.y, pz, tier.r, tier.h, tier.r, prop.seed + t * 0.9);
+        }
       } else if (g.env === 'canyon') {
         slot.mainMesh.material = this.shared.rockMat;
         slot.mainMesh.scale.set(wallW, prop.height, prop.depth);
@@ -965,12 +1042,16 @@ class Swing3DRenderer {
       if (count > 0) inst.instanceMatrix.needsUpdate = true;
     };
     commitInst(this.roofInst, roofN);
+    commitInst(this.setbackInst, setbackN);
     commitInst(this.hvacInst, hvacN);
+    commitInst(this.antennaInst, antennaN);
     commitInst(this.beaconInst, beaconN);
+    commitInst(this.forestTrunkInst, forestTrunkN);
+    commitInst(this.forestPineInst, forestPineN);
     commitInst(this.crownInst, crownN);
     commitInst(this.spireInst, spireN);
 
-    // 2. Sync Roadside Streetlamps & Lush Boulevard Street Trees in City Mode (InstancedMesh!)
+    // 2. Sync Roadside Streetlamps & Realistic Organic-Leaf Boulevard Street Trees in City Mode
     let lampN = 0, treeTrunkN = 0, treeCrownN = 0;
     if (g.env === 'city') {
       const lampSpacing = 34;
@@ -988,7 +1069,7 @@ class Swing3DRenderer {
         lampN++;
       }
 
-      // Lush boulevard trees along both sidewalks + center landscaped median (no cars/people!)
+      // Organic leafy boulevard trees along both sidewalks + center landscaped median (no cars/people!)
       const treeSpacing = 22;
       const treeBase = Math.floor(g.worldZ / treeSpacing) * treeSpacing;
       for (let row = 0; row < 10; row++) {
@@ -997,18 +1078,19 @@ class Swing3DRenderer {
         const pz = -tz;
         const worldIdx = Math.round((treeBase + (row + 1) * treeSpacing) / treeSpacing);
         for (const side of [-1, 1]) {
-          if (treeTrunkN >= 36 || treeCrownN >= 70) break;
+          if (treeTrunkN >= 36 || treeCrownN >= 93) break;
           const tx = side * (CANYON_HALF_W * 0.78);
-          const sc = 0.90 + ((worldIdx * 37 + (side > 0 ? 11 : 0)) % 7) * 0.06;
-          pushInst(this.streetTreeTrunkInst, treeTrunkN++, tx, 3.0 * sc, pz, 0.85, 6.0 * sc, 0.85);
-          pushInst(this.streetTreeCrownInst, treeCrownN++, tx, 7.6 * sc, pz, 3.6 * sc, 3.2 * sc, 3.6 * sc, worldIdx * 0.7);
-          pushInst(this.streetTreeCrownInst, treeCrownN++, tx - side * 0.7, 9.5 * sc, pz + 0.5, 2.6 * sc, 2.5 * sc, 2.6 * sc, worldIdx * 1.3);
+          const sc = 0.92 + ((worldIdx * 37 + (side > 0 ? 11 : 0)) % 7) * 0.06;
+          pushInst(this.streetTreeTrunkInst, treeTrunkN++, tx, 3.2 * sc, pz, 0.72, 6.4 * sc, 0.72, worldIdx);
+          pushInst(this.streetTreeCrownInst, treeCrownN++, tx, 8.2 * sc, pz, 4.4 * sc, 4.2 * sc, 4.4 * sc, worldIdx * 0.7);
+          pushInst(this.streetTreeCrownInst, treeCrownN++, tx - side * 1.1, 10.2 * sc, pz + 0.6, 3.4 * sc, 3.2 * sc, 3.4 * sc, worldIdx * 1.4);
+          pushInst(this.streetTreeCrownInst, treeCrownN++, tx + side * 0.6, 6.8 * sc, pz - 0.8, 3.2 * sc, 3.0 * sc, 3.2 * sc, worldIdx * 2.1);
         }
         // Compact center median trees every second block
-        if (worldIdx % 2 === 0 && treeTrunkN < 36 && treeCrownN < 70) {
-          pushInst(this.streetTreeTrunkInst, treeTrunkN++, 0, 2.4, pz, 0.65, 4.6, 0.65);
-          pushInst(this.streetTreeCrownInst, treeCrownN++, 0, 5.8, pz, 2.4, 2.3, 2.4, worldIdx * 0.9);
-          pushInst(this.streetTreeCrownInst, treeCrownN++, 0.2, 7.3, pz - 0.3, 1.8, 1.7, 1.8, worldIdx * 1.5);
+        if (worldIdx % 2 === 0 && treeTrunkN < 36 && treeCrownN < 94) {
+          pushInst(this.streetTreeTrunkInst, treeTrunkN++, 0, 2.5, pz, 0.55, 5.0, 0.55, worldIdx);
+          pushInst(this.streetTreeCrownInst, treeCrownN++, 0, 6.4, pz, 3.0, 2.9, 3.0, worldIdx * 0.9);
+          pushInst(this.streetTreeCrownInst, treeCrownN++, 0.2, 8.0, pz - 0.3, 2.3, 2.2, 2.3, worldIdx * 1.7);
         }
       }
     }
@@ -1092,15 +1174,15 @@ class Swing3DRenderer {
 
       const swinging = hr.leftRope.active || hr.rightRope.active;
       const bank = clamp((hr.laneX - hr.baseX) * 0.45 + (hr.rightRope.active ? 0.22 : 0) - (hr.leftRope.active ? 0.22 : 0), -0.45, 0.45);
-      hm.root.rotation.set(swinging ? -0.35 : 0.28, 0, -bank);
+      hm.root.rotation.set(swinging ? -0.30 : 0.42, 0, -bank);
 
-      // Animate arms upward when shooting web ropes, relaxed when diving
-      hm.leftArm.pivot.rotation.z = hr.leftRope.active ? 0.48 : 2.35;
-      hm.leftArm.pivot.rotation.x = hr.leftRope.active ? -0.35 : 0.2;
-      hm.rightArm.pivot.rotation.z = hr.rightRope.active ? -0.48 : -2.35;
-      hm.rightArm.pivot.rotation.x = hr.rightRope.active ? -0.35 : 0.2;
+      // Animate arms high in a dramatic V when web-swinging, swept back smoothly when diving (no rigid T-pose!)
+      hm.leftArm.pivot.rotation.z = hr.leftRope.active ? 0.58 : 2.15;
+      hm.leftArm.pivot.rotation.x = hr.leftRope.active ? -0.28 : 0.55;
+      hm.rightArm.pivot.rotation.z = hr.rightRope.active ? -0.58 : -2.15;
+      hm.rightArm.pivot.rotation.x = hr.rightRope.active ? -0.28 : 0.55;
 
-      const legBend = swinging ? -0.58 : -0.18;
+      const legBend = swinging ? -0.48 : -0.25;
       hm.leftLeg.rotation.x = legBend;
       hm.rightLeg.rotation.x = legBend;
 
