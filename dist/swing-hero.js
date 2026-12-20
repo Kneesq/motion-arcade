@@ -1112,6 +1112,23 @@ export function createHeroMesh(heroIdx, anisotropy = 4, sharedGeos = null) {
 
   root.scale.setScalar(1.74);
 
+  const anim = {
+    initialized: false,
+    lastElapsed: -1,
+    prevLaneX: 0,
+    prevVy: 0,
+    latVel: 0,
+    vySmooth: 0,
+    vyImpulse: 0,
+    wIdle: 0,
+    wMove: 0,
+    wJump: 0,
+    wDive: 0,
+    wSwing: 1,
+    wLeftWeb: 0,
+    wRightWeb: 0
+  };
+
   return {
     root,
     pelvis,
@@ -1125,16 +1142,31 @@ export function createHeroMesh(heroIdx, anisotropy = 4, sharedGeos = null) {
     rightLeg,
     leftRopeMesh,
     rightRopeMesh,
+    anim,
     textures: m.textures
   };
 }
 
-// Existing mid-air pose driver (Step 3 will upgrade this with smooth idle/move/jump/swing animation blending!)
+function dampScalar(cur, target, rate, dt) {
+  return cur + (target - cur) * (1 - Math.exp(-rate * dt));
+}
+
+function dampRot(rot, tx, ty, tz, rate, dt) {
+  const k = 1 - Math.exp(-rate * dt);
+  rot.x += (tx - rot.x) * k;
+  rot.y += (ty - rot.y) * k;
+  rot.z += (tz - rot.z) * k;
+}
+
+// Step 3: Procedural pose & animation blending across idle, movement/cruise, jump/rise, airborne dive,
+// and single/double-arm grapple swinging — with dynamic body pitch/roll, spine twist, head look-ahead,
+// web-shoot recoil impulse, and staggered exponential limb follow-through (zero per-frame allocations).
 export function updateHeroPose(hm, hr, g, twoP, canyonHalfW, heroZ, tmpA, tmpB, tmpDir, tmpUp) {
   if (!hr || hr.crashed) {
     hm.root.visible = false;
     hm.leftRopeMesh.visible = false;
     hm.rightRopeMesh.visible = false;
+    if (hm.anim) hm.anim.initialized = false;
     return;
   }
   hm.root.visible = true;
@@ -1142,44 +1174,223 @@ export function updateHeroPose(hm, hr, g, twoP, canyonHalfW, heroZ, tmpA, tmpB, 
   const hy = clamp(hr.alt, 1.5, 96);
   hm.root.position.set(hx, hy, heroZ);
 
-  const swinging = hr.leftRope.active || hr.rightRope.active;
-  const bothWeb = hr.leftRope.active && hr.rightRope.active;
-  const bank = clamp((hr.laneX - hr.baseX) * 0.45 + (hr.rightRope.active ? 0.22 : 0) - (hr.leftRope.active ? 0.22 : 0), -0.45, 0.45);
-  const breath = Math.sin(g.elapsed * 4.5 + hr.id) * 0.028;
+  const a = hm.anim;
+  const elapsed = g.elapsed || 0;
+  const leftOn = Boolean(hr.leftRope?.active);
+  const rightOn = Boolean(hr.rightRope?.active);
+  const swinging = leftOn || rightOn;
+  const vy = hr.vy || 0;
+  const vz = g.vz || 30;
 
-  hm.root.rotation.set(swinging ? -0.15 + breath : 0.44, 0, -bank * 0.82);
-
-  if (hr.leftRope.active) {
-    hm.leftArm.pivot.rotation.set(-0.22, 0.12, 0.70);
-    hm.leftArm.elbow.rotation.set(-0.14, 0.04, 0.08);
-    hm.leftArm.hand.rotation.set(0.10, 0.15, -0.06);
-  } else {
-    hm.leftArm.pivot.rotation.set(0.55, 0, 2.22);
-    hm.leftArm.elbow.rotation.set(0.38, 0, -0.26);
-    hm.leftArm.hand.rotation.set(0.15, 0, 0);
-  }
-  if (hr.rightRope.active) {
-    hm.rightArm.pivot.rotation.set(-0.22, -0.12, -0.70);
-    hm.rightArm.elbow.rotation.set(-0.14, -0.04, -0.08);
-    hm.rightArm.hand.rotation.set(0.10, -0.15, 0.06);
-  } else {
-    hm.rightArm.pivot.rotation.set(0.55, 0, -2.22);
-    hm.rightArm.elbow.rotation.set(0.38, 0, 0.26);
-    hm.rightArm.hand.rotation.set(0.15, 0, 0);
+  // Reset damping state cleanly on first frame or new round
+  if (!a.initialized || elapsed < a.lastElapsed - 0.05) {
+    a.initialized = true;
+    a.lastElapsed = elapsed;
+    a.prevLaneX = hr.laneX;
+    a.prevVy = vy;
+    a.latVel = 0;
+    a.vySmooth = vy;
+    a.vyImpulse = 0;
+    a.wIdle = (!swinging && elapsed < 0.65) ? 1 : 0;
+    a.wMove = 0;
+    a.wJump = (!swinging && !a.wIdle && vy > 3) ? 1 : 0;
+    a.wDive = (!swinging && !a.wIdle && vy <= 3) ? 1 : 0;
+    a.wSwing = swinging ? 1 : 0;
+    a.wLeftWeb = leftOn ? 1 : 0;
+    a.wRightWeb = rightOn ? 1 : 0;
   }
 
-  if (bothWeb || swinging) {
-    const swingWave = Math.sin(g.elapsed * 3.8 + hr.id) * 0.045;
-    hm.leftLeg.hip.rotation.set(0.46 + swingWave, 0.16, -0.32);
-    hm.leftLeg.knee.rotation.set(-1.58, 0, 0.26);
-    hm.rightLeg.hip.rotation.set(0.14 - swingWave, -0.10, 0.14);
-    hm.rightLeg.knee.rotation.set(-1.24, 0, -0.16);
-  } else {
-    hm.leftLeg.hip.rotation.set(-0.18, 0, -0.14);
-    hm.leftLeg.knee.rotation.set(-0.84, 0, 0.04);
-    hm.rightLeg.hip.rotation.set(-0.28, 0, 0.14);
-    hm.rightLeg.knee.rotation.set(-1.02, 0, -0.04);
-  }
+  const rawDt = elapsed - a.lastElapsed;
+  const dt = rawDt > 0 ? clamp(rawDt, 0.004, 0.05) : 0.016;
+  const rawLatVel = rawDt > 0.001 ? clamp((hr.laneX - a.prevLaneX) / rawDt, -2.6, 2.6) : 0;
+  const rawVyAccel = rawDt > 0.001 ? clamp((vy - a.prevVy) / rawDt, -45, 45) : 0;
+  a.lastElapsed = elapsed;
+  a.prevLaneX = hr.laneX;
+  a.prevVy = vy;
+
+  // Smoothed kinematic signals for secondary follow-through
+  a.latVel = dampScalar(a.latVel, rawLatVel, 9.5, dt);
+  a.vySmooth = dampScalar(a.vySmooth, vy, 8.5, dt);
+  a.vyImpulse = dampScalar(a.vyImpulse, clamp(rawVyAccel * 0.012, -0.32, 0.32), 7.0, dt);
+
+  // Compute smooth 5-state blend weights: idle | movement/cruise | rising jump | airborne dive | grapple swing
+  const tIdle = (!swinging && ((elapsed < 0.55 && hr.alt >= 58) || vz < 8)) ? 1 : 0;
+  const tSwing = swinging ? 1 : 0;
+  const tJump = (!swinging && !tIdle && vy > 3.5) ? 1 : 0;
+  const tDive = (!swinging && !tIdle && vy < -4.5) ? 1 : 0;
+  const tMove = (!swinging && !tIdle && !tJump && !tDive) ? 1 : 0;
+
+  a.wIdle = dampScalar(a.wIdle, tIdle, 9.0, dt);
+  a.wMove = dampScalar(a.wMove, tMove, 9.0, dt);
+  a.wJump = dampScalar(a.wJump, tJump, 10.0, dt);
+  a.wDive = dampScalar(a.wDive, tDive, 8.5, dt);
+  a.wSwing = dampScalar(a.wSwing, tSwing, 12.0, dt);
+  a.wLeftWeb = dampScalar(a.wLeftWeb, leftOn ? 1 : 0, leftOn ? 16.0 : 8.5, dt);
+  a.wRightWeb = dampScalar(a.wRightWeb, rightOn ? 1 : 0, rightOn ? 16.0 : 8.5, dt);
+
+  const wSum = Math.max(0.001, a.wIdle + a.wMove + a.wJump + a.wDive + a.wSwing);
+  const wI = a.wIdle / wSum;
+  const wM = a.wMove / wSum;
+  const wJ = a.wJump / wSum;
+  const wD = a.wDive / wSum;
+  const wS = a.wSwing / wSum;
+
+  const phase = elapsed * 4.2 + hr.id * 1.7;
+  const breath = Math.sin(phase) * 0.026;
+  const windFlutter = Math.sin(elapsed * 13.5 + hr.id * 2.1) * 0.024 * clamp((vz - 22) / 28, 0.15, 1.0);
+  const swingSway = Math.sin(elapsed * 3.6 + hr.id) * 0.045;
+
+  // Web-shoot recoil impulse right after launching a fresh web strand
+  const leftRecoil = leftOn ? Math.exp(-(hr.leftRope.age || 0) * 11.0) * 0.22 : 0;
+  const rightRecoil = rightOn ? Math.exp(-(hr.rightRope.age || 0) * 11.0) * 0.22 : 0;
+
+  // Single-arm swing asymmetry (-1 = left web only, +1 = right web only, 0 = both or neither)
+  const webBias = a.wRightWeb - a.wLeftWeb;
+  const vyNorm = clamp(a.vySmooth / 24, -1.0, 1.0);
+  const diveMag = clamp((-a.vySmooth - 4) / 26, 0, 1);
+  const bank = clamp((hr.laneX - hr.baseX) * 0.42 + webBias * 0.24 + a.latVel * 0.20, -0.52, 0.52);
+
+  // 1. Root Body Pitch / Yaw / Roll (blended seamlessly across all motion states!)
+  const rootPitch =
+    wI * (0.14 + breath * 0.5) +
+    wM * (0.24 - vyNorm * 0.12) +
+    wJ * (-0.22 - Math.max(0, vyNorm) * 0.14) +
+    wD * (0.40 + diveMag * 0.20) +
+    wS * (-0.15 - clamp(vyNorm * 0.16, -0.14, 0.18) + breath) +
+    a.vyImpulse * 0.28;
+  const rootYaw = webBias * 0.16 * wS - a.latVel * 0.14 * (wM + wD + wJ);
+  const rootRoll = -bank * (0.35 * wI + 0.72 * wM + 0.65 * wJ + 0.68 * wD + 0.90 * wS) + windFlutter * 0.4 * wD;
+  dampRot(hm.root.rotation, rootPitch, rootYaw, rootRoll, 11.5, dt);
+
+  // 2. Pelvis Counter-Tilt + Spine Arch/Twist + Chest Breathing
+  const pelvisPitch = wI * 0.08 + wJ * -0.08 + wD * 0.10 + wS * (-0.06 + a.vyImpulse * 0.24);
+  const pelvisRoll = bank * 0.14 + webBias * 0.08 * wS;
+  dampRot(hm.pelvis.rotation, pelvisPitch, -webBias * 0.06 * wS, pelvisRoll, 10.5, dt);
+
+  const spinePitch =
+    wI * 0.12 +
+    wM * 0.06 +
+    wJ * -0.14 +
+    wD * -0.16 +
+    wS * (-0.10 - (leftRecoil + rightRecoil) * 0.18 + breath * 0.8);
+  const spineYaw = webBias * 0.22 * wS + a.latVel * 0.12 * (wM + wJ + wD);
+  const spineRoll = -webBias * 0.10 * wS - a.latVel * 0.08;
+  dampRot(hm.spine.rotation, spinePitch, spineYaw, spineRoll, 11.0, dt);
+
+  const chestPitch = breath * 0.9 + wS * -0.05 + wJ * -0.06 - (leftRecoil + rightRecoil) * 0.12;
+  const chestYaw = webBias * 0.12 * wS;
+  dampRot(hm.chest.rotation, chestPitch, chestYaw, 0, 12.0, dt);
+
+  // 3. Neck & Head Stabilization (keeps hero looking dynamically down the skyline during dive, climb & turns!)
+  const neckPitch = clamp(-rootPitch * 0.55 - 0.06, -0.34, 0.18);
+  const headYaw = clamp(-webBias * 0.22 * wS + a.latVel * 0.22 + Math.sin(elapsed * 1.8 + hr.id) * 0.04 * wI, -0.36, 0.36);
+  const headRoll = -rootRoll * 0.28;
+  dampRot(hm.neck.rotation, neckPitch, headYaw * 0.45, headRoll * 0.4, 10.5, dt);
+  dampRot(hm.head.rotation, neckPitch * 0.45 - 0.04, headYaw * 0.55, headRoll * 0.6, 11.5, dt);
+
+  // 4. Articulated Arms (blending webbed Y-grip + web-shoot recoil vs idle / jump flare / glide / single-arm counterbalance!)
+  const updateArm = (arm, side, wWeb, recoil, otherWeb) => {
+    // Non-web pose blended across idle, cruise, rising jump, airborne dive, and single-arm counterbalance
+    const singleCounter = otherWeb * (1 - wWeb);
+    const freePitch =
+      wI * 0.34 +
+      wM * (0.48 + windFlutter) +
+      wJ * (0.18 - 0.06 * side) +
+      wD * (0.62 + diveMag * 0.14 + windFlutter) +
+      singleCounter * 0.36;
+    const freeYaw = side * (wI * 0.12 + wJ * -0.18 + singleCounter * -0.20);
+    const freeRoll = side * (
+      wI * -2.65 +
+      wM * -2.18 +
+      wJ * -1.48 +
+      wD * (-2.28 + windFlutter * 1.2) +
+      singleCounter * -1.78
+    );
+
+    // Active web-gripping arm pose (wide heroic Y-stretch + slight pull recoil)
+    const webPitch = -0.22 - recoil * 0.55 - vyNorm * 0.06;
+    const webYaw = -side * (0.12 - recoil * 0.15);
+    const webRoll = -side * (0.70 - recoil * 0.18);
+
+    const pX = freePitch + (webPitch - freePitch) * wWeb;
+    const pY = freeYaw + (webYaw - freeYaw) * wWeb;
+    const pZ = freeRoll + (webRoll - freeRoll) * wWeb;
+
+    // Elbow & wrist follow-through (slightly softer damping rate for organic trailing whip!)
+    const freeElbX = wI * 0.68 + wM * 0.36 + wJ * 0.46 + wD * (0.34 + windFlutter) + singleCounter * 0.54;
+    const freeElbZ = side * (wI * 0.24 + wM * 0.24 + wJ * 0.20 + wD * 0.26 + singleCounter * 0.18);
+    const webElbX = -0.14 + recoil * 0.42;
+    const webElbZ = -side * 0.08;
+
+    const handX = (0.14 + windFlutter * 1.4) * (1 - wWeb) + (0.10 - recoil * 0.35) * wWeb;
+    const handY = -side * (0.15 * wWeb);
+    const handZ = side * (0.06 * wWeb - a.latVel * 0.12 * (1 - wWeb));
+
+    dampRot(arm.pivot.rotation, pX, pY, pZ, wWeb > 0.5 ? 16.5 : 11.0, dt);
+    dampRot(arm.elbow.rotation, freeElbX + (webElbX - freeElbX) * wWeb, -side * 0.04 * wWeb, freeElbZ + (webElbZ - freeElbZ) * wWeb, 9.5, dt);
+    dampRot(arm.hand.rotation, handX, handY, handZ, 8.5, dt);
+  };
+
+  updateArm(hm.leftArm, -1, a.wLeftWeb, leftRecoil, a.wRightWeb);
+  updateArm(hm.rightArm, 1, a.wRightWeb, rightRecoil, a.wLeftWeb);
+
+  // 5. Articulated Legs + Ankles (asymmetric mid-air tuck, rising Spider-vault, dive trail, and pendulum lag!)
+  const legLag = clamp(-a.vySmooth * 0.014 - a.vyImpulse * 0.45, -0.28, 0.28);
+  const latLag = clamp(-a.latVel * 0.14, -0.24, 0.24);
+  // Shift which knee tucks higher slightly when swinging on right vs left arm, keeping classic IMG_6785 left-high default
+  const leftTuckBoost = clamp(0.14 - webBias * 0.18, -0.10, 0.26);
+  const rightTuckBoost = clamp(-0.10 + webBias * 0.18, -0.22, 0.20);
+
+  // Left Leg
+  const lHipX =
+    wI * 0.26 +
+    wM * (0.14 + swingSway) +
+    wJ * 0.62 +
+    wD * (-0.18 - diveMag * 0.10) +
+    wS * (0.44 + leftTuckBoost + swingSway) +
+    legLag * 0.45;
+  const lHipY = wS * 0.16 + wJ * 0.12;
+  const lHipZ = wI * -0.10 + wM * -0.14 + wJ * -0.22 + wD * -0.14 + wS * -0.32 + latLag * 0.45;
+
+  const lKneeX =
+    wI * -0.54 +
+    wM * (-0.96 - windFlutter) +
+    wJ * -1.36 +
+    wD * (-0.84 - diveMag * 0.18 + windFlutter) +
+    wS * (-1.56 - leftTuckBoost * 0.45) +
+    legLag * 0.55;
+  const lKneeZ = wS * 0.26 + wJ * 0.14 + latLag * 0.25;
+  const lAnkleX = wI * 0.24 + (wM + wJ + wD + wS) * (-0.28 + legLag * 0.35 + windFlutter);
+
+  // Right Leg
+  const rHipX =
+    wI * 0.20 +
+    wM * (-0.06 - swingSway) +
+    wJ * -0.10 +
+    wD * (-0.28 - diveMag * 0.10) +
+    wS * (0.16 + rightTuckBoost - swingSway) +
+    legLag * 0.50;
+  const rHipY = wS * -0.10 + wJ * -0.08;
+  const rHipZ = wI * 0.10 + wM * 0.12 + wJ * 0.16 + wD * 0.14 + wS * 0.14 + latLag * 0.45;
+
+  const rKneeX =
+    wI * -0.46 +
+    wM * (-1.08 + windFlutter) +
+    wJ * -0.56 +
+    wD * (-1.02 - diveMag * 0.18 - windFlutter) +
+    wS * (-1.24 - rightTuckBoost * 0.45) +
+    legLag * 0.65;
+  const rKneeZ = wS * -0.16 + wJ * -0.08 + latLag * 0.25;
+  const rAnkleX = wI * 0.20 + (wM + wJ + wD + wS) * (-0.34 + legLag * 0.40 - windFlutter);
+
+  // Staggered rates: hips crisp (11), knees slightly trailing (9), ankles soft whip follow-through (7.5)
+  dampRot(hm.leftLeg.hip.rotation, lHipX, lHipY, lHipZ, 11.0, dt);
+  dampRot(hm.leftLeg.knee.rotation, lKneeX, 0, lKneeZ, 9.0, dt);
+  dampRot(hm.leftLeg.ankle.rotation, lAnkleX, 0, latLag * 0.2, 7.5, dt);
+
+  dampRot(hm.rightLeg.hip.rotation, rHipX, rHipY, rHipZ, 11.0, dt);
+  dampRot(hm.rightLeg.knee.rotation, rKneeX, 0, rKneeZ, 9.0, dt);
+  dampRot(hm.rightLeg.ankle.rotation, rAnkleX, 0, latLag * 0.2, 7.5, dt);
 
   hm.root.updateMatrixWorld(true);
 

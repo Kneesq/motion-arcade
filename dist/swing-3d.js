@@ -19,7 +19,7 @@ import {
   createBuildingTextureSet,
   createNatureTextures
 } from './swing-textures.js?v=3';
-import {createHeroGeometrySet, createHeroMesh, updateHeroPose} from './swing-hero.js?v=8';
+import {createHeroGeometrySet, createHeroMesh, updateHeroPose} from './swing-hero.js?v=9';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const CANYON_HALF_W = 22.5;
