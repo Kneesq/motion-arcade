@@ -19,7 +19,7 @@ import {
   createBuildingTextureSet,
   createNatureTextures
 } from './swing-textures.js?v=3';
-import {createHeroMesh, updateHeroPose} from './swing-hero.js?v=6';
+import {createHeroGeometrySet, createHeroMesh, updateHeroPose} from './swing-hero.js?v=8';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const CANYON_HALF_W = 22.5;
@@ -651,8 +651,9 @@ class Swing3DRenderer {
     this.finishGroup.visible = false;
     this.scene.add(this.finishGroup);
 
-    // Hero meshes (P1 & P2) with matte woven Spider-suit fabric + glowing 3D web strands
-    this.heroes = [createHeroMesh(0, maxAniso), createHeroMesh(1, maxAniso)];
+    // Hero meshes (P1 & P2) reusing one shared sculpted geometry pool + 3-tone PBR weave materials
+    this.heroGeos = createHeroGeometrySet();
+    this.heroes = [createHeroMesh(0, maxAniso, this.heroGeos), createHeroMesh(1, maxAniso, this.heroGeos)];
     for (const h of this.heroes) {
       h.root.visible = false;
       this.scene.add(h.root, h.leftRopeMesh, h.rightRopeMesh);
@@ -1017,6 +1018,7 @@ class Swing3DRenderer {
         for (const m of list) {
           mats.add(m);
           collectTex(m.map);
+          collectTex(m.normalMap);
           collectTex(m.roughnessMap);
           collectTex(m.bumpMap);
           collectTex(m.emissiveMap);

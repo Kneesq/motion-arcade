@@ -1,5 +1,5 @@
 import {panel} from './canvas-shapes.js';
-import {renderSwing3D, disposeSwing3D} from './swing-3d.js?v=7';
+import {renderSwing3D, disposeSwing3D} from './swing-3d.js?v=8';
 
 // High-Altitude Urban/Nature Web-Swinging (高空穿梭 · SKY SWING):
 // - 4 selectable 3D canyon environments: 高楼大厦 (city), 森林 (forest), 峡谷河上 (canyon), 云上 (clouds)
