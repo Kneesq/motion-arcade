@@ -54,10 +54,12 @@ body {
 }
 
 #lobby {
-  min-height: 100dvh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  background: var(--ps-canvas-dark);
+  background: radial-gradient(120% 80% at 50% 0%, #0d1628 0%, #05070c 46%, #000000 100%);
 }
 
 button, a, input, select {
@@ -209,8 +211,20 @@ h1, h2, h3, p {
   background: var(--ps-primary);
 }
 
-.cast-button {
+.topbar-actions {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.cast-button,
+.gesture-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   min-height: 40px;
   padding: 0 18px;
   border-radius: var(--rounded-full);
@@ -220,27 +234,312 @@ h1, h2, h3, p {
   font-size: 14px;
   font-weight: 700;
   letter-spacing: .02em;
-  transition: background-color .15s, border-color .15s;
+  white-space: nowrap;
+  transition: background-color .15s, border-color .15s, box-shadow .15s, transform .12s;
 }
 
-.cast-button svg {
+.cast-button svg,
+.gesture-button svg {
   width: 17px;
   height: 17px;
 }
 
-.cast-button:hover {
+.cast-button:hover,
+.gesture-button:hover {
   background: rgba(255, 255, 255, .12);
   border-color: rgba(255, 255, 255, .5);
 }
 
-/* ---------- Full-Bleed Dark Hero Band (PlayStation hero-band-dark) ---------- */
+.gesture-button {
+  border-color: rgba(83, 177, 255, .55);
+  background: linear-gradient(180deg, rgba(0, 112, 209, .28) 0%, rgba(0, 77, 141, .34) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 0 0 1px rgba(0, 112, 209, .24);
+}
+
+.gesture-button:hover {
+  background: linear-gradient(180deg, rgba(27, 136, 235, .48) 0%, rgba(0, 112, 209, .54) 100%);
+  border-color: #7cc9ff;
+}
+
+.gesture-button.active {
+  border-color: #7ee3ff;
+  background: linear-gradient(180deg, #1b88eb 0%, var(--ps-primary) 58%, #0055a5 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .36), 0 0 22px rgba(0, 149, 255, .55);
+}
+
+.gesture-button.active::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 8px #4ade80;
+  flex: none;
+}
+
+/* ---------- Fixed Single-Screen 10-Game Console Wall ---------- */
 .home {
   flex: 1;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   width: 100%;
   margin: 0;
   padding: 0;
+}
+
+.wall-shell {
+  flex: 1;
+  min-height: 0;
+  width: min(calc(100% - 40px), 1440px);
+  margin: 0 auto;
+  padding: 12px 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wall-bar {
+  flex: none;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, .07) 0%, rgba(255, 255, 255, .03) 100%);
+  border: 1px solid rgba(255, 255, 255, .12);
+}
+
+.wall-info {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.wall-count {
+  flex: none;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  color: #7cc9ff;
+  background: rgba(0, 112, 209, .24);
+  border: 1px solid rgba(83, 177, 255, .42);
+  padding: 3px 9px;
+  border-radius: var(--rounded-full);
+}
+
+.wall-tag {
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ps-on-dark);
+  background: var(--ps-primary);
+  padding: 3px 10px;
+  border-radius: var(--rounded-full);
+}
+
+.wall-title {
+  flex: none;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+  color: var(--ps-on-dark);
+  white-space: nowrap;
+}
+
+.wall-en {
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  color: var(--ps-link-dark);
+  white-space: nowrap;
+}
+
+.wall-desc {
+  min-width: 0;
+  font-size: 13px;
+  color: var(--ps-body-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wall-hint {
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, .78);
+  padding: 5px 12px;
+  border-radius: var(--rounded-full);
+  background: rgba(255, 255, 255, .07);
+  border: 1px solid rgba(255, 255, 255, .14);
+  white-space: nowrap;
+  transition: background-color .2s, border-color .2s, color .2s;
+}
+
+.wall-hint.active {
+  color: #ffffff;
+  background: rgba(0, 112, 209, .38);
+  border-color: #53c7ff;
+  box-shadow: 0 0 18px rgba(0, 132, 255, .36);
+}
+
+.game-wall {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.wall-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px;
+  border-radius: 14px;
+  overflow: hidden;
+  text-align: left;
+  background: var(--ps-surface-dark-card);
+  border: 2px solid rgba(255, 255, 255, .14);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .18);
+  transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+
+.wall-card img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  transition: transform .28s ease;
+  pointer-events: none;
+}
+
+.wall-card-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, .52) 0%, rgba(0, 0, 0, .06) 34%, rgba(0, 0, 0, .24) 58%, rgba(0, 0, 0, .92) 100%);
+  pointer-events: none;
+}
+
+.wall-card-top,
+.wall-card-foot {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.wall-card-num,
+.wall-card-players {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: var(--rounded-full);
+  background: rgba(8, 12, 22, .72);
+  border: 1px solid rgba(255, 255, 255, .18);
+  color: #f8fafc;
+  white-space: nowrap;
+}
+
+.wall-card-players {
+  color: #bfe4ff;
+}
+
+.wall-card-foot {
+  align-items: flex-end;
+}
+
+.wall-card-titles {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wall-card-titles strong {
+  font-size: clamp(16px, 1.4vw, 21px);
+  font-weight: 800;
+  line-height: 1.15;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wall-card-titles small {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  color: rgba(147, 213, 255, .9);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wall-card-go {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 112, 209, .78);
+  border: 1px solid rgba(255, 255, 255, .36);
+  color: #ffffff;
+  transition: transform .16s ease, background-color .16s ease;
+}
+
+.wall-card-go svg {
+  width: 14px;
+  height: 14px;
+  margin-left: 2px;
+}
+
+.wall-card:hover,
+.wall-card:focus-visible,
+.wall-card.gesture-hover {
+  border-color: #4cc3ff;
+  transform: translateY(-3px) scale(1.015);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, .42), 0 18px 36px rgba(0, 112, 209, .42);
+  z-index: 2;
+}
+
+.wall-card:hover img,
+.wall-card.gesture-hover img {
+  transform: scale(1.06);
+}
+
+.wall-card:hover .wall-card-go,
+.wall-card.gesture-hover .wall-card-go {
+  background: #0070d1;
+  transform: scale(1.12);
+}
+
+.wall-card.gesture-pressing {
+  border-color: #ffce21;
+  transform: scale(.97);
+  box-shadow: 0 0 0 4px rgba(255, 206, 33, .62), 0 12px 28px rgba(255, 168, 0, .42);
 }
 
 .hero {
@@ -1550,6 +1849,420 @@ dialog::backdrop {
   }
   .gamebar button {
     min-height: 30px;
+  }
+}
+
+/* ---------- Whole-UI Hand Gesture Cursor & PiP Preview ---------- */
+body.gesture-hand-visible,
+body.gesture-hand-visible * {
+  cursor: none !important;
+}
+
+.gesture-hover:not(.wall-card) {
+  outline: 3px solid #4cc3ff !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgba(56, 189, 248, .28) !important;
+}
+
+.gesture-pressing:not(.wall-card) {
+  outline: 3px solid #ffce21 !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px rgba(255, 206, 33, .45) !important;
+  transform: scale(.96);
+}
+
+.gesture-cursor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 2147483647;
+  width: 60px;
+  height: 60px;
+  margin: -30px 0 0 -30px;
+  pointer-events: none;
+  will-change: transform;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gc-ring-svg {
+  position: absolute;
+  inset: 0;
+  width: 60px !important;
+  height: 60px !important;
+  transform: rotate(-90deg);
+  filter: drop-shadow(0 2px 8px rgba(0, 112, 209, .55));
+}
+
+.gc-ring-bg {
+  fill: rgba(5, 12, 26, .28);
+  stroke: rgba(255, 255, 255, .32);
+  stroke-width: 3.2;
+}
+
+.gc-ring-fill {
+  fill: none;
+  stroke: #38bdf8;
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  transition: stroke .12s ease;
+}
+
+.gesture-cursor.is-charging .gc-ring-fill,
+.gesture-cursor.is-fist .gc-ring-fill {
+  stroke: #ffce21;
+}
+
+.gc-icon {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform .12s ease;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, .65));
+}
+
+.gesture-cursor.has-target .gc-icon {
+  transform: scale(1.1);
+}
+
+.gesture-cursor.is-fist .gc-icon {
+  transform: scale(.92);
+}
+
+.gc-icon svg {
+  position: absolute;
+  inset: 0;
+  width: 34px !important;
+  height: 34px !important;
+  transition: opacity .12s ease, transform .12s ease;
+}
+
+.gc-hand-fill {
+  fill: #ffffff;
+  stroke: #0070d1;
+  stroke-width: 3.2;
+  stroke-linejoin: round;
+}
+
+.gc-hand-crease {
+  fill: none;
+  stroke: #0070d1;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
+.gc-hand-open {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.gc-hand-fist {
+  opacity: 0;
+  transform: scale(.8);
+}
+
+.gesture-cursor.is-fist .gc-hand-open {
+  opacity: 0;
+  transform: scale(.8);
+}
+
+.gesture-cursor.is-fist .gc-hand-fist {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.gesture-cursor.is-fist .gc-hand-fill {
+  fill: #fff6cf;
+  stroke: #ee8e00;
+}
+
+.gesture-cursor.is-fist .gc-hand-crease {
+  stroke: #c96a00;
+}
+
+.gc-hint {
+  position: absolute;
+  top: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 9px;
+  border-radius: var(--rounded-full);
+  background: rgba(6, 14, 30, .86);
+  border: 1px solid rgba(83, 199, 255, .65);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity .15s ease;
+}
+
+.gesture-cursor.has-target .gc-hint {
+  opacity: 1;
+}
+
+.gesture-cursor.is-fist .gc-hint {
+  background: rgba(180, 92, 0, .92);
+  border-color: #ffce21;
+}
+
+.gc-ripple {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px solid #ffce21;
+  opacity: 0;
+  transform: scale(.6);
+}
+
+.gc-ripple.burst {
+  animation: gc-burst .42s ease-out forwards;
+}
+
+@keyframes gc-burst {
+  0% {
+    opacity: .95;
+    transform: scale(.7);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+}
+
+body.gesture-mode .wall-hint {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.gesture-pip {
+  position: fixed;
+  top: 73px;
+  right: max(20px, calc((100vw - 1440px) / 2));
+  z-index: 2147483640;
+  height: 48px;
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 5px 8px 5px 6px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: rgba(8, 15, 28, .96);
+  border: 1.5px solid rgba(83, 199, 255, .65);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .55), 0 0 18px rgba(0, 112, 209, .28);
+  color: #ffffff;
+}
+
+dialog .gesture-pip {
+  top: 12px;
+  right: 16px;
+}
+
+.gc-pip-stage {
+  position: relative;
+  flex: none;
+  width: 62px;
+  height: 36px;
+  border-radius: 8px;
+  background: #060911;
+  border: 1px solid rgba(255, 255, 255, .18);
+  overflow: hidden;
+}
+
+.gc-pip-video,
+.gc-pip-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gc-pip-canvas {
+  pointer-events: none;
+}
+
+.gc-dot {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 6px #4ade80;
+}
+
+.gc-pip-status {
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #e2f2ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gc-pip-close {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .1);
+  border: 1px solid rgba(255, 255, 255, .24);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.gc-pip-close:hover {
+  background: #c81b3a;
+  border-color: #ff6b81;
+}
+
+/* ---------- Single-Screen 10-Game Wall Responsive Breakpoints ---------- */
+@media (max-width: 1100px) {
+  .wall-shell {
+    width: calc(100% - 28px);
+    padding: 10px 0 12px;
+    gap: 10px;
+  }
+  .wall-desc {
+    display: none;
+  }
+  .game-wall {
+    gap: 10px;
+  }
+  .wall-card {
+    padding: 9px;
+  }
+  .gesture-pip {
+    top: 71px;
+    right: 14px;
+  }
+}
+
+@media (max-width: 820px) and (orientation: portrait) {
+  .wall-shell {
+    width: calc(100% - 20px);
+    padding: 8px 0 10px;
+    gap: 8px;
+  }
+  .wall-bar {
+    min-height: 38px;
+    padding: 5px 10px;
+    gap: 8px;
+  }
+  .wall-en,
+  .wall-hint {
+    display: none;
+  }
+  .wall-title {
+    font-size: 15px;
+  }
+  .game-wall {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .wall-card {
+    padding: 8px 9px;
+    border-radius: 10px;
+  }
+  .wall-card-players,
+  .wall-card-titles small {
+    display: none;
+  }
+  .wall-card-titles strong {
+    font-size: 14px;
+  }
+  .wall-card-go {
+    width: 24px;
+    height: 24px;
+  }
+  .wall-card-go svg {
+    width: 11px;
+    height: 11px;
+  }
+  .gesture-pip {
+    top: 65px;
+    right: 10px;
+    height: 38px;
+    max-width: 240px;
+  }
+  .gc-pip-stage {
+    width: 48px;
+    height: 28px;
+  }
+  .gc-pip-status {
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 720px) {
+  .topbar-actions {
+    gap: 6px;
+  }
+  .cast-button span {
+    display: none;
+  }
+  .cast-button {
+    padding: 0 9px;
+    min-height: 34px;
+  }
+  .gesture-button {
+    padding: 0 11px;
+    min-height: 34px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  .gesture-button svg {
+    width: 15px;
+    height: 15px;
+  }
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  .wall-shell {
+    padding: 6px 0 8px;
+    gap: 6px;
+  }
+  .wall-bar {
+    min-height: 36px;
+    padding: 4px 12px;
+  }
+  .wall-title {
+    font-size: 15px;
+  }
+  .game-wall {
+    gap: 8px;
+  }
+  .wall-card {
+    padding: 7px 8px;
+    border-radius: 10px;
+  }
+  .wall-card-num,
+  .wall-card-players {
+    font-size: 10px;
+    padding: 2px 6px;
+  }
+  .wall-card-titles strong {
+    font-size: 14px;
+  }
+  .wall-card-titles small {
+    display: none;
+  }
+  .wall-card-go {
+    width: 24px;
+    height: 24px;
   }
 }
 

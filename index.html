@@ -8,7 +8,7 @@
   <title>Motion Arcade · 体感游戏大厅</title>
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://zohbwabkehyqdcwwoblf.supabase.co" crossorigin>
-  <link rel="stylesheet" href="style.css?v=15">
+  <link rel="stylesheet" href="style.css?v=16">
   <link rel="stylesheet" href="dance.css?v=6">
   <link rel="stylesheet" href="game-options.css?v=6">
   <link rel="preload" as="image" href="assets/balloon.webp">
@@ -41,27 +41,24 @@
         <button type="button" class="nav-link" data-sound-toggle aria-label="游戏声音" aria-pressed="true"><svg><use href="#i-sound"/></svg><span>声音开</span></button>
         <button type="button" class="nav-link" data-dialog="guide" aria-label="游玩指南"><svg><use href="#i-help"/></svg><span>游玩指南</span></button>
       </nav>
-      <button class="cast-button" data-dialog="cast"><svg><use href="#i-cast"/></svg>投屏到电视</button>
+      <div class="topbar-actions">
+        <button type="button" class="cast-button" data-dialog="cast"><svg><use href="#i-cast"/></svg><span>投屏到电视</span></button>
+        <button type="button" class="gesture-button" id="gesture-toggle" aria-pressed="false" title="开启相机手势操控：张手移动光标，握拳确定"><svg><use href="#i-hand"/></svg><span>手势操控</span></button>
+      </div>
     </div></header>
     <main class="home">
-      <section id="hero" class="hero balloon" aria-label="精选游戏">
-        <img id="hero-art" class="hero-art" src="assets/balloon.webp" alt="" fetchpriority="high">
-        <div class="hero-inner">
-          <div class="hero-copy">
-            <span class="featured"><svg><use href="#i-spark"/></svg>精选游戏</span>
-            <p class="hero-en" id="hero-en">BALLOON POP</p>
-            <h1 id="hero-title">气球爆破</h1>
-            <p class="hero-desc" id="hero-desc">挥动双手，戳破从天而降的气球、泡泡与小黄人！</p>
-            <div class="hero-cta-row">
-              <button class="primary hero-play" id="hero-play"><svg><use href="#i-play"/></svg>开始游戏</button>
-              <button class="secondary-dark hero-opt-btn" id="hero-settings"><svg><use href="#i-settings"/></svg>游玩设置</button>
-            </div>
+      <section class="wall-shell" aria-label="全部 10 款体感游戏">
+        <div class="wall-bar">
+          <div class="wall-info">
+            <span class="wall-count" id="wall-count">01 / 10</span>
+            <span class="wall-tag" id="wall-tag">反应挑战</span>
+            <h1 class="wall-title" id="wall-title">气球爆破</h1>
+            <span class="wall-en" id="wall-en">BALLOON POP</span>
+            <p class="wall-desc" id="wall-desc">挥动双手，戳破从天而降的气球、泡泡与小黄人！</p>
           </div>
-          <div class="hero-bottom-bar">
-            <div class="hero-rail" id="hero-rail" aria-label="快速切换精选游戏"></div>
-            <div class="carousel"><button id="prev" aria-label="上一个精选游戏"><svg><use href="#i-left"/></svg></button><span id="hero-count">01 <i>/</i> 10</span><button id="next" aria-label="下一个精选游戏"><svg><use href="#i-right"/></svg></button></div>
-          </div>
+          <div class="wall-hint" id="wall-hint">10 款体感游戏 · 点击任意游戏立即开玩</div>
         </div>
+        <div class="game-wall" id="game-wall" aria-label="10 款体感游戏列表"></div>
       </section>
     </main>
   </div>
@@ -90,6 +87,6 @@
     <div id="info-content" hidden></div>
   </div></dialog>
   <noscript>请启用 JavaScript，以载入游戏大厅和动作侦测。</noscript>
-  <script type="module" src="app.js?v=47"></script>
+  <script type="module" src="app.js?v=48"></script>
 </body>
 </html>
