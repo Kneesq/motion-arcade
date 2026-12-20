@@ -12,6 +12,7 @@ import {fishingGame} from './fishing.js?v=4';
 import {swingGame} from './swing.js?v=16';
 import {dodgeXGame} from './dodgex.js?v=1';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
+import {createGestureController} from './gesture-cursor.js?v=1';
 
 const $ = id => document.getElementById(id);
 const icon = name => '<svg aria-hidden="true"><use href="#i-' + name + '"/></svg>';
@@ -90,47 +91,85 @@ function button(text, action, primary = false) {
   b.type = 'button'; b.textContent = text; b.className = primary ? 'primary' : 'secondary';
   b.onclick = action; return b;
 }
-const heroRail = $('hero-rail');
-const heroThumbs = [];
-function renderFeature(index) {
+const gameWall = $('game-wall');
+const wallCards = [];
+function previewGame(index) {
   featured = (index + games.length) % games.length;
   const g = games[featured];
-  $('hero').className = 'hero ' + g.id;
-  $('hero-art').src = img(g); $('hero-en').textContent = g.en;
-  $('hero-title').textContent = g.title; $('hero-desc').textContent = g.detail;
-  $('hero-count').innerHTML = String(featured + 1).padStart(2, '0') + ' <i>/</i> ' + String(games.length).padStart(2, '0');
-  heroThumbs.forEach((btn, i) => btn.setAttribute('aria-pressed', String(i === featured)));
+  if ($('wall-count')) $('wall-count').textContent = String(featured + 1).padStart(2, '0') + ' / ' + String(games.length).padStart(2, '0');
+  if ($('wall-tag')) $('wall-tag').textContent = g.tag;
+  if ($('wall-title')) $('wall-title').textContent = g.title;
+  if ($('wall-en')) $('wall-en').textContent = g.en;
+  if ($('wall-desc')) $('wall-desc').textContent = g.short || g.detail;
+  wallCards.forEach((btn, i) => btn.setAttribute('aria-current', i === featured ? 'true' : 'false'));
 }
-const cardsRoot = $('cards');
-games.forEach((g,index) => {
-  if (cardsRoot) {
-    const card = document.createElement('button');
-    card.className = 'game-card ' + g.id; card.setAttribute('aria-label','游玩' + g.title);
-    card.innerHTML = '<span class="card-art"><img src="' + img(g) + '" alt="" loading="lazy" decoding="async"><span class="category">' + g.tag + '</span></span><span class="card-body"><span class="card-title"><strong>' + g.title + '</strong><small lang="en">' + g.en + '</small></span><span class="card-desc">' + g.short + '</span><span class="card-bottom"><span class="card-meta">' + icon('people') + (g.playersLabel || '1–4 人') + '</span><i class="sep"></i><span class="card-meta">' + g.meta + '</span><span class="card-go">' + icon('play') + '</span></span></span>';
-    card.onclick = () => openSetup(index); cardsRoot.append(card);
-  }
-  if (heroRail) {
-    const thumb = document.createElement('button');
-    thumb.type = 'button';
-    thumb.className = 'hero-thumb';
-    thumb.setAttribute('aria-label', '切换到 ' + g.title);
-    thumb.setAttribute('aria-pressed', String(index === 0));
-    thumb.innerHTML = '<img src="' + img(g) + '" alt="" decoding="async"><span>' + g.title + '</span>';
-    thumb.onclick = () => renderFeature(index);
-    heroRail.append(thumb);
-    heroThumbs.push(thumb);
+games.forEach((g, index) => {
+  if (!gameWall) return;
+  const num = String(index + 1).padStart(2, '0');
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'wall-card ' + g.id;
+  card.dataset.index = String(index);
+  card.setAttribute('aria-label', '游玩 ' + g.title);
+  card.setAttribute('aria-current', index === 0 ? 'true' : 'false');
+  card.innerHTML =
+    '<img src="' + img(g) + '" alt="" decoding="async">' +
+    '<div class="wall-card-scrim"></div>' +
+    '<div class="wall-card-top"><span class="wall-card-num">' + num + ' · ' + g.tag + '</span><span class="wall-card-players">' + (g.playersLabel || '1–4 人') + '</span></div>' +
+    '<div class="wall-card-foot"><div class="wall-card-titles"><strong>' + g.title + '</strong><small lang="en">' + g.en + '</small></div><span class="wall-card-go" aria-hidden="true">' + icon('play') + '</span></div>';
+  card.addEventListener('pointerenter', () => previewGame(index));
+  card.addEventListener('focus', () => previewGame(index));
+  card.onclick = () => { previewGame(index); openSetup(index); };
+  gameWall.append(card);
+  wallCards.push(card);
+});
+previewGame(0);
+
+const gestureToggleBtn = $('gesture-toggle');
+const gestureControl = createGestureController({
+  toggleButton: gestureToggleBtn,
+  dialogEl: panel,
+  getCameraPrefs: () => prefs,
+  onConfirmSfx: () => {
+    if (gameAudio.enabled) {
+      gameAudio.unlock();
+      gameAudio.play('clear', 0);
+    }
+  },
+  onHoverChange: el => {
+    const card = el?.closest?.('.wall-card');
+    if (card && card.dataset.index != null) {
+      previewGame(Number(card.dataset.index));
+    }
+  },
+  onStateChange: ({enabled, suspended}) => {
+    const hint = $('wall-hint');
+    if (!hint) return;
+    if (enabled && !suspended) {
+      hint.textContent = '🖐 移动手掌选择游戏 · ✊ 握拳确定';
+      hint.classList.add('active');
+    } else {
+      hint.textContent = '10 款体感游戏 · 点击任意游戏立即开玩';
+      hint.classList.remove('active');
+    }
   }
 });
-$('prev').onclick = () => renderFeature(featured - 1);
-$('next').onclick = () => renderFeature(featured + 1);
-$('hero-play').onclick = () => openSetup(featured);
-if ($('settings')) $('settings').onclick = () => openSetup(featured);
-if ($('hero-settings')) $('hero-settings').onclick = () => openSetup(featured);
+if (gestureToggleBtn) {
+  gestureToggleBtn.onclick = () => {
+    if (gameAudio.enabled) {
+      enablePlaybackAudioSession();
+      gameAudio.unlock();
+    }
+    gestureControl.toggle();
+  };
+}
+
 function showPanel(title,setup = false) {
   $('panel-title').textContent = title;
   $('setup-content').hidden = !setup; $('info-content').hidden = setup;
   if (!panel.open) panel.showModal();
   document.body.style.overflow = 'hidden';
+  gestureControl.syncTopLayer();
 }
 $('close').onclick = () => panel.close();
 panel.addEventListener('click',e => { if (e.target === panel) panel.close(); });
@@ -139,6 +178,7 @@ panel.addEventListener('close',() => {
   $('dance-editor').querySelectorAll('audio').forEach(a => a.pause());
   $('freestyle-editor').querySelectorAll('audio').forEach(a => a.pause());
   if (phase === 'lobby') gameAudio.stop();
+  gestureControl.syncTopLayer();
 });
 function renderPrefs() {
   const isDuel = games[chosen].id === 'duel';
@@ -183,7 +223,7 @@ function openSetup(index) {
     if (!freestyleMounted) { mountFreestyleEditor($('freestyle-editor')); freestyleMounted = true; }
     else refreshFreestyleSongs();
   }
-  if (g.id === 'balloon' || g.id === 'runner' || g.id === 'duel' || g.id === 'adventure' || g.id === 'smallmagic' || g.id === 'fishing' || g.id === 'swing') {
+  if (g.id === 'balloon' || g.id === 'runner' || g.id === 'duel' || g.id === 'adventure' || g.id === 'smallmagic' || g.id === 'fishing' || g.id === 'swing' || g.id === 'dodgex') {
     gameOptions.refreshCloudSongs();
   }
   $('chosen-game').innerHTML = '<img alt="" src="' + img(g) + '"><span>' + g.title + '<small>' + g.en + '</small></span>';
@@ -202,7 +242,7 @@ function openSetup(index) {
     }
   }
 }
-const guide = '<p class="intro">把手机放稳，让镜头同时看到所有玩家。横屏游玩时，左右移动的空间更大。</p><section class="info-block"><h3>选择人数和镜头</h3><p>可选 1 至 4 人、前置或后置镜头。面向镜头并肩站好，保持双手、双脚可见，站直片刻完成定位。</p></section><section class="info-block"><h3>选择侦测点</h3><p>双手模式用左右手玩游戏，四点模式加入两只脚。跑酷会同时参考身体中心，识别跳跃、下蹲和侧移。</p></section><section class="info-block"><h3>开始游玩</h3><p>气球或透明泡泡会从上方落下。多人可选「指定颜色」，碰对加 10 分，碰错扣 5 分。舞蹈可选歌编舞，跟随自己的小舞者做动作。跑酷可以躲障碍、收集金币和星星，双人各有一条跑道，可合作闯关或对战。魔法对决左边是雷电法师、右边是烈焰法师，支持 1P 对决电脑或双人对决。魔法冒险用魔法棒描出随机图案施法闯关。奇幻魔法（Small Magic）进入油画风可破坏草原，单手快劈释放裂空斩、双手外推爆裂火球、高举合掌紫渊奇点、双臂平展冰封、下蹲起身复苏草原，还可挑战烈日巨人 Boss！钓鱼大赛紧盯浮球下沉瞬间抢先上拉起竿。高空穿梭从摩天大楼纵身跃下，伸出左手射左绳、伸出右手射右绳拉升穿梭，不伸手会跌落地面 Game Over！</p></section><section class="info-block"><h3>相机权限</h3><p>用 Safari 或 Chrome 打开 HTTPS 游戏网址，并在浏览器提示时允许相机。画面在手机本机分析，返回大厅后镜头会关闭。</p></section>';
+const guide = '<p class="intro">把手机放稳，让镜头同时看到所有玩家。横屏游玩时，左右移动的空间更大。</p><section class="info-block"><h3>手势操控模式（免碰屏幕）</h3><p>点击右上角「手势操控」开启相机手势光标：张开手掌即可移动虚拟小手光标选取 10 款游戏与设置项，握紧拳头即可确认点击！进入游戏时自动交还镜头，结束后自动恢复手势光标。</p></section><section class="info-block"><h3>选择人数和镜头</h3><p>可选 1 至 4 人、前置或后置镜头。面向镜头并肩站好，保持双手、双脚可见，站直片刻完成定位。</p></section><section class="info-block"><h3>选择侦测点</h3><p>双手模式用左右手玩游戏，四点模式加入两只脚。跑酷会同时参考身体中心，识别跳跃、下蹲和侧移。</p></section><section class="info-block"><h3>开始游玩</h3><p>大厅一屏展示全部 10 款体感游戏，无需下滑。包含气球爆破、节拍舞台、冒险跑酷、自由热舞、魔法对决、魔法冒险、奇幻魔法、钓鱼大赛、高空穿梭与躲避红叉。</p></section><section class="info-block"><h3>相机权限</h3><p>用 Safari 或 Chrome 打开 HTTPS 游戏网址，并在浏览器提示时允许相机。画面在手机本机分析，返回大厅后镜头会关闭。</p></section>';
 const cast = '<p class="intro">手机负责识别动作，电视同步显示整场游戏。先让手机和电视连接同一个 Wi-Fi。</p><section class="info-block"><h3>投屏声音一键修复</h3><p>如果先打开游戏再开启投屏导致电视没声音，点下方按钮立即重新把音频通道切到电视并播放测试音。</p><button type="button" class="primary" id="test-cast-audio" style="margin-top:8px">🔊 测试 / 重置投屏声音</button></section><section class="info-block"><h3>iPhone · AirPlay</h3><p>打开控制中心，点「屏幕镜像」，选择 Apple TV 或支持 AirPlay 的电视，再回到游戏横屏游玩。</p><a href="https://support.apple.com/zh-cn/102661" target="_blank" rel="noopener">Apple 屏幕镜像说明</a></section><section class="info-block"><h3>Android · Google Cast</h3><p>打开 Google Home，长按支持 Google Cast 的电视或 Chromecast，选择投放屏幕。若系统询问分享范围，选择整个屏幕或正在玩的浏览器，再回到 Chrome。</p><a href="https://support.google.com/googlecast/answer/6059461?hl=zh-Hans" target="_blank" rel="noopener">Google 投屏说明</a></section>';
 document.querySelectorAll('[data-dialog]').forEach(b => b.onclick = () => {
   if (phase === 'playing') pause('游戏已暂停');
@@ -247,6 +287,7 @@ function lobby() {
   closeRound(); phase = 'lobby'; stage.hidden = true; $('lobby').hidden = false;
   document.body.style.overflow = '';
   if (document.fullscreenElement === stage) document.exitFullscreen().catch(() => {});
+  gestureControl.resumeAfterGame();
 }
 function setupAgain() { lobby(); openSetup(chosen); }
 $('exit-game').onclick = lobby;
@@ -255,6 +296,7 @@ function fail(error) {
   overlay(mode === 'camera' ? '体感游戏未能继续' : '游戏未能开始',error?.message || '请重新选择游戏设置。',[
     button('返回设置',setupAgain,true),button(mode === 'camera' ? '触控试玩' : '返回大厅',mode === 'camera' ? () => begin('demo') : lobby)
   ]);
+  gestureControl.resumeAfterGame();
 }
 function requiredPlayers() {
   if (game === duelGame) return roundOptions?.duelMode === 'pvp' ? 2 : 1;
@@ -268,6 +310,7 @@ function cameraCount(players) {
   if ($('camera-count').textContent !== label) $('camera-count').textContent = label;
 }
 async function begin(requestMode) {
+  gestureControl.suspendForGame();
   closeRound(); mode = requestMode; game = games[chosen].game;
   phase = 'starting';
   roundOptions = gameOptions.values();
@@ -515,6 +558,7 @@ function finish(scores,details) {
     }
     $('scores').append(row);
   });
+  gestureControl.resumeAfterGame();
 }
 function markers(players,w,h) {
   const limbs = prefs.points === 4 ? ['leftHand','rightHand','leftFoot','rightFoot'] : ['leftHand','rightHand'];

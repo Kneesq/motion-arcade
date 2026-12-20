@@ -538,4 +538,58 @@ check('dodgeXGame runs 3-2-1 intro, spawns 3 X boxes, counts 5s, snaps photo & e
   dodgeXMod.dodgeXGame.stop();
 });
 
+const gestureMod = await import(pathToFileURL(path.join(distDir, 'gesture-cursor.js')).href);
+check('gesture-cursor maps palm smoothly, detects fist, freezes aim & confirms once per clench', () => {
+  const htmlSrc = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+  assert.ok(htmlSrc.includes('id="gesture-toggle"'), 'index.html must expose top-right #gesture-toggle button');
+  assert.ok(htmlSrc.includes('id="game-wall"'), 'index.html must expose fixed single-screen #game-wall container');
+
+  // Mapping palm margins to full screen [0..1]
+  const pLeft = gestureMod.mapHandToScreen({palmCenter: {x: 0.14, y: 0.14}}, null);
+  const pRight = gestureMod.mapHandToScreen({palmCenter: {x: 0.86, y: 0.84}}, null);
+  assert.ok(pLeft.x <= 0.05 && pLeft.y <= 0.05, 'top-left active zone must reach screen top-left');
+  assert.ok(pRight.x >= 0.95 && pRight.y >= 0.95, 'bottom-right active zone must reach screen bottom-right');
+
+  // Open palm vs closed fist detection
+  const openHand = {
+    gesture: 'idle',
+    fingers: {
+      index: {extended: true, curled: false, curl: 0.05},
+      middle: {extended: true, curled: false, curl: 0.05},
+      ring: {extended: true, curled: false, curl: 0.08},
+      pinky: {extended: true, curled: false, curl: 0.10}
+    }
+  };
+  const fistHand = {
+    gesture: 'fist_low',
+    fingers: {
+      index: {extended: false, curled: true, curl: 0.92},
+      middle: {extended: false, curled: true, curl: 0.95},
+      ring: {extended: false, curled: true, curl: 0.96},
+      pinky: {extended: false, curled: true, curl: 0.94}
+    }
+  };
+  assert.equal(gestureMod.detectFistState(openHand).isFist, false);
+  assert.equal(gestureMod.detectFistState(fistHand).isFist, true);
+
+  // Fist hold state machine: freezes position, confirms after holdMs, never double-fires until hand opens!
+  const det = gestureMod.createFistClickDetector({holdMs: 260, cooldownMs: 500});
+  const anchor = {x: 0.32, y: 0.44};
+  let r1 = det.update({isFist: true, pos: anchor, dtMs: 100, nowMs: 100});
+  assert.equal(r1.holding, true);
+  assert.equal(r1.confirmed, false);
+  // Hand drifts slightly while clenching -> activePos stays frozen at anchor!
+  det.update({isFist: true, pos: {x: 0.34, y: 0.47}, dtMs: 100, nowMs: 200});
+  let r2 = det.update({isFist: true, pos: {x: 0.35, y: 0.49}, dtMs: 100, nowMs: 300});
+  assert.equal(r2.confirmed, true, 'holding fist past 260ms must confirm');
+  assert.deepEqual(r2.activePos, anchor, 'confirm position must stay anchored at initial fist lock');
+  // Keeping fist closed must NOT double-click
+  let r3 = det.update({isFist: true, pos: anchor, dtMs: 300, nowMs: 900});
+  assert.equal(r3.confirmed, false, 'keeping fist closed must not fire a second click');
+  // Opening hand resets cleanly
+  let r4 = det.update({isFist: false, pos: anchor, dtMs: 50, nowMs: 950});
+  assert.equal(r4.holding, false);
+  assert.equal(r4.progress, 0);
+});
+
 console.log(`\nAll ${passed} checks passed.`);
