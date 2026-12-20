@@ -452,10 +452,10 @@ h1, h2, h3, p {
 
 .hero-rail {
   display: grid;
-  grid-template-columns: repeat(9, minmax(0, 1fr));
-  gap: 9px;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 8px;
   flex: 1;
-  max-width: 1060px;
+  max-width: 1120px;
 }
 
 .hero-thumb {
@@ -1475,8 +1475,8 @@ dialog::backdrop {
     font-size: 14px;
   }
   .hero-rail {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
   }
   .carousel button {
     width: 38px;

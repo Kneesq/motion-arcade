@@ -1,5 +1,5 @@
 import {balloonPalette} from './arcade.js?v=3';
-import {gameAudio, nurserySongList} from './sound.js?v=14';
+import {gameAudio, nurserySongList} from './sound.js?v=15';
 import {listSongs, onLibraryChange, onTrimChange} from './song-library.js?v=8';
 import {mountSongListUI} from './song-list-ui.js?v=8';
 
@@ -282,8 +282,9 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
     const smallMagic = gameId === 'smallmagic';
     const fishing = gameId === 'fishing';
     const swing = gameId === 'swing';
+    const dodgex = gameId === 'dodgex';
     const pairedRun = runner && count === 2;
-    root.hidden = !balloon && !runner && !duel && !adventure && !smallMagic && !fishing && !swing;
+    root.hidden = !balloon && !runner && !duel && !adventure && !smallMagic && !fishing && !swing && !dodgex;
     root.querySelector('[data-setting=skin]').hidden = !balloon;
     root.querySelector('[data-setting=colorChallenge]').hidden = !balloon || count < 2;
     root.querySelector('[data-setting=runnerEnv]').hidden = !runner;
@@ -295,7 +296,7 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
     root.querySelector('[data-setting=swingMode]').hidden = !swing;
     root.querySelector('[data-setting=swingEnv]').hidden = !swing;
     root.querySelector('[data-setting=swingDistance]').hidden = !swing;
-    root.querySelector('[data-setting=bgm]').hidden = !balloon && !runner && !duel && !adventure && !smallMagic && !fishing && !swing;
+    root.querySelector('[data-setting=bgm]').hidden = !balloon && !runner && !duel && !adventure && !smallMagic && !fishing && !swing && !dodgex;
     assignments.hidden = !values().colorChallenge;
     for (const group of root.querySelectorAll('[data-setting]')) {
       const selected = String(preferences[group.dataset.setting]);
