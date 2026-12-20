@@ -317,18 +317,18 @@ export function createHeroGeometrySet() {
     {y: -0.04, rx: 0.236, rz: 0.166, oz: 0.002},
     {y:  0.12, rx: 0.242, rz: 0.172, oz: -0.004, backGroove: 0.026},                                  // tapered waist
     {y:  0.30, rx: 0.295, rz: 0.194, oz: -0.010, backGroove: 0.034, latFlare: 0.014},                 // lower lats
-    {y:  0.50, rx: 0.365, rz: 0.214, oz: -0.012, backGroove: 0.038, scapula: 0.022, latFlare: 0.018}, // athletic V-lats
-    {y:  0.68, rx: 0.398, rz: 0.218, oz: -0.006, backGroove: 0.036, scapula: 0.034, frontBulge: 0.032}, // scapulae & chest
-    {y:  0.80, rx: 0.382, rz: 0.196, oz:  0.002, backGroove: 0.020, scapula: 0.018},                  // natural shoulders (NO boxy shelf!)
-    {y:  0.90, rx: 0.228, rz: 0.152, oz:  0.006, backGroove: 0.010},                                  // smooth trapezius slope
-    {y:  0.99, rx: 0.106, rz: 0.108, oz:  0.004}                                                      // slender athletic neck base
+    {y:  0.50, rx: 0.368, rz: 0.214, oz: -0.012, backGroove: 0.038, scapula: 0.022, latFlare: 0.018}, // athletic V-lats
+    {y:  0.68, rx: 0.402, rz: 0.218, oz: -0.006, backGroove: 0.036, scapula: 0.034, frontBulge: 0.032}, // scapulae & chest
+    {y:  0.79, rx: 0.388, rz: 0.198, oz:  0.002, backGroove: 0.018, scapula: 0.016},                  // smooth clavicle / shoulder bed
+    {y:  0.90, rx: 0.236, rz: 0.154, oz:  0.006, backGroove: 0.010},                                  // smooth trapezius slope
+    {y:  0.99, rx: 0.108, rz: 0.110, oz:  0.004}                                                      // slender athletic neck base
   ], 32, 3);
 
   const backSpiderGeo = createBackSpiderGeometry();
 
   // 3. Slender Athletic Neck & Realistic 1:7.6 Human Head/Mask + Recessed 3D Spider Lenses
   const neckGeo = createSmoothLoftedGeo([
-    {y: -0.04, rx: 0.112, rz: 0.112, oz: 0.004},
+    {y: -0.04, rx: 0.114, rz: 0.114, oz: 0.004},
     {y:  0.09, rx: 0.092, rz: 0.098, oz: 0.000},
     {y:  0.20, rx: 0.096, rz: 0.104, oz: -0.004}
   ], 18, 2);
@@ -353,16 +353,17 @@ export function createHeroGeometrySet() {
   eyeLensGeo.center();
   eyeLensGeo.scale(0.76, 0.72, 1.0);
 
-  // 4. Overlapping Rounded/Capsule Arms (smooth deltoid -> slender bicep/tricep -> tapered forearm -> wrist/hand)
+  // 4. Overlapping Rounded/Capsule Arms embedded deeply inside the deltoid shoulder sphere (zero seam at any angle!)
   const upperArmGeo = createSmoothLoftedGeo([
-    {y: -0.10, rx: 0.054, rz: 0.054},             // rounded top cap inside shoulder sphere
-    {y: -0.01, rx: 0.118, rz: 0.118},             // smooth organic deltoid transition
-    {y:  0.14, rx: 0.116, rz: 0.116},             // lower deltoid
-    {y:  0.36, rx: 0.102, rz: 0.108, oz: 0.009},  // athletic bicep/tricep
+    {y: -0.14, rx: 0.062, rz: 0.062},             // deep rounded core inside deltoid shoulder sphere
+    {y: -0.04, rx: 0.134, rz: 0.134},             // full flush deltoid root matching shoulder sphere
+    {y:  0.08, rx: 0.132, rz: 0.130},             // smooth deltoid taper into upper arm
+    {y:  0.22, rx: 0.114, rz: 0.116},             // upper bicep/tricep
+    {y:  0.40, rx: 0.102, rz: 0.106, oz: 0.008},  // athletic mid bicep/tricep
     {y:  0.58, rx: 0.084, rz: 0.088},             // above elbow
     {y:  0.68, rx: 0.078, rz: 0.080},             // elbow center
     {y:  0.74, rx: 0.044, rz: 0.044}              // rounded overlap dome inside elbow sphere
-  ], 20, 2);
+  ], 22, 2);
 
   const forearmGeo = createSmoothLoftedGeo([
     {y: -0.06, rx: 0.044, rz: 0.044},             // rounded overlap dome inside elbow sphere
@@ -528,12 +529,12 @@ function createUpperTorsoTextures(isP1, anisotropy = 4) {
   const hCtx = hgtC.getContext('2d');
   const rCtx = rghC.getContext('2d');
 
-  const redHi   = isP1 ? '#8c0a12' : '#1089c9';
-  const redMid  = isP1 ? '#6e070e' : '#0b679c';
-  const redDark = isP1 ? '#440409' : '#074266';
-  const navyHi  = isP1 ? '#122142' : '#261652';
-  const navyMid = isP1 ? '#0a152e' : '#170c36';
-  const navyDrk = isP1 ? '#050b1a' : '#0c0520';
+  const redHi   = isP1 ? '#8c0812' : '#0f86c8';
+  const redMid  = isP1 ? '#72060e' : '#0a659a';
+  const redDark = isP1 ? '#4a0409' : '#074064';
+  const navyHi  = isP1 ? '#0c1c46' : '#241450';
+  const navyMid = isP1 ? '#071232' : '#160b34';
+  const navyDrk = isP1 ? '#040a1e' : '#0c0520';
 
   // Matte carbon-mesh midnight-navy base (roughness ~0.84 -> rgb 215)
   const baseGrad = cCtx.createLinearGradient(0, 0, 0, size);
@@ -549,22 +550,22 @@ function createUpperTorsoTextures(isP1, anisotropy = 4) {
   rCtx.fillRect(0, 0, size, size);
 
   // Anatomical spine groove, scapulae, V-lats, and lower-back musculature relief
-  paintMuscleRelief(cCtx, hCtx, size * 0.50, size * 0.56, size * 0.038, size * 0.38, 52, 'rgba(2,4,10,0.52)');
+  paintMuscleRelief(cCtx, hCtx, size * 0.50, size * 0.56, size * 0.038, size * 0.38, 52, 'rgba(2,4,10,0.50)');
   for (const sx of [-1, 1]) {
-    paintMuscleRelief(cCtx, hCtx, size * (0.50 + sx * 0.095), size * 0.30, size * 0.095, size * 0.13, 206, 'rgba(220,165,160,0.05)');
-    paintMuscleRelief(cCtx, hCtx, size * (0.50 + sx * 0.115), size * 0.54, size * 0.105, size * 0.18, 200, 'rgba(65,105,190,0.13)');
-    paintMuscleRelief(cCtx, hCtx, size * (0.50 + sx * 0.055), size * 0.82, size * 0.052, size * 0.14, 182, 'rgba(55,90,165,0.08)');
+    paintMuscleRelief(cCtx, hCtx, size * (0.50 + sx * 0.095), size * 0.30, size * 0.095, size * 0.13, 206, 'rgba(220,165,160,0.04)');
+    paintMuscleRelief(cCtx, hCtx, size * (0.50 + sx * 0.115), size * 0.54, size * 0.105, size * 0.18, 200, 'rgba(55,95,185,0.12)');
+    paintMuscleRelief(cCtx, hCtx, size * (0.50 + sx * 0.055), size * 0.82, size * 0.052, size * 0.14, 182, 'rgba(45,80,160,0.08)');
   }
-  drawCarbonMicroWeave(cCtx, hCtx, rCtx, size, 9, 0.05, 11);
+  drawCarbonMicroWeave(cCtx, hCtx, rCtx, size, 9, 0.048, 10);
 
-  // Sculpted crimson shoulder yoke (smoothly arching across trapezius & deltoids)
+  // Sculpted crimson shoulder yoke (matched 1:1 with neck, deltoid sphere & upper arm red suit!)
   const drawYokePath = ctx => {
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.lineTo(size, 0);
-    ctx.lineTo(size, size * 0.42);
-    ctx.bezierCurveTo(size * 0.80, size * 0.43, size * 0.66, size * 0.30, size * 0.50, size * 0.315);
-    ctx.bezierCurveTo(size * 0.34, size * 0.30, size * 0.20, size * 0.43, 0, size * 0.42);
+    ctx.lineTo(size, size * 0.43);
+    ctx.bezierCurveTo(size * 0.80, size * 0.44, size * 0.66, size * 0.305, size * 0.50, size * 0.320);
+    ctx.bezierCurveTo(size * 0.34, size * 0.305, size * 0.20, size * 0.44, 0, size * 0.43);
     ctx.closePath();
   };
 
@@ -574,7 +575,7 @@ function createUpperTorsoTextures(isP1, anisotropy = 4) {
   drawYokePath(cCtx);
   const yokeGrad = cCtx.createLinearGradient(0, 0, 0, size * 0.44);
   yokeGrad.addColorStop(0, redHi);
-  yokeGrad.addColorStop(0.55, redMid);
+  yokeGrad.addColorStop(0.58, redMid);
   yokeGrad.addColorStop(1, redDark);
   cCtx.fillStyle = yokeGrad;
   cCtx.fill();
@@ -582,12 +583,12 @@ function createUpperTorsoTextures(isP1, anisotropy = 4) {
 
   drawYokePath(hCtx);
   hCtx.clip();
-  // Balanced satin-fabric roughness on crimson panels (~0.68 -> rgb 174, NOT shiny plastic!)
+  // Exact same roughness (rgb 176) as redMat/sleeveMat so yoke -> deltoid -> upper arm has ZERO sheen step!
   drawYokePath(rCtx);
-  rCtx.fillStyle = 'rgb(174,174,174)';
+  rCtx.fillStyle = 'rgb(176,176,176)';
   rCtx.fill();
 
-  cCtx.strokeStyle = 'rgba(10, 2, 4, 0.66)';
+  cCtx.strokeStyle = 'rgba(10, 2, 4, 0.62)';
   hCtx.strokeStyle = 'rgb(70,70,70)';
   cCtx.lineWidth = 1.65;
   hCtx.lineWidth = 2.0;
@@ -644,7 +645,7 @@ function createUpperTorsoTextures(isP1, anisotropy = 4) {
   // Soft AO bed behind the 3D sculpted back spider emblem
   paintMuscleRelief(cCtx, hCtx, size * 0.50, size * 0.58, size * 0.14, size * 0.17, 118, 'rgba(2,4,10,0.36)');
 
-  const normC = heightCanvasToNormalCanvas(hgtC, 2.3);
+  const normC = heightCanvasToNormalCanvas(hgtC, 2.2);
   return {
     map: finalizeTex(colC, {srgb: true, anisotropy}),
     normalMap: finalizeTex(normC, {srgb: false, anisotropy}),
@@ -652,7 +653,7 @@ function createUpperTorsoTextures(isP1, anisotropy = 4) {
   };
 }
 
-// 512px/256px Cohesive Crimson Webbed Suit Texture + Normal + Roughness (mask, sleeves, gloves, belt, boots)
+// 512px/256px Cohesive Crimson Webbed Suit Texture + Normal + Roughness (matched 1:1 with torso shoulder yoke!)
 function createRedWebTextures(isP1, mode = 'plain', anisotropy = 4) {
   const size = mode === 'calf' ? 512 : 256;
   const colC = makeCanvas(size, size);
@@ -662,10 +663,11 @@ function createRedWebTextures(isP1, mode = 'plain', anisotropy = 4) {
   const hCtx = hgtC.getContext('2d');
   const rCtx = rghC.getContext('2d');
 
+  // Exact same crimson palette as createUpperTorsoTextures shoulder yoke -> ZERO color step across shoulders/neck!
   const g = cCtx.createLinearGradient(0, 0, 0, size);
-  g.addColorStop(0, isP1 ? '#8a0a12' : '#1089c9');
-  g.addColorStop(0.55, isP1 ? '#6c070e' : '#0b679c');
-  g.addColorStop(1, isP1 ? '#450409' : '#074266');
+  g.addColorStop(0, isP1 ? '#8c0812' : '#0f86c8');
+  g.addColorStop(0.58, isP1 ? '#72060e' : '#0a659a');
+  g.addColorStop(1, isP1 ? '#4a0409' : '#074064');
   cCtx.fillStyle = g;
   cCtx.fillRect(0, 0, size, size);
   hCtx.fillStyle = 'rgb(128,128,128)';
@@ -675,15 +677,15 @@ function createRedWebTextures(isP1, mode = 'plain', anisotropy = 4) {
 
   drawCarbonMicroWeave(cCtx, hCtx, rCtx, size, size === 512 ? 10 : 7, 0.048, 10);
 
-  // Subtle tonal shading along limbs so they look sculpted rather than flat color-blocks
+  // Subtle tonal shading along limbs so they read sculpted while matching shoulder yoke cleanly
   const toneGrad = cCtx.createLinearGradient(0, 0, size, 0);
-  toneGrad.addColorStop(0, 'rgba(0,0,0,0.22)');
-  toneGrad.addColorStop(0.5, 'rgba(255,210,200,0.05)');
-  toneGrad.addColorStop(1, 'rgba(0,0,0,0.22)');
+  toneGrad.addColorStop(0, 'rgba(0,0,0,0.16)');
+  toneGrad.addColorStop(0.5, 'rgba(255,210,200,0.04)');
+  toneGrad.addColorStop(1, 'rgba(0,0,0,0.16)');
   cCtx.fillStyle = toneGrad;
   cCtx.fillRect(0, 0, size, size);
 
-  cCtx.strokeStyle = isP1 ? 'rgba(10, 2, 4, 0.66)' : 'rgba(6, 20, 38, 0.58)';
+  cCtx.strokeStyle = isP1 ? 'rgba(10, 2, 4, 0.62)' : 'rgba(6, 20, 38, 0.58)';
   hCtx.strokeStyle = 'rgb(68,68,68)';
   const scale = size / 256;
   cCtx.lineWidth = 1.25 * scale;
@@ -707,29 +709,29 @@ function createRedWebTextures(isP1, mode = 'plain', anisotropy = 4) {
     hCtx.stroke();
   }
 
-  // Upper sleeve: integrated midnight-navy inner-bicep tactical gusset + dark seam piping
+  // Upper sleeve: integrated midnight-navy inner-bicep tactical gusset starting cleanly BELOW the deltoid cap
   if (mode === 'sleeve') {
     const drawPanel = ctx => {
       ctx.beginPath();
-      ctx.moveTo(size * 0.08, size * 0.04);
-      ctx.quadraticCurveTo(size * 0.24, size * 0.16, size * 0.21, size * 0.88);
+      ctx.moveTo(size * 0.08, size * 0.24);
+      ctx.quadraticCurveTo(size * 0.23, size * 0.34, size * 0.20, size * 0.88);
       ctx.lineTo(size * 0.02, size * 0.88);
       ctx.closePath();
     };
     drawPanel(cCtx);
-    cCtx.fillStyle = isP1 ? '#0b1630' : '#180c38';
+    cCtx.fillStyle = isP1 ? '#071232' : '#160b34';
     cCtx.fill();
     cCtx.strokeStyle = '#06080f';
-    cCtx.lineWidth = 2.8;
+    cCtx.lineWidth = 2.6;
     cCtx.stroke();
 
     drawPanel(hCtx);
     hCtx.strokeStyle = 'rgb(206,206,206)';
-    hCtx.lineWidth = 3.0;
+    hCtx.lineWidth = 2.8;
     hCtx.stroke();
 
     drawPanel(rCtx);
-    rCtx.fillStyle = 'rgb(216,216,216)';
+    rCtx.fillStyle = 'rgb(215,215,215)';
     rCtx.fill();
   }
 
@@ -745,7 +747,7 @@ function createRedWebTextures(isP1, mode = 'plain', anisotropy = 4) {
       ctx.closePath();
     };
     drawKneeTop(cCtx);
-    cCtx.fillStyle = isP1 ? '#0a152e' : '#170c36';
+    cCtx.fillStyle = isP1 ? '#071232' : '#160b34';
     cCtx.fill();
     cCtx.strokeStyle = '#060912';
     cCtx.lineWidth = 5.5;
@@ -757,11 +759,11 @@ function createRedWebTextures(isP1, mode = 'plain', anisotropy = 4) {
     hCtx.stroke();
 
     drawKneeTop(rCtx);
-    rCtx.fillStyle = 'rgb(218,218,218)';
+    rCtx.fillStyle = 'rgb(216,216,216)';
     rCtx.fill();
 
     // Sculpted calf gastrocnemius & Achilles seam shading
-    paintMuscleRelief(cCtx, hCtx, size * 0.50, size * 0.42, size * 0.22, size * 0.22, 194, 'rgba(255,180,170,0.06)');
+    paintMuscleRelief(cCtx, hCtx, size * 0.50, size * 0.42, size * 0.22, size * 0.22, 194, 'rgba(255,180,170,0.05)');
     cCtx.strokeStyle = 'rgba(8, 4, 8, 0.55)';
     cCtx.lineWidth = 3.2;
     cCtx.beginPath();
@@ -778,7 +780,7 @@ function createRedWebTextures(isP1, mode = 'plain', anisotropy = 4) {
   };
 }
 
-// 512x512 Matte Carbon-Mesh Midnight-Navy Texture + Tactical Seam Normal Map (pelvis & thighs)
+// 512x512 Matte Carbon-Mesh Midnight-Navy Texture + Tactical Seam Normal Map (matched 1:1 with torso navy!)
 function createNavyWeaveTextures(isP1, anisotropy = 4) {
   const size = 512;
   const colC = makeCanvas(size, size);
@@ -789,22 +791,22 @@ function createNavyWeaveTextures(isP1, anisotropy = 4) {
   const rCtx = rghC.getContext('2d');
 
   const bg = cCtx.createLinearGradient(0, 0, 0, size);
-  bg.addColorStop(0, isP1 ? '#0e1b38' : '#201146');
-  bg.addColorStop(0.55, isP1 ? '#0a142c' : '#170c36');
-  bg.addColorStop(1, isP1 ? '#070f22' : '#110829');
+  bg.addColorStop(0, isP1 ? '#0c1c46' : '#241450');
+  bg.addColorStop(0.55, isP1 ? '#071232' : '#160b34');
+  bg.addColorStop(1, isP1 ? '#040a1e' : '#0c0520');
   cCtx.fillStyle = bg;
   cCtx.fillRect(0, 0, size, size);
   hCtx.fillStyle = 'rgb(128,128,128)';
   hCtx.fillRect(0, 0, size, size);
-  rCtx.fillStyle = 'rgb(218,218,218)';
+  rCtx.fillStyle = 'rgb(216,216,216)';
   rCtx.fillRect(0, 0, size, size);
 
-  paintMuscleRelief(cCtx, hCtx, size * 0.50, size * 0.42, size * 0.21, size * 0.36, 194, 'rgba(65,105,195,0.14)');
-  drawCarbonMicroWeave(cCtx, hCtx, rCtx, size, 9, 0.055, 11);
+  paintMuscleRelief(cCtx, hCtx, size * 0.50, size * 0.42, size * 0.21, size * 0.36, 194, 'rgba(55,95,185,0.13)');
+  drawCarbonMicroWeave(cCtx, hCtx, rCtx, size, 9, 0.052, 11);
 
-  // Darker matte carbon outer-thigh gusset panels + recessed tactical seams (breaks flat color-block look!)
+  // Darker matte carbon outer-thigh gusset panels + recessed tactical seams
   for (const px of [0.23, 0.77]) {
-    cCtx.fillStyle = 'rgba(4, 7, 16, 0.36)';
+    cCtx.fillStyle = 'rgba(4, 7, 16, 0.34)';
     cCtx.fillRect(size * (px - 0.045), 0, size * 0.09, size);
     rCtx.fillStyle = 'rgb(232,232,232)';
     rCtx.fillRect(size * (px - 0.045), 0, size * 0.09, size);
@@ -817,7 +819,6 @@ function createNavyWeaveTextures(isP1, anisotropy = 4) {
     hCtx.beginPath(); hCtx.moveTo(size * px, 0); hCtx.lineTo(size * px, size); hCtx.stroke();
   }
 
-  // Subtle sculpted knee-pad panel outline at lower thigh
   cCtx.strokeStyle = 'rgba(4, 7, 15, 0.65)';
   cCtx.lineWidth = 3.2;
   cCtx.beginPath();
@@ -825,7 +826,7 @@ function createNavyWeaveTextures(isP1, anisotropy = 4) {
   cCtx.quadraticCurveTo(size * 0.50, size * 0.78, size * 0.86, size * 0.86);
   cCtx.stroke();
 
-  const normC = heightCanvasToNormalCanvas(hgtC, 2.3);
+  const normC = heightCanvasToNormalCanvas(hgtC, 2.2);
   return {
     map: finalizeTex(colC, {srgb: true, repeatX: 1, repeatY: 1, anisotropy}),
     normalMap: finalizeTex(normC, {srgb: false, repeatX: 1, repeatY: 1, anisotropy}),
@@ -833,11 +834,11 @@ function createNavyWeaveTextures(isP1, anisotropy = 4) {
   };
 }
 
-// Restrained thin grazing rim highlight + strict HDR clamp (< 0.88) on Three.js PBR materials!
-// Prevents blown-out rim glow on the back and eliminates bloom bleed around the character silhouette.
-function applyHeroPBRRim(mat, rimHex, rimStrength = 0.24) {
+// Restrained thin edge rim highlight + strict HDR clamp (<= 0.82) on Three.js PBR materials!
+// Keeps back and shoulder silhouette razor-sharp against golden rings and haze with zero bloom bleed.
+function applyHeroPBRRim(mat, rimHex, rimStrength = 0.16) {
   const rimColor = new THREE.Color(rimHex);
-  mat.customProgramCacheKey = () => 'hero-pbr-crisp-rim-v2';
+  mat.customProgramCacheKey = () => 'hero-pbr-crisp-rim-v3';
   mat.onBeforeCompile = shader => {
     shader.uniforms.uHeroRimColor = {value: rimColor};
     shader.uniforms.uHeroRimStrength = {value: rimStrength};
@@ -851,90 +852,45 @@ function applyHeroPBRRim(mat, rimHex, rimStrength = 0.24) {
       .replace(
         '#include <opaque_fragment>',
         `float heroNdotV = clamp( dot( normalize( geometryNormal ), normalize( geometryViewDir ) ), 0.0, 1.0 );
-        float heroRim = pow( 1.0 - heroNdotV, 4.25 );
-        float heroTop = clamp( geometryNormal.y * 0.40 + 0.58, 0.08, 1.0 );
-        vec3 heroRimTint = mix( uHeroRimColor, diffuseColor.rgb * 1.15 + uHeroRimColor * 0.35, 0.32 );
+        float heroRim = pow( 1.0 - heroNdotV, 4.80 );
+        float heroTop = clamp( geometryNormal.y * 0.35 + 0.55, 0.08, 0.95 );
+        vec3 heroRimTint = mix( uHeroRimColor, diffuseColor.rgb * 1.1 + uHeroRimColor * 0.3, 0.36 );
         outgoingLight += heroRimTint * heroRim * heroTop * uHeroRimStrength;
-        outgoingLight = min( outgoingLight, vec3( 0.88 ) );
+        outgoingLight = min( outgoingLight, vec3( 0.82 ) );
         #include <opaque_fragment>`
       );
   };
   return mat;
 }
 
-// Balanced non-plastic 3-tone PBR material set for one hero palette (P1 Crimson/Navy or P2 Cyan/Indigo)
+// Cohesive 3-tone PBR material set: IDENTICAL tint (#ffffff), roughness, specular & rim across
+// torso shoulder yoke, neck, deltoid spheres, and upper arms so ZERO color step appears at shoulders!
 function createHeroMaterialSet(isP1, anisotropy = 4) {
   const torsoTex = createUpperTorsoTextures(isP1, anisotropy);
   const sleeveTex = createRedWebTextures(isP1, 'sleeve', anisotropy);
   const redTex = createRedWebTextures(isP1, 'plain', anisotropy);
   const calfTex = createRedWebTextures(isP1, 'calf', anisotropy);
   const navyTex = createNavyWeaveTextures(isP1, anisotropy);
-  const rimHex = isP1 ? '#f2ba7a' : '#7ad6f5';
+  const rimHex = isP1 ? '#ebb272' : '#7ad6f5';
 
-  const torsoMat = applyHeroPBRRim(new THREE.MeshPhysicalMaterial({
-    color: '#8894c0',
-    map: torsoTex.map,
-    normalMap: torsoTex.normalMap,
-    normalScale: new THREE.Vector2(1.15, 1.15),
-    roughnessMap: torsoTex.roughnessMap,
+  const makeSuitMat = (tex, rimStr = 0.16) => applyHeroPBRRim(new THREE.MeshPhysicalMaterial({
+    color: '#ffffff',
+    map: tex.map,
+    normalMap: tex.normalMap,
+    normalScale: new THREE.Vector2(1.05, 1.05),
+    roughnessMap: tex.roughnessMap,
     roughness: 1.0,
     metalness: 0.04,
     specularIntensity: 0.06,
-    envMapIntensity: 0.07,
-    fog: false
-  }), rimHex, 0.26);
-
-  const redMat = applyHeroPBRRim(new THREE.MeshPhysicalMaterial({
-    color: '#b48a94',
-    map: redTex.map,
-    normalMap: redTex.normalMap,
-    normalScale: new THREE.Vector2(1.0, 1.0),
-    roughnessMap: redTex.roughnessMap,
-    roughness: 1.0,
-    metalness: 0.04,
-    specularIntensity: 0.08,
-    envMapIntensity: 0.08,
-    fog: false
-  }), rimHex, 0.22);
-
-  const sleeveMat = applyHeroPBRRim(new THREE.MeshPhysicalMaterial({
-    color: '#b48a94',
-    map: sleeveTex.map,
-    normalMap: sleeveTex.normalMap,
-    normalScale: new THREE.Vector2(1.0, 1.0),
-    roughnessMap: sleeveTex.roughnessMap,
-    roughness: 1.0,
-    metalness: 0.04,
-    specularIntensity: 0.08,
-    envMapIntensity: 0.08,
-    fog: false
-  }), rimHex, 0.24);
-
-  const calfMat = applyHeroPBRRim(new THREE.MeshPhysicalMaterial({
-    color: '#a88c9a',
-    map: calfTex.map,
-    normalMap: calfTex.normalMap,
-    normalScale: new THREE.Vector2(1.05, 1.05),
-    roughnessMap: calfTex.roughnessMap,
-    roughness: 1.0,
-    metalness: 0.04,
-    specularIntensity: 0.07,
-    envMapIntensity: 0.07,
-    fog: false
-  }), rimHex, 0.22);
-
-  const navyMat = applyHeroPBRRim(new THREE.MeshPhysicalMaterial({
-    color: '#5a82d2',
-    map: navyTex.map,
-    normalMap: navyTex.normalMap,
-    normalScale: new THREE.Vector2(1.10, 1.10),
-    roughnessMap: navyTex.roughnessMap,
-    roughness: 1.0,
-    metalness: 0.04,
-    specularIntensity: 0.05,
     envMapIntensity: 0.06,
     fog: false
-  }), rimHex, 0.20);
+  }), rimHex, rimStr);
+
+  const torsoMat = makeSuitMat(torsoTex, 0.16);
+  const redMat = makeSuitMat(redTex, 0.16);
+  const sleeveMat = makeSuitMat(sleeveTex, 0.16);
+  const calfMat = makeSuitMat(calfTex, 0.15);
+  const navyMat = makeSuitMat(navyTex, 0.14);
 
   // Subtle satin sculpted 3D Back Spider Emblem (controlled gloss, never plastic glare!)
   const emblemMat = applyHeroPBRRim(new THREE.MeshPhysicalMaterial({
@@ -1032,17 +988,17 @@ export function createHeroMesh(heroIdx, anisotropy = 4, sharedGeos = null) {
   spine.add(makeMesh(g.backSpiderGeo, m.emblemMat, false));
 
   const chest = new THREE.Group();
-  chest.position.set(0, 0.78, 0); // World y = +0.60 (natural shoulder line)
+  chest.position.set(0, 0.76, 0); // Locked cleanly to upperTorsoGeo shoulder line (no independent drift!)
   spine.add(chest);
   pelvis.add(spine);
 
   // 3. Slender Athletic Neck & Realistic 1:7.6 Head/Mask with 3D Eye Lenses
   const neck = new THREE.Group();
-  neck.position.set(0, 0.21, 0); // World y = +0.81
+  neck.position.set(0, 0.22, 0); // World y = +0.80
   neck.add(makeMesh(g.neckGeo, m.redMat, false));
 
   const head = new THREE.Group();
-  head.position.set(0, 0.18, 0); // World y = +0.99
+  head.position.set(0, 0.18, 0); // World y = +0.98
   head.add(makeMesh(g.headGeo, m.redMat, true));
 
   for (const side of [-1, 1]) {
@@ -1062,7 +1018,7 @@ export function createHeroMesh(heroIdx, anisotropy = 4, sharedGeos = null) {
   neck.add(head);
   chest.add(neck);
 
-  // 4. Articulated Overlapping Capsule Arms with Spherical Shoulder & Elbow Joint Caps (narrower natural shoulders!)
+  // 4. Seamless Articulated Capsule Arms with Embedded Overlapping Deltoid Spheres (zero shoulder seam at ANY angle!)
   const fingerSpecs = [
     [-0.068, 0.056, 0.058, 0.048, -0.72, 0.24, 0.34, 0.016], // thumb
     [-0.048, 0.126, 0.082, 0.068, -0.26, 0.18, 0.30, 0.014], // index
@@ -1073,13 +1029,20 @@ export function createHeroMesh(heroIdx, anisotropy = 4, sharedGeos = null) {
 
   const makeArm = side => {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.348, 0.015, -0.006); // Narrower, natural human shoulder socket!
+    // Seated halfway inside the upper torso/clavicle edge (rx ~0.395) so raised overhead arms stay 100% cohesive!
+    pivot.position.set(side * 0.322, 0.0, -0.004);
 
-    // Smooth anatomical spherical deltoid cap embedded into torso-arm junction (zero boxy pad!)
-    const shoulderCap = makeMesh(g.jointCapGeo, m.redMat, false);
-    shoulderCap.scale.set(0.122, 0.118, 0.118);
-    shoulderCap.position.set(-side * 0.012, -0.005, 0.002);
-    pivot.add(shoulderCap);
+    // Sculpted overlapping deltoid shoulder sphere embedded halfway into both upper torso & upper arm capsule
+    const shoulderSphere = makeMesh(g.jointCapGeo, m.redMat, false);
+    shoulderSphere.scale.set(0.148, 0.142, 0.146);
+    shoulderSphere.position.set(0, 0, 0);
+    pivot.add(shoulderSphere);
+
+    // Subtle clavicle/trapezius bridge cap attached to chest (stays anchored seamlessly across shoulder top)
+    const trapBridge = makeMesh(g.jointCapGeo, m.redMat, false);
+    trapBridge.scale.set(0.146, 0.124, 0.138);
+    trapBridge.position.set(side * 0.265, 0.025, -0.004);
+    chest.add(trapBridge);
 
     const upperArm = makeMesh(g.upperArmGeo, m.sleeveMat, true);
     if (side < 0) upperArm.scale.x = -1;
@@ -1088,7 +1051,7 @@ export function createHeroMesh(heroIdx, anisotropy = 4, sharedGeos = null) {
     const elbow = new THREE.Group();
     elbow.position.set(0, 0.675, 0);
     const elbowCap = makeMesh(g.jointCapGeo, m.redMat, false);
-    elbowCap.scale.set(0.082, 0.082, 0.084);
+    elbowCap.scale.set(0.084, 0.084, 0.086);
     elbow.add(elbowCap);
     elbow.add(makeMesh(g.forearmGeo, m.redMat, false));
 
@@ -1103,6 +1066,11 @@ export function createHeroMesh(heroIdx, anisotropy = 4, sharedGeos = null) {
     const nozzle = makeMesh(g.cuffNozzleGeo, m.metalMat, false);
     nozzle.position.set(0, 0.565, -0.058);
     elbow.add(cuffCore, cuffR1, cuffR2, nozzle);
+
+    // Exact wrist/palm web attachment point so white silk webs stay crisp & glued to wrists/palms!
+    const wristAnchor = new THREE.Object3D();
+    wristAnchor.position.set(0, 0.625, -0.028);
+    elbow.add(wristAnchor);
 
     // Sculpted palm + 5 articulated 2-segment curved fingers
     const hand = new THREE.Group();
@@ -1131,7 +1099,7 @@ export function createHeroMesh(heroIdx, anisotropy = 4, sharedGeos = null) {
     elbow.add(hand);
     pivot.add(elbow);
     chest.add(pivot);
-    return {pivot, elbow, hand};
+    return {pivot, elbow, hand, wristAnchor};
   };
   const leftArm = makeArm(-1);
   const rightArm = makeArm(1);
@@ -1339,9 +1307,8 @@ export function updateHeroPose(hm, hr, g, twoP, canyonHalfW, heroZ, tmpA, tmpB, 
   const spineRoll = -webBias * 0.10 * wS - a.latVel * 0.08;
   dampRot(hm.spine.rotation, spinePitch, spineYaw, spineRoll, 11.0, dt);
 
-  const chestPitch = breath * 0.9 + wS * -0.08 + wJ * -0.06 - (leftRecoil + rightRecoil) * 0.10;
-  const chestYaw = webBias * 0.12 * wS;
-  dampRot(hm.chest.rotation, chestPitch, chestYaw, 0, 12.0, dt);
+  // Keep chest strictly locked to upperTorsoGeo so shoulder deltoids NEVER drift or detach!
+  hm.chest.rotation.set(0, 0, 0);
 
   // 3. Neck & Head Look-Ahead Stabilization
   const neckPitch = clamp(-rootPitch * 0.58 - 0.08, -0.36, 0.16);
@@ -1350,100 +1317,100 @@ export function updateHeroPose(hm, hr, g, twoP, canyonHalfW, heroZ, tmpA, tmpB, 
   dampRot(hm.neck.rotation, neckPitch, headYaw * 0.45, headRoll * 0.4, 10.5, dt);
   dampRot(hm.head.rotation, neckPitch * 0.45 - 0.05, headYaw * 0.55, headRoll * 0.6, 11.5, dt);
 
-  // 4. Natural Bent-Elbow Athletic Arms & Flight-Aligned Wrists (ZERO stiff T-pose / locked straight sticks!)
+  // 4. Raised Energetic V-Shaped Overhead Arms (matching IMG_6785.jpeg!) — no stiff downward/outward T-pose!
   const updateArm = (arm, side, wWeb, recoil, otherWeb) => {
     const singleCounter = otherWeb * (1 - wWeb);
-    // Gliding/airborne free-arm angles: swept naturally back & bent at the elbow
+    // Airborne/flying/gliding free arms stay energetic and swept gracefully upward-outward (not stiff T-pose)
     const freePitch =
-      wI * 0.38 +
-      wM * (0.58 + windFlutter) +
-      wJ * (0.28 - 0.06 * side) +
-      wD * (0.70 + diveMag * 0.14 + windFlutter) +
-      singleCounter * 0.46;
-    const freeYaw = side * (wI * 0.14 + wM * 0.16 + wJ * -0.14 + singleCounter * -0.18);
+      wI * 0.30 +
+      wM * (-0.18 + windFlutter) +
+      wJ * (-0.30 - 0.05 * side) +
+      wD * (0.48 + diveMag * 0.12 + windFlutter) +
+      singleCounter * 0.34;
+    const freeYaw = side * (wI * 0.12 + wM * -0.10 + wJ * -0.16 + singleCounter * -0.18);
     const freeRoll = side * (
-      wI * -2.62 +
-      wM * -2.24 +
-      wJ * -1.72 +
-      wD * (-2.38 + windFlutter * 1.1) +
-      singleCounter * -1.92
+      wI * -2.45 +
+      wM * -1.18 +
+      wJ * -0.96 +
+      wD * (-2.12 + windFlutter * 1.0) +
+      singleCounter * -1.78
     );
 
-    // Active swinging arm: reaches forward-upward along the diagonal web with natural bent-elbow tension
-    const webPitch = -0.34 - recoil * 0.45 - vyNorm * 0.08;
-    const webYaw = -side * (0.16 - recoil * 0.12);
-    const webRoll = -side * (0.68 - recoil * 0.14);
+    // Active web-swinging arm: raised energetic V-shape overhead (~38° off vertical), slight bent-elbow tension!
+    const webPitch = -0.26 - recoil * 0.42 - vyNorm * 0.06;
+    const webYaw = -side * (0.14 - recoil * 0.10);
+    const webRoll = -side * (0.66 - recoil * 0.12);
 
     const pX = freePitch + (webPitch - freePitch) * wWeb;
     const pY = freeYaw + (webYaw - freeYaw) * wWeb;
     const pZ = freeRoll + (webRoll - freeRoll) * wWeb;
 
-    // Distinct athletic elbow bend in BOTH gliding & swinging poses aligned along web pull vector
-    const freeElbX = wI * 0.78 + wM * 0.62 + wJ * 0.68 + wD * (0.56 + windFlutter) + singleCounter * 0.72;
-    const freeElbZ = side * (wI * 0.24 + wM * 0.28 + wJ * 0.22 + wD * 0.28 + singleCounter * 0.22);
-    const webElbX = 0.34 + recoil * 0.34;
+    // Subtle athletic elbow bend so arms read strong and natural along the V web lines
+    const freeElbX = wI * 0.74 + wM * 0.44 + wJ * 0.42 + wD * (0.52 + windFlutter) + singleCounter * 0.68;
+    const freeElbZ = side * (wI * 0.22 + wM * 0.16 + wJ * 0.14 + wD * 0.24 + singleCounter * 0.20);
+    const webElbX = 0.22 + recoil * 0.30;
     const webElbZ = -side * 0.08;
 
-    // Flight/swing aligned wrist & splayed hand angle
-    const handX = (0.26 + windFlutter * 1.2) * (1 - wWeb) + (-0.28 - recoil * 0.30) * wWeb;
-    const handY = -side * (0.22 * wWeb + 0.10 * (1 - wWeb));
-    const handZ = side * (-0.12 * wWeb - a.latVel * 0.14 * (1 - wWeb));
+    // Hands splayed & angled outward cleanly toward the web lines
+    const handX = (0.18 + windFlutter * 1.1) * (1 - wWeb) + (-0.22 - recoil * 0.26) * wWeb;
+    const handY = -side * (0.20 * wWeb + 0.08 * (1 - wWeb));
+    const handZ = side * (-0.16 * wWeb - a.latVel * 0.14 * (1 - wWeb));
 
     dampRot(arm.pivot.rotation, pX, pY, pZ, wWeb > 0.5 ? 16.0 : 11.0, dt);
-    dampRot(arm.elbow.rotation, freeElbX + (webElbX - freeElbX) * wWeb, -side * 0.08 * wWeb, freeElbZ + (webElbZ - freeElbZ) * wWeb, 9.5, dt);
+    dampRot(arm.elbow.rotation, freeElbX + (webElbX - freeElbX) * wWeb, -side * 0.06 * wWeb, freeElbZ + (webElbZ - freeElbZ) * wWeb, 9.5, dt);
     dampRot(arm.hand.rotation, handX, handY, handZ, 8.5, dt);
   };
 
   updateArm(hm.leftArm, -1, a.wLeftWeb, leftRecoil, a.wRightWeb);
   updateArm(hm.rightArm, 1, a.wRightWeb, rightRecoil, a.wLeftWeb);
 
-  // 5. Dynamically Staggered Athletic Legs + Pointed Boots (never hanging straight down symmetrically!)
+  // 5. Tucked & Staggered Bent Legs (matching IMG_6785.jpeg: bent knees tucked backward, staggered depth/height!)
   const legLag = clamp(-a.vySmooth * 0.013 - a.vyImpulse * 0.40, -0.26, 0.26);
   const latLag = clamp(-a.latVel * 0.14, -0.24, 0.24);
-  const leftTuckBoost = clamp(0.16 - webBias * 0.18, -0.08, 0.26);
-  const rightTuckBoost = clamp(-0.12 + webBias * 0.18, -0.24, 0.18);
+  const leftTuckBoost = clamp(0.16 - webBias * 0.16, -0.06, 0.26);
+  const rightTuckBoost = clamp(-0.10 + webBias * 0.16, -0.22, 0.18);
 
-  // Left Leg (higher tucked lead knee for agile Spider-Man silhouette)
+  // Left Leg (tucked higher & angled slightly outward-back)
   const lHipX =
-    wI * 0.32 +
-    wM * (0.28 + swingSway) +
-    wJ * 0.66 +
-    wD * (0.04 - diveMag * 0.08) +
-    wS * (0.50 + leftTuckBoost + swingSway) +
+    wI * 0.30 +
+    wM * (0.34 + swingSway) +
+    wJ * 0.64 +
+    wD * (0.08 - diveMag * 0.08) +
+    wS * (0.48 + leftTuckBoost + swingSway) +
     legLag * 0.42;
-  const lHipY = wS * 0.16 + wJ * 0.12 + wM * 0.08;
-  const lHipZ = wI * -0.10 + wM * -0.16 + wJ * -0.22 + wD * -0.14 + wS * -0.26 + latLag * 0.42;
+  const lHipY = wS * 0.16 + wJ * 0.12 + wM * 0.10;
+  const lHipZ = wI * -0.10 + wM * -0.18 + wJ * -0.22 + wD * -0.14 + wS * -0.26 + latLag * 0.40;
 
   const lKneeX =
-    wI * -0.64 +
-    wM * (-1.12 - windFlutter) +
-    wJ * -1.42 +
-    wD * (-0.98 - diveMag * 0.16 + windFlutter) +
-    wS * (-1.48 - leftTuckBoost * 0.42) +
-    legLag * 0.50;
-  const lKneeZ = wS * 0.22 + wJ * 0.14 + latLag * 0.22;
-  const lAnkleX = wI * 0.22 + (wM + wJ + wD + wS) * (-0.34 + legLag * 0.35 + windFlutter);
-
-  // Right Leg (staggered lower & swept back dynamically for clear depth separation!)
-  const rHipX =
-    wI * 0.18 +
-    wM * (-0.14 - swingSway) +
-    wJ * -0.14 +
-    wD * (-0.28 - diveMag * 0.10) +
-    wS * (0.02 + rightTuckBoost - swingSway) +
+    wI * -0.68 +
+    wM * (-1.34 - windFlutter) +
+    wJ * -1.48 +
+    wD * (-1.12 - diveMag * 0.16 + windFlutter) +
+    wS * (-1.62 - leftTuckBoost * 0.38) +
     legLag * 0.48;
+  const lKneeZ = wS * 0.22 + wJ * 0.14 + latLag * 0.20;
+  const lAnkleX = wI * 0.22 + (wM + wJ + wD + wS) * (-0.36 + legLag * 0.34 + windFlutter);
+
+  // Right Leg (staggered slightly lower & swept further back with crisp bent knee)
+  const rHipX =
+    wI * 0.16 +
+    wM * (-0.08 - swingSway) +
+    wJ * -0.10 +
+    wD * (-0.24 - diveMag * 0.10) +
+    wS * (0.06 + rightTuckBoost - swingSway) +
+    legLag * 0.46;
   const rHipY = wS * -0.10 + wJ * -0.08;
-  const rHipZ = wI * 0.10 + wM * 0.10 + wJ * 0.14 + wD * 0.12 + wS * 0.12 + latLag * 0.42;
+  const rHipZ = wI * 0.10 + wM * 0.10 + wJ * 0.14 + wD * 0.12 + wS * 0.12 + latLag * 0.40;
 
   const rKneeX =
-    wI * -0.46 +
-    wM * (-0.88 + windFlutter) +
-    wJ * -0.58 +
-    wD * (-0.82 - diveMag * 0.16 - windFlutter) +
-    wS * (-1.08 - rightTuckBoost * 0.38) +
-    legLag * 0.60;
-  const rKneeZ = wS * -0.14 + wJ * -0.08 + latLag * 0.22;
-  const rAnkleX = wI * 0.18 + (wM + wJ + wD + wS) * (-0.40 + legLag * 0.38 - windFlutter);
+    wI * -0.50 +
+    wM * (-1.04 + windFlutter) +
+    wJ * -0.74 +
+    wD * (-0.96 - diveMag * 0.16 - windFlutter) +
+    wS * (-1.28 - rightTuckBoost * 0.36) +
+    legLag * 0.56;
+  const rKneeZ = wS * -0.14 + wJ * -0.08 + latLag * 0.20;
+  const rAnkleX = wI * 0.18 + (wM + wJ + wD + wS) * (-0.42 + legLag * 0.36 - windFlutter);
 
   dampRot(hm.leftLeg.hip.rotation, lHipX, lHipY, lHipZ, 11.0, dt);
   dampRot(hm.leftLeg.knee.rotation, lKneeX, 0, lKneeZ, 9.0, dt);
@@ -1455,12 +1422,12 @@ export function updateHeroPose(hm, hr, g, twoP, canyonHalfW, heroZ, tmpA, tmpB, 
 
   hm.root.updateMatrixWorld(true);
 
-  const syncRope = (ropeData, handObj, ropeMesh) => {
+  const syncRope = (ropeData, anchorObj, ropeMesh) => {
     if (!ropeData.active) {
       ropeMesh.visible = false;
       return;
     }
-    handObj.getWorldPosition(tmpA);
+    anchorObj.getWorldPosition(tmpA);
     const relZ = Math.max(8, ropeData.anchorZ - g.worldZ);
     tmpB.set(ropeData.sideX * canyonHalfW * 1.02, clamp(ropeData.anchorAlt, 32, 128), -relZ);
     const shootT = clamp(ropeData.shootT, 0.08, 1);
@@ -1477,6 +1444,6 @@ export function updateHeroPose(hm, hr, g, twoP, canyonHalfW, heroZ, tmpA, tmpB, 
     ropeMesh.quaternion.setFromUnitVectors(tmpUp, tmpDir.normalize());
   };
 
-  syncRope(hr.leftRope, hm.leftArm.hand, hm.leftRopeMesh);
-  syncRope(hr.rightRope, hm.rightArm.hand, hm.rightRopeMesh);
+  syncRope(hr.leftRope, hm.leftArm.wristAnchor, hm.leftRopeMesh);
+  syncRope(hr.rightRope, hm.rightArm.wristAnchor, hm.rightRopeMesh);
 }
