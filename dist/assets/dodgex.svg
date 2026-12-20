@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b152e"/>
+      <stop offset="52%" stop-color="#142954"/>
+      <stop offset="100%" stop-color="#1e1338"/>
+    </linearGradient>
+    <radialGradient id="flashGlow" cx="55%" cy="42%" r="55%">
+      <stop offset="0%" stop-color="#5ce1ff" stop-opacity="0.45"/>
+      <stop offset="48%" stop-color="#ff2e7a" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#0b152e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="pinkX" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff5e9a"/>
+      <stop offset="100%" stop-color="#ff1a62"/>
+    </linearGradient>
+    <linearGradient id="boxFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#122c64"/>
+      <stop offset="100%" stop-color="#0a193d"/>
+    </linearGradient>
+    <pattern id="hazardStripes" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="11" height="22" fill="#1877ff"/>
+      <rect x="11" width="11" height="22" fill="#6be3ff"/>
+    </pattern>
+  </defs>
+
+  <rect width="1280" height="720" fill="url(#bg)"/>
+  <rect width="1280" height="720" fill="url(#flashGlow)"/>
+
+  <!-- Subtle living-room camera feed depth silhouettes -->
+  <rect x="0" y="510" width="1280" height="210" fill="#0d1a36" opacity="0.72"/>
+  <path d="M0 510 L1280 510" stroke="#4cc9ff" stroke-opacity="0.28" stroke-width="3"/>
+  <rect x="64" y="420" width="280" height="125" rx="22" fill="#182a52" opacity="0.62"/>
+  <rect x="930" y="380" width="290" height="165" rx="18" fill="#182a52" opacity="0.56"/>
+
+  <!-- Camera viewfinder brackets -->
+  <g stroke="#7ee8ff" stroke-opacity="0.55" stroke-width="5" fill="none" stroke-linecap="round">
+    <path d="M56 122 V66 H112"/>
+    <path d="M1224 122 V66 H1168"/>
+    <path d="M56 598 V654 H112"/>
+    <path d="M1224 598 V654 H1168"/>
+  </g>
+  <circle cx="110" cy="108" r="9" fill="#ff2e63"/>
+  <text x="132" y="115" fill="#d8ecff" font-family="system-ui,sans-serif" font-size="22" font-weight="800" letter-spacing="2">REC · SNAP IN 5s</text>
+
+  <!-- Score pills (reference TV party style) -->
+  <rect x="440" y="54" width="84" height="58" rx="18" fill="#ff5436" stroke="#ffffff" stroke-width="4"/>
+  <text x="482" y="94" fill="#ffffff" font-family="system-ui,sans-serif" font-size="34" font-weight="900" text-anchor="middle">2</text>
+  <rect x="756" y="54" width="84" height="58" rx="18" fill="#1484ff" stroke="#ffffff" stroke-width="4"/>
+  <text x="798" y="94" fill="#ffffff" font-family="system-ui,sans-serif" font-size="34" font-weight="900" text-anchor="middle">3</text>
+
+  <!-- Center giant comic countdown "5" -->
+  <text x="640" y="295" fill="#ffffff" stroke="#1b88ff" stroke-width="16" paint-order="stroke" font-family="system-ui,sans-serif" font-size="185" font-weight="900" text-anchor="middle">5</text>
+
+  <!-- Dodging player silhouette on far left (crouching safely away) -->
+  <g transform="translate(230 470)" opacity="0.92">
+    <circle cx="0" cy="-78" r="30" fill="#d5f75a" stroke="#ffffff" stroke-width="5"/>
+    <path d="M-26 -42 C-42 6 -40 58 -18 82 L26 82 C44 46 38 -8 20 -42 Z" fill="#0070d1" stroke="#ffffff" stroke-width="5"/>
+    <path d="M-24 -26 L-70 10 M24 -22 L62 -46" stroke="#d5f75a" stroke-width="14" stroke-linecap="round"/>
+  </g>
+
+  <!-- Dodging player silhouette on far right (ducking low safely) -->
+  <g transform="translate(1045 505)" opacity="0.92">
+    <circle cx="-18" cy="-42" r="28" fill="#ff9f6e" stroke="#ffffff" stroke-width="5"/>
+    <path d="M-46 -12 C-58 28 -48 64 -10 74 L48 74 C60 40 44 -4 14 -14 Z" fill="#8b3dff" stroke="#ffffff" stroke-width="5"/>
+  </g>
+
+  <!-- 3 Iconic Hazard-Striped X Boxes -->
+  <!-- Box 1 (left-low) -->
+  <g transform="translate(360 405)">
+    <rect x="-12" y="-12" width="184" height="184" rx="28" fill="#32b8ff" opacity="0.26"/>
+    <rect width="160" height="160" rx="22" fill="url(#hazardStripes)" stroke="#ffffff" stroke-width="5"/>
+    <rect x="16" y="16" width="128" height="128" rx="14" fill="url(#boxFill)" stroke="#7ce6ff" stroke-width="3"/>
+    <path d="M44 44 L116 116 M116 44 L44 116" stroke="#ffffff" stroke-width="28" stroke-linecap="round"/>
+    <path d="M44 44 L116 116 M116 44 L44 116" stroke="url(#pinkX)" stroke-width="20" stroke-linecap="round"/>
+  </g>
+
+  <!-- Box 2 (mid) -->
+  <g transform="translate(565 335)">
+    <rect x="-12" y="-12" width="184" height="184" rx="28" fill="#ff2e7a" opacity="0.28"/>
+    <rect width="160" height="160" rx="22" fill="url(#hazardStripes)" stroke="#ffffff" stroke-width="5"/>
+    <rect x="16" y="16" width="128" height="128" rx="14" fill="url(#boxFill)" stroke="#7ce6ff" stroke-width="3"/>
+    <path d="M44 44 L116 116 M116 44 L44 116" stroke="#ffffff" stroke-width="28" stroke-linecap="round"/>
+    <path d="M44 44 L116 116 M116 44 L44 116" stroke="url(#pinkX)" stroke-width="20" stroke-linecap="round"/>
+  </g>
+
+  <!-- Box 3 (right-high) -->
+  <g transform="translate(795 255)">
+    <rect x="-12" y="-12" width="184" height="184" rx="28" fill="#32b8ff" opacity="0.26"/>
+    <rect width="160" height="160" rx="22" fill="url(#hazardStripes)" stroke="#ffffff" stroke-width="5"/>
+    <rect x="16" y="16" width="128" height="128" rx="14" fill="url(#boxFill)" stroke="#7ce6ff" stroke-width="3"/>
+    <path d="M44 44 L116 116 M116 44 L44 116" stroke="#ffffff" stroke-width="28" stroke-linecap="round"/>
+    <path d="M44 44 L116 116 M116 44 L44 116" stroke="url(#pinkX)" stroke-width="20" stroke-linecap="round"/>
+  </g>
+</svg>

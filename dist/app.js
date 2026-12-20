@@ -1,15 +1,16 @@
 import {MotionTracker} from './tracker.js?v=14';
 import {balloonGame, balloonPalette} from './arcade.js?v=3';
 import {runnerGame} from './runner.js?v=7';
-import {mountGameOptions} from './game-options.js?v=17';
-import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=14';
-import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=14';
-import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=17';
+import {mountGameOptions} from './game-options.js?v=18';
+import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=15';
+import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=15';
+import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=18';
 import {duelGame} from './duel.js?v=4';
 import {adventureGame} from './adventure.js?v=3';
 import {smallMagicGame} from './small-magic.js?v=4';
 import {fishingGame} from './fishing.js?v=4';
 import {swingGame} from './swing.js?v=16';
+import {dodgeXGame} from './dodgex.js?v=1';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 
 const $ = id => document.getElementById(id);
@@ -23,7 +24,8 @@ const games = [
   {id:'adventure', title:'魔法冒险', en:'MAGIC ADVENTURE', tag:'魔杖绘阵', detail:'油画风魔法草原绘阵！挥动魔法棒画出随机魔法图案，2人以上自动按人数分区（如左右各一），先画完得分，全员完成后进入下一关！', short:'油画草原魔杖绘阵，多人按人数分区竞速，先画完得分、全员结束进下一关。', meta:'多人绘阵', game:adventureGame, art:'assets/adventure.svg?v=2'},
   {id:'smallmagic', title:'奇幻魔法', en:'SMALL MAGIC', tag:'五指施法', detail:'实时识别 5 支手指与手掌骨骼！在油画风阳光魔法草原中，用单指、双指、握拳举高/下压、张掌与弹指释放 6 大炫酷魔法，还可按 R 重置草原或挑战烈日巨人 Boss！', short:'精准识别 5 支手指骨骼！油画风阳光草原五指施法与烈日巨人 Boss 战。', meta:'五指追踪', playersLabel:'1–2 手', game:smallMagicGame, art:'assets/small-magic.svg?v=2'},
   {id:'fishing', title:'钓鱼大赛', en:'FISHING RUSH', tag:'抢竿竞速', detail:'每局 3-2-1 倒数开钓！盯紧水面浮球，一旦下沉立刻往上拉竿，谁先拉起就能展示大龙虾、大红蟹、珍珠扇贝、黄金锦鲤等随机海鲜战利品并收入口袋！', short:'3-2-1 倒数开钓！浮球下沉抢先拉竿，随机钓起大鱼与海鲜战利品装入口袋。', meta:'反应抢竿', playersLabel:'1–4 人', game:fishingGame, art:'assets/fishing.svg'},
-  {id:'swing', title:'高空穿梭', en:'SKY SWING', tag:'蛛丝荡跃', detail:'支持单人与双人同屏！可选高楼大厦、森林、峡谷河上、云上 4 大场景及 5000m / 7000m / 9000m 终点站，将左手/右手举高过肩膀射绳拉升，冲过终点站即通关！', short:'4 大高空场景、5000/7000/9000m 终点站，支持单人或双人同屏举手射绳穿梭！', meta:'举手射绳', playersLabel:'1–2 人', game:swingGame, art:'assets/swing.svg'}
+  {id:'swing', title:'高空穿梭', en:'SKY SWING', tag:'蛛丝荡跃', detail:'支持单人与双人同屏！可选高楼大厦、森林、峡谷河上、云上 4 大场景及 5000m / 7000m / 9000m 终点站，将左手/右手举高过肩膀射绳拉升，冲过终点站即通关！', short:'4 大高空场景、5000/7000/9000m 终点站，支持单人或双人同屏举手射绳穿梭！', meta:'举手射绳', playersLabel:'1–2 人', game:swingGame, art:'assets/swing.svg'},
+  {id:'dodgex', title:'躲避红叉', en:'DODGE THE X', tag:'抓拍躲避', detail:'相机开启后倒数 3-2-1，屏幕随机弹出 3 个危险红叉并倒数 5 秒！时间到立刻咔嚓拍照定格，照片里被红叉遮到的人即刻输掉游戏！', short:'3-2-1 后随机出现 3 个红叉，5 秒内闪避并抓拍定格，被 X 遮到就输！', meta:'拍照判定', playersLabel:'1–4 人', game:dodgeXGame, art:'assets/dodgex.svg'}
 ];
 const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动',cast:'施放法术',drop:'收招',trace:'魔杖描线',skip:'换一个图案',next:'切换法术',growth:'重置草原',pull:'向上拉竿！',webleft:'🕸 左手射绳',webboth:'⚡ 双手齐发',webright:'🕸 右手射绳'};
 const palette = ['#d5f75a','#ffb094','#9adfff','#dabaff'];
@@ -96,7 +98,7 @@ function renderFeature(index) {
   $('hero').className = 'hero ' + g.id;
   $('hero-art').src = img(g); $('hero-en').textContent = g.en;
   $('hero-title').textContent = g.title; $('hero-desc').textContent = g.detail;
-  $('hero-count').innerHTML = '0' + (featured + 1) + ' <i>/</i> 0' + games.length;
+  $('hero-count').innerHTML = String(featured + 1).padStart(2, '0') + ' <i>/</i> ' + String(games.length).padStart(2, '0');
   heroThumbs.forEach((btn, i) => btn.setAttribute('aria-pressed', String(i === featured)));
 }
 const cardsRoot = $('cards');
@@ -144,12 +146,13 @@ function renderPrefs() {
   const isSmallMagic = games[chosen].id === 'smallmagic';
   const isFishing = games[chosen].id === 'fishing';
   const isSwing = games[chosen].id === 'swing';
+  const isDodgeX = games[chosen].id === 'dodgex';
   gameOptions.render(games[chosen].id, prefs.players);
   const opts = gameOptions.values();
   const playersField = $('players-field');
   if (playersField) playersField.hidden = isDuel || isSmallMagic || isSwing;
   const pointsField = $('points-field');
-  if (pointsField) pointsField.hidden = isDuel || isAdventure || isSmallMagic || isFishing || isSwing;
+  if (pointsField) pointsField.hidden = isDuel || isAdventure || isSmallMagic || isFishing || isSwing || isDodgeX;
   const rearField = $('rear-mirror-field');
   if (rearField) rearField.hidden = prefs.camera === 'user';
   document.querySelectorAll('[data-opt]').forEach(group => {
@@ -318,9 +321,11 @@ async function begin(requestMode) {
             ? (requiredPlayers() === 2
               ? '请两位玩家左右并肩站好、肩膀和双手入镜（左侧 P1 红蓝小人、右侧 P2 蓝紫小人）！将手举高过肩膀发射绳索冲向终点站！'
               : '请面向镜头站好、保持肩膀和双手清晰入镜！从高处跃下后，将左手或右手举高过肩膀发射绳索，冲向终点站！')
-            : game === runnerGame
-              ? '请让头 (A) 和左右肩 (B、C) 入镜并站直，识别齐全后自动开始。'
-              : '所有玩家并肩站直，保持手脚入镜。识别齐全后自动开始。';
+            : game === dodgeXGame
+              ? '请所有玩家完整入镜！开始后先倒数 3-2-1，屏幕会随机出现 3 个红叉并倒数 5 秒拍照，被红叉遮到就输了！'
+              : game === runnerGame
+                ? '请让头 (A) 和左右肩 (B、C) 入镜并站直，识别齐全后自动开始。'
+                : '所有玩家并肩站直，保持手脚入镜。识别齐全后自动开始。';
     overlay('请玩家站好', calibrateDesc, [button('返回设置',setupAgain)]);
     raf = requestAnimationFrame(function calibrate(t) {
       if (token !== revision || phase !== 'calibrate') return;
@@ -439,6 +444,17 @@ function finish(scores,details) {
       (details.rings ? ' · 光环 ' + details.rings + ' 个' : '') +
       (details.maxCombo >= 2 ? ' · 最高连荡 ×' + details.maxCombo : '');
   }
+  if (details?.dodgeX) {
+    if (details.multiplayer) {
+      title = details.winner != null
+        ? ('📸 躲避红叉胜利！玩家 ' + (details.winner + 1) + ' 笑到最后！')
+        : '📸 照片判定：全员被红叉遮到了！';
+      result = '共进行 ' + details.rounds + ' 局抓拍 · 最高连续躲过 ' + details.survivedRounds + ' 局';
+    } else {
+      title = '📸 被红叉遮到了！输了游戏';
+      result = '共撑过 ' + details.survivedRounds + ' 局抓拍（第 ' + details.rounds + ' 局被 X 遮到）';
+    }
+  }
   const victory = details?.completed !== false && !(details?.duel && details.duelMode === 'cpu' && details.winner === 1);
   let celebrateBadge = '🎉 恭喜完成！';
   if (details?.duel) {
@@ -449,6 +465,8 @@ function finish(scores,details) {
     celebrateBadge = details.totalFish > 0 ? '🎣 满载而归！' : '🌊 再钓一局！';
   } else if (details?.swing) {
     celebrateBadge = details.reachedFinish ? '🏁 恭喜抵达终点站！' : '🏙 再跃高空！';
+  } else if (details?.dodgeX) {
+    celebrateBadge = details.multiplayer && details.winner != null ? '📸 闪避大师获胜！' : '🚨 被红叉抓拍啦！';
   } else if (details?.smallMagic) {
     celebrateBadge = details.mode === 'boss'
       ? (details.completed ? '☀ 恭喜讨伐烈日巨人！' : '✨ 再战海伯利安！')
@@ -634,7 +652,7 @@ function buildControls() {
     for (let i = 0; i < prefs.players; i++) picker.add(new Option('玩家 ' + (i+1),String(i)));
     picker.onchange = () => {demoPlayer = Number(picker.value);}; root.append(picker);
   }
-  const names = game === runnerGame ? ['jump','duck'] : game === danceGame ? ['hit'] : game === freestyleGame ? ['groove'] : game === duelGame ? ['cast','drop'] : game === adventureGame ? ['trace','skip'] : game === smallMagicGame ? ['cast','next','growth'] : game === fishingGame ? ['pull'] : game === swingGame ? ['webleft','webboth','webright'] : [];
+  const names = game === runnerGame ? ['jump','duck'] : game === danceGame ? ['hit'] : game === freestyleGame ? ['groove'] : game === duelGame ? ['cast','drop'] : game === adventureGame ? ['trace','skip'] : game === smallMagicGame ? ['cast','next','growth'] : game === fishingGame ? ['pull'] : game === swingGame ? ['webleft','webboth','webright'] : game === dodgeXGame ? ['left','right','jump','duck'] : [];
   for (const a of names) root.append(button(actions[a],() => input(a)));
 }
 function input(a, player = demoPlayer) {
@@ -653,11 +671,12 @@ canvas.addEventListener('pointerdown',e => {
   else if (game === smallMagicGame) game.pointer?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer,true,false);
   else if (game === fishingGame) game.tap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer);
   else if (game === swingGame) game.tap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,0);
+  else if (game === dodgeXGame) game.tap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer);
 });
 canvas.addEventListener('pointermove',e => {
   if (phase !== 'playing' || mode !== 'demo') return;
-  if (game !== freestyleGame && game !== adventureGame && game !== smallMagicGame) return;
-  if (game === adventureGame && e.buttons === 0 && e.pointerType === 'mouse') return;
+  if (game !== freestyleGame && game !== adventureGame && game !== smallMagicGame && game !== dodgeXGame) return;
+  if ((game === adventureGame || game === dodgeXGame) && e.buttons === 0 && e.pointerType === 'mouse') return;
   const r = canvas.getBoundingClientRect();
   if (!r.width || !r.height) return;
   game.pointer?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer,false,false);

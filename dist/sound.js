@@ -2,7 +2,7 @@
 import {getSongById, getSongBuffer, getSongTrim} from './song-library.js?v=8';
 
 const preferenceKey = 'motion-arcade-sound-v1';
-const effects = new Set(['balloon', 'bubble', 'minion', 'wrong', 'coin', 'star', 'clear', 'miss', 'finish', 'zap', 'fire', 'boom', 'cleave', 'singularity', 'tornado', 'frost', 'growth', 'splash', 'hook', 'web']);
+const effects = new Set(['balloon', 'bubble', 'minion', 'wrong', 'coin', 'star', 'clear', 'miss', 'finish', 'zap', 'fire', 'boom', 'cleave', 'singularity', 'tornado', 'frost', 'growth', 'splash', 'hook', 'web', 'shutter', 'tick']);
 let enabled = true;
 try { enabled = localStorage.getItem(preferenceKey) !== '0'; } catch {}
 
@@ -537,6 +537,34 @@ function play(name, playerId) {
         playSource(burst, start, .085, .44, hp);
         tone(start, .095, 520, 1480, .18, 'triangle');
         tone(start + .02, .11, 980, 2150, .09, 'sine');
+        break;
+      }
+      case 'shutter': {
+        // Crisp DSLR mechanical shutter double-click + flash charge pop
+        const clickA = context.createBufferSource();
+        clickA.buffer = popNoise;
+        const hpA = context.createBiquadFilter();
+        hpA.type = 'bandpass';
+        hpA.Q.value = 1.8;
+        hpA.frequency.setValueAtTime(3600, start);
+        hpA.frequency.exponentialRampToValueAtTime(1200, start + .04);
+        playSource(clickA, start, .048, .55, hpA);
+        const clickB = context.createBufferSource();
+        clickB.buffer = popNoise;
+        const hpB = context.createBiquadFilter();
+        hpB.type = 'bandpass';
+        hpB.Q.value = 2.0;
+        hpB.frequency.setValueAtTime(2900, start + .055);
+        hpB.frequency.exponentialRampToValueAtTime(850, start + .10);
+        playSource(clickB, start + .055, .052, .48, hpB);
+        tone(start, .055, 1650, 720, .14, 'triangle');
+        tone(start + .055, .07, 1320, 480, .12, 'triangle');
+        break;
+      }
+      case 'tick': {
+        const urgent = playerId === 1;
+        tone(start, .085, urgent ? 980 : 740, urgent ? 880 : 660, .20, 'triangle');
+        tone(start, .04, urgent ? 1960 : 1480, urgent ? 1760 : 1320, .07, 'sine');
         break;
       }
     }

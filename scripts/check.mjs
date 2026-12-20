@@ -104,7 +104,8 @@ const gameImports = [
   ['adventureGame', 'adventure.js'],
   ['smallMagicGame', 'small-magic.js'],
   ['fishingGame', 'fishing.js'],
-  ['swingGame', 'swing.js']
+  ['swingGame', 'swing.js'],
+  ['dodgeXGame', 'dodgex.js']
 ];
 for (const [exportName, file] of gameImports) {
   const mod = await import(pathToFileURL(path.join(distDir, file)).href);
@@ -460,6 +461,81 @@ check('GTA-style Three.js WebGL PBR pipeline & vendor assets are intact', () => 
   assert.ok(!swing3dSrc.includes('MeshBasicMaterial'), 'dist/swing-3d.js must not use flat MeshBasicMaterial');
   const swSrc = fs.readFileSync(path.join(distDir, 'sw.js'), 'utf8');
   assert.ok(swSrc.includes('/vendor/three/'), 'dist/sw.js must cache /vendor/three/ assets');
+});
+
+const dodgeXMod = await import(pathToFileURL(path.join(distDir, 'dodgex.js')).href);
+check('dodgeXGame runs 3-2-1 intro, spawns 3 X boxes, counts 5s, snaps photo & eliminates covered players', () => {
+  const boxes = dodgeXMod.spawnThreeXBoxes(1280, 720);
+  assert.equal(boxes.length, 3, 'must spawn exactly 3 X boxes');
+  for (const b of boxes) {
+    assert.ok(b.x > 0.05 && b.x < 0.95 && b.y > 0.10 && b.y < 0.95, 'X box must stay within frame bounds');
+  }
+  const mkPlayer = (id, x, y) => ({
+    id,
+    center: {x, y},
+    height: 0.22,
+    width: 0.10,
+    nose: {x, y: y - 0.12, score: 0.95},
+    leftShoulder: {x: x - 0.05, y: y - 0.06, score: 0.95},
+    rightShoulder: {x: x + 0.05, y: y - 0.06, score: 0.95}
+  });
+  // Direct overlap vs clear verification
+  const fixedBoxes = [{x: 0.25, y: 0.50, id: 0}, {x: 0.55, y: 0.50, id: 1}, {x: 0.80, y: 0.50, id: 2}];
+  assert.equal(dodgeXMod.evaluateDodgeXHit(mkPlayer(0, 0.25, 0.50), fixedBoxes, 1280, 720).hit, true);
+  assert.equal(dodgeXMod.evaluateDodgeXHit(mkPlayer(1, 0.05, 0.90), fixedBoxes, 1280, 720).hit, false);
+
+  // Full 2P lifecycle: 3s intro -> 5s dodge -> photo snap -> P1 caught & eliminated, P2 safe +1 -> review -> finish!
+  const sfx = [];
+  let finishPayload = null;
+  dodgeXMod.dodgeXGame.start({
+    players: 2,
+    mode: 'camera',
+    onSfx: n => sfx.push(n),
+    onFinish: (scores, details) => { finishPayload = {scores, details}; }
+  });
+  assert.equal(dodgeXMod.dodgeXGame._stateForTest.phase, 'intro');
+  // Step 3.1s through 3-2-1 intro
+  for (let i = 0; i < 64; i++) {
+    dodgeXMod.dodgeXGame.update({dt: 0.05, w: 1280, h: 720, cameraVisible: true, players: []});
+  }
+  const dodgeState = dodgeXMod.dodgeXGame._stateForTest;
+  assert.equal(dodgeState.phase, 'dodge');
+  assert.equal(dodgeState.boxes.length, 3);
+  assert.ok(sfx.includes('tick'), '3-2-1 countdown should play tick SFX');
+
+  // Position P1 directly on boxes[0] (caught!) and find a guaranteed safe spot for P2
+  const hitSpot = dodgeState.boxes[0];
+  let safePos = {x: 0.04, y: 0.92};
+  for (const cand of [
+    {x: 0.04, y: 0.92}, {x: 0.96, y: 0.92}, {x: 0.04, y: 0.14}, {x: 0.96, y: 0.14}, {x: 0.50, y: 0.94}
+  ]) {
+    if (!dodgeXMod.evaluateDodgeXHit(mkPlayer(1, cand.x, cand.y), dodgeState.boxes, 1280, 720).hit) {
+      safePos = cand;
+      break;
+    }
+  }
+  const p1Hit = mkPlayer(0, hitSpot.x, hitSpot.y);
+  const p2Safe = mkPlayer(1, safePos.x, safePos.y);
+
+  // Step 5.1s through 5s dodge countdown -> snaps photo & enters review!
+  for (let i = 0; i < 104; i++) {
+    dodgeXMod.dodgeXGame.update({dt: 0.05, w: 1280, h: 720, cameraVisible: true, players: [p1Hit, p2Safe]});
+  }
+  const reviewState = dodgeXMod.dodgeXGame._stateForTest;
+  assert.equal(reviewState.phase, 'review');
+  assert.ok(sfx.includes('shutter'), 'photo snap must play shutter SFX');
+  assert.deepEqual(reviewState.alive, [false, true], 'covered P1 must be eliminated while clear P2 survives');
+  assert.deepEqual(reviewState.scores, [0, 1], 'safe P2 must score +1');
+
+  // Step 4.0s through Polaroid photo review -> finishes with P2 winner!
+  for (let i = 0; i < 82 && !finishPayload; i++) {
+    dodgeXMod.dodgeXGame.update({dt: 0.05, w: 1280, h: 720, cameraVisible: true, players: [p1Hit, p2Safe]});
+  }
+  assert.ok(finishPayload, 'review completion with 1 survivor must call onFinish');
+  assert.equal(finishPayload.details.dodgeX, true);
+  assert.equal(finishPayload.details.winner, 1);
+  assert.equal(finishPayload.details.completed, true);
+  dodgeXMod.dodgeXGame.stop();
 });
 
 console.log(`\nAll ${passed} checks passed.`);
