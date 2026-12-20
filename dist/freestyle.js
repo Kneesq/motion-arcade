@@ -433,7 +433,168 @@ function discoBeat(g, at, step) {
 }
 
 const MAX_STAR_PARTICLES = 180;
-const praises = ['炫酷舞姿!', '超燃律动!', '节奏满分!', '自由舞王!', '活力爆表!', '帅气连击!'];
+const praises = ['跳得好!', '炫酷舞姿!', '超燃律动!', '节奏满分!', '自由舞王!', '活力爆表!', '帅气连击!'];
+
+// Compute exact camera video rect + left/right black sidebar zones so praise text & dancing ghost silhouettes
+// live cleanly in the left & right black pillarbox areas in landscape mode without blocking the player!
+export function computeFreestyleStageLayout(w, h, cameraEl = null, cameraVisible = false) {
+  const safeW = Math.max(1, w || 1280);
+  const safeH = Math.max(1, h || 720);
+  const isLandscape = safeW > safeH * 1.15;
+
+  if (cameraVisible && cameraEl && cameraEl.videoWidth > 0 && cameraEl.videoHeight > 0) {
+    const scale = Math.min(safeW / cameraEl.videoWidth, safeH / cameraEl.videoHeight);
+    const vw = cameraEl.videoWidth * scale;
+    const vh = cameraEl.videoHeight * scale;
+    const vx = (safeW - vw) * 0.5;
+    const vy = (safeH - vh) * 0.5;
+    const videoRect = {x: vx, y: vy, w: vw, h: vh};
+
+    if (vx >= 54) {
+      return {
+        videoRect,
+        hasSidebars: true,
+        nativeBlackBars: true,
+        leftBar: {x: 0, y: 0, w: vx, h: safeH},
+        rightBar: {x: vx + vw, y: 0, w: safeW - (vx + vw), h: safeH}
+      };
+    }
+    if (isLandscape) {
+      const wingW = clamp(safeW * 0.16, 96, 190);
+      return {
+        videoRect,
+        hasSidebars: true,
+        nativeBlackBars: false,
+        leftBar: {x: 0, y: 0, w: wingW, h: safeH},
+        rightBar: {x: safeW - wingW, y: 0, w: wingW, h: safeH}
+      };
+    }
+    return {
+      videoRect,
+      hasSidebars: false,
+      nativeBlackBars: false,
+      leftBar: null,
+      rightBar: null
+    };
+  }
+
+  // Demo mode (or camera not yet ready): create dedicated left/right black disco wing bars in landscape!
+  if (isLandscape) {
+    const wingW = clamp(safeW * 0.19, 128, 224);
+    const videoRect = {x: wingW, y: 0, w: safeW - wingW * 2, h: safeH};
+    return {
+      videoRect,
+      hasSidebars: true,
+      nativeBlackBars: true,
+      leftBar: {x: 0, y: 0, w: wingW, h: safeH},
+      rightBar: {x: safeW - wingW, y: 0, w: wingW, h: safeH}
+    };
+  }
+
+  return {
+    videoRect: {x: 0, y: 0, w: safeW, h: safeH},
+    hasSidebars: false,
+    nativeBlackBars: false,
+    leftBar: null,
+    rightBar: null
+  };
+}
+
+function makeDefaultGhostPose(t, phaseOffset = 0) {
+  const s = Math.sin((t + phaseOffset) * 4.4);
+  const c = Math.cos((t + phaseOffset) * 2.2);
+  const bounce = Math.abs(Math.sin((t + phaseOffset) * 4.4)) * 0.04;
+  return {
+    head: {x: c * 0.05, y: -0.44 + bounce},
+    lShoulder: {x: -0.17 + c * 0.03, y: -0.25 + bounce},
+    rShoulder: {x: 0.17 + c * 0.03, y: -0.25 + bounce},
+    lElbow: {x: -0.34 + c * 0.06, y: -0.14 - s * 0.08 + bounce},
+    rElbow: {x: 0.34 + c * 0.06, y: -0.14 + s * 0.08 + bounce},
+    lHand: {x: -0.44 + c * 0.10, y: -0.30 - s * 0.14 + bounce},
+    rHand: {x: 0.44 + c * 0.10, y: -0.30 + s * 0.14 + bounce},
+    lHip: {x: -0.11 - c * 0.03, y: 0.08 + bounce * 0.6},
+    rHip: {x: 0.11 - c * 0.03, y: 0.08 + bounce * 0.6},
+    lFoot: {x: -0.17 - s * 0.06, y: 0.45 - Math.max(0, s) * 0.07},
+    rFoot: {x: 0.17 - s * 0.06, y: 0.45 - Math.max(0, -s) * 0.07}
+  };
+}
+
+// Normalize a live tracked camera player into centered [-0.55..0.55] ghost-dancer coordinates
+function captureGhostPoseFromPlayer(p, elapsed) {
+  const ok = pt => pt && (pt.score == null || pt.score >= 0.32) && Number.isFinite(pt.x) && Number.isFinite(pt.y);
+  const ls = ok(p.leftShoulder) ? p.leftShoulder : null;
+  const rs = ok(p.rightShoulder) ? p.rightShoulder : null;
+  const lh = ok(p.leftHip) ? p.leftHip : null;
+  const rh = ok(p.rightHip) ? p.rightHip : null;
+
+  const shoulderMid = ls && rs
+    ? {x: (ls.x + rs.x) * 0.5, y: (ls.y + rs.y) * 0.5}
+    : (p.center ? {x: p.center.x, y: p.center.y - 0.11} : {x: 0.5, y: 0.38});
+  const hipMid = lh && rh
+    ? {x: (lh.x + rh.x) * 0.5, y: (lh.y + rh.y) * 0.5}
+    : {x: shoulderMid.x, y: shoulderMid.y + Math.max(0.16, (p.height || 0.24) * 0.85)};
+
+  const torsoH = Math.max(0.11, Math.hypot(hipMid.x - shoulderMid.x, hipMid.y - shoulderMid.y));
+  const scale = torsoH * 2.85; // maps full body neatly into roughly [-0.46..+0.46]
+  const ox = (shoulderMid.x + hipMid.x) * 0.5;
+  const oy = shoulderMid.y + torsoH * 0.58;
+
+  const norm = (pt, fx, fy) => ok(pt)
+    ? {x: clamp((pt.x - ox) / scale, -0.58, 0.58), y: clamp((pt.y - oy) / scale, -0.56, 0.54)}
+    : {x: fx, y: fy};
+
+  const groove = Math.sin(elapsed * 4.6 + (p.id || 0) * 1.4);
+  const head = norm(p.nose, 0, -0.43);
+  const lShoulder = norm(ls, -0.17, -0.25);
+  const rShoulder = norm(rs, 0.17, -0.25);
+  const lHand = norm(p.leftHand, -0.36, -0.08 + groove * 0.09);
+  const rHand = norm(p.rightHand, 0.36, -0.08 - groove * 0.09);
+  const lElbow = norm(p.leftElbow, (lShoulder.x + lHand.x) * 0.52 - 0.04, (lShoulder.y + lHand.y) * 0.52 + 0.04);
+  const rElbow = norm(p.rightElbow, (rShoulder.x + rHand.x) * 0.52 + 0.04, (rShoulder.y + rHand.y) * 0.52 + 0.04);
+  const lHip = norm(lh, -0.11, 0.09);
+  const rHip = norm(rh, 0.11, 0.09);
+  const lFoot = norm(p.leftFoot, lHip.x - 0.05 - groove * 0.05, 0.45 - Math.max(0, groove) * 0.07);
+  const rFoot = norm(p.rightFoot, rHip.x + 0.05 - groove * 0.05, 0.45 - Math.max(0, -groove) * 0.07);
+
+  return {head, lShoulder, rShoulder, lElbow, rElbow, lHand, rHand, lHip, rHip, lFoot, rFoot};
+}
+
+function captureGhostPoseFromDemo(st, count, elapsed) {
+  const cx = (st.id + 0.5) / count;
+  const zoneW = 1 / count;
+  const lh = st.demoHands.leftHand;
+  const rh = st.demoHands.rightHand;
+  const lf = st.demoHands.leftFoot;
+  const rf = st.demoHands.rightFoot;
+  const sway = Math.sin(elapsed * 3.1 + st.id) * 0.05;
+  const bounce = Math.abs(Math.sin(elapsed * 4.4 + st.id)) * 0.035;
+  const mapX = v => clamp(((v - cx) / Math.max(0.22, zoneW)) * 0.92, -0.54, 0.54);
+  const mapY = v => clamp((v - 0.52) * 1.15, -0.50, 0.48);
+
+  const lShoulder = {x: -0.17 + sway * 0.5, y: -0.24 + bounce};
+  const rShoulder = {x: 0.17 + sway * 0.5, y: -0.24 + bounce};
+  const lHand = {x: mapX(lh.x), y: mapY(lh.y)};
+  const rHand = {x: mapX(rh.x), y: mapY(rh.y)};
+  const lElbow = {x: (lShoulder.x + lHand.x) * 0.52 - 0.04, y: (lShoulder.y + lHand.y) * 0.52 + 0.04};
+  const rElbow = {x: (rShoulder.x + rHand.x) * 0.52 + 0.04, y: (rShoulder.y + rHand.y) * 0.52 + 0.04};
+  const lHip = {x: -0.11 - sway * 0.4, y: 0.08 + bounce * 0.5};
+  const rHip = {x: 0.11 - sway * 0.4, y: 0.08 + bounce * 0.5};
+  const lFoot = {x: clamp(mapX(lf.x) * 0.55 - 0.08, -0.35, 0.05), y: clamp(mapY(lf.y) + 0.22, 0.24, 0.48)};
+  const rFoot = {x: clamp(mapX(rf.x) * 0.55 + 0.08, -0.05, 0.35), y: clamp(mapY(rf.y) + 0.22, 0.24, 0.48)};
+  return {
+    head: {x: sway, y: -0.43 + bounce},
+    lShoulder, rShoulder, lElbow, rElbow, lHand, rHand, lHip, rHip, lFoot, rFoot
+  };
+}
+
+function pushGhostPose(st, pose, elapsed) {
+  st.ghostPose = pose;
+  if (elapsed - st.lastGhostAt >= 0.075) {
+    st.lastGhostAt = elapsed;
+    st.ghostHistory.push(pose);
+    if (st.ghostHistory.length > 3) st.ghostHistory.shift();
+  }
+}
 
 function extractSongBeats(_unused, _clipStart, duration) {
   // 124 BPM rhythmic beat pulses every 2 beats
@@ -454,6 +615,9 @@ function makeDancerState(id, count) {
     hands: {leftHand: null, rightHand: null, leftFoot: null, rightFoot: null},
     handSpeed: {leftHand: 0, rightHand: 0, leftFoot: 0, rightFoot: 0},
     trails: {leftHand: [], rightHand: [], leftFoot: [], rightFoot: []},
+    ghostPose: makeDefaultGhostPose(0, id * 1.1),
+    ghostHistory: [],
+    lastGhostAt: -1,
     demoTarget: null, demoActiveUntil: -9,
     demoHands: {
       leftHand: {x: clamp(cx - 0.14, 0.12, 0.88), y: 0.44},
@@ -508,9 +672,25 @@ function awardDanceBurst(g, st, basePts, labelText, px, py) {
   st.combo++;
   if (st.combo > st.maxCombo) st.maxCombo = st.combo;
   st.lastMoveAt = g.elapsed;
-  st.praise = labelText + (mult > 1 ? ` ×${mult}` : '') + ` +${pts}`;
+  const text = labelText + (mult > 1 ? ` ×${mult}` : '') + ` +${pts}`;
+  st.praise = text;
   st.praiseAt = g.elapsed;
   st.praisePos = {x: clamp(px, 0.15, 0.85), y: clamp(py, 0.18, 0.72)};
+
+  // Route praise callouts to left & right black sidebars (never blocking the player inside the camera feed!)
+  const side = g.dancers.length === 1
+    ? (st.moves % 2 === 1 ? 'left' : 'right')
+    : (st.id % 2 === 0 ? 'left' : 'right');
+  g.sidePopups.push({
+    text,
+    sub: g.dancers.length > 1 ? `P${st.id + 1}` : (st.combo >= 3 ? `🔥 ${st.combo} 连击` : ''),
+    side,
+    color: colors[st.id],
+    at: g.elapsed,
+    slot: (g.sidePopupSeq++ % 3)
+  });
+  if (g.sidePopups.length > 6) g.sidePopups.shift();
+
   for (let i = 0; i < 10; i++) {
     const a = (Math.PI * 2 * i) / 10 + (Math.random() - 0.5) * 0.3;
     const v = 0.12 + Math.random() * 0.18;
@@ -616,6 +796,8 @@ async function start(options = {}) {
     beatSchedule, nextBeatIdx: 0,
     dancers: Array.from({length: count}, (_, id) => makeDancerState(id, count)),
     starParticles: [],
+    sidePopups: [],
+    sidePopupSeq: 0,
     onSfx: options.onSfx,
     onFinish: options.onFinish
   };
@@ -720,6 +902,7 @@ function update(frame) {
         st.hands.rightFoot = null;
       }
       st.prev = currPts;
+      pushGhostPose(st, captureGhostPoseFromPlayer(p, g.elapsed), g.elapsed);
       const boost = 1 + g.beatPulse * 0.55;
       st.energy = clamp(st.energy * Math.exp(-dt * 1.8) + limbMotion * 2.2 * boost, 0, 1.5);
       st.groove += limbMotion * 2.6 * boost;
@@ -730,7 +913,7 @@ function update(frame) {
         const onBeat = g.beatPulse > 0.25;
         const pts = Math.min(45, Math.round(16 + st.groove * 8 + (onBeat ? 10 : 0)));
         st.groove = 0;
-        const labelText = onBeat ? '✨ 踩中节拍!' : praises[(st.moves + st.id) % praises.length];
+        const labelText = onBeat ? '✨ 跳得好!' : praises[(st.moves + st.id) % praises.length];
         const anchor = st.hands.rightHand || st.hands.leftHand || st.hands.rightFoot || st.hands.leftFoot || p.center || {x: (st.id + 0.5) / g.dancers.length, y: 0.36};
         awardDanceBurst(g, st, pts, labelText, anchor.x, anchor.y - 0.06);
       }
@@ -742,6 +925,7 @@ function update(frame) {
         st.hands.leftFoot = null;
         st.hands.rightFoot = null;
         st.energy *= Math.exp(-dt * 2.2);
+        pushGhostPose(st, makeDefaultGhostPose(g.elapsed, st.id * 1.3), g.elapsed);
       }
     }
   } else {
@@ -801,8 +985,14 @@ function update(frame) {
         st.hands.rightFoot = null;
       }
       st.prev = currPts;
+      pushGhostPose(st, captureGhostPoseFromDemo(st, count, g.elapsed), g.elapsed);
       st.energy = clamp(st.energy * Math.exp(-dt * 1.8) + totalSpeed * dt * 0.30, 0, 1.5);
     }
+  }
+
+  // Prune expired sidebar praise popups
+  if (g.sidePopups.length) {
+    g.sidePopups = g.sidePopups.filter(pop => g.elapsed - pop.at <= 1.35);
   }
 
   // Decay trails, combos & star particles in-place
@@ -957,39 +1147,303 @@ function drawHandStar(ctx, x, y, unit, color, elapsed, beatPulse, speed) {
   ctx.restore();
 }
 
-function draw(ctx, {w, h, cameraVisible, players = []}) {
+function drawGhostBody(ctx, pose, cx, cy, scaleX, scaleY, mirrorX, strokeCol, fillCol, alpha, elapsed, isPrimary) {
+  if (!pose) return;
+  const px = pt => cx + (mirrorX ? -pt.x : pt.x) * scaleX;
+  const py = pt => cy + pt.y * scaleY;
+
+  const headX = px(pose.head), headY = py(pose.head);
+  const lsX = px(pose.lShoulder), lsY = py(pose.lShoulder);
+  const rsX = px(pose.rShoulder), rsY = py(pose.rShoulder);
+  const leX = px(pose.lElbow), leY = py(pose.lElbow);
+  const reX = px(pose.rElbow), reY = py(pose.rElbow);
+  const lhX = px(pose.lHand), lhY = py(pose.lHand);
+  const rhX = px(pose.rHand), rhY = py(pose.rHand);
+  const lHipX = px(pose.lHip), lHipY = py(pose.lHip);
+  const rHipX = px(pose.rHip), rHipY = py(pose.rHip);
+  const lfX = px(pose.lFoot), lfY = py(pose.lFoot);
+  const rfX = px(pose.rFoot), rfY = py(pose.rFoot);
+
+  const limbW = clamp(scaleY * 0.055, 6, 14);
+  const headR = clamp(scaleY * 0.088, 10, 22);
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Outer translucent neon aura strokes
+  ctx.strokeStyle = strokeCol;
+  ctx.lineWidth = limbW * 1.65;
+  ctx.globalAlpha = alpha * 0.32;
+  ctx.beginPath();
+  ctx.moveTo(lsX, lsY); ctx.lineTo(leX, leY); ctx.lineTo(lhX, lhY);
+  ctx.moveTo(rsX, rsY); ctx.lineTo(reX, reY); ctx.lineTo(rhX, rhY);
+  ctx.moveTo(lHipX, lHipY); ctx.lineTo(lfX, lfY);
+  ctx.moveTo(rHipX, rHipY); ctx.lineTo(rfX, rfY);
+  ctx.stroke();
+
+  // Translucent sculpted silhouette torso
+  ctx.globalAlpha = alpha * 0.65;
+  ctx.fillStyle = fillCol;
+  ctx.strokeStyle = strokeCol;
+  ctx.lineWidth = Math.max(1.8, limbW * 0.24);
+  ctx.beginPath();
+  ctx.moveTo(lsX, lsY);
+  ctx.lineTo(rsX, rsY);
+  ctx.lineTo(rHipX, rHipY);
+  ctx.lineTo(lHipX, lHipY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Main articulated arms & legs
+  ctx.globalAlpha = alpha * 0.88;
+  ctx.strokeStyle = fillCol;
+  ctx.lineWidth = limbW;
+  ctx.beginPath();
+  ctx.moveTo(lsX, lsY); ctx.lineTo(leX, leY); ctx.lineTo(lhX, lhY);
+  ctx.moveTo(rsX, rsY); ctx.lineTo(reX, reY); ctx.lineTo(rhX, rhY);
+  ctx.moveTo(lHipX, lHipY); ctx.lineTo(lfX, lfY);
+  ctx.moveTo(rHipX, rHipY); ctx.lineTo(rfX, rfY);
+  ctx.stroke();
+
+  // Crisp luminous rim highlights along limbs
+  ctx.strokeStyle = strokeCol;
+  ctx.lineWidth = Math.max(1.5, limbW * 0.28);
+  ctx.beginPath();
+  ctx.moveTo(lsX, lsY); ctx.lineTo(leX, leY); ctx.lineTo(lhX, lhY);
+  ctx.moveTo(rsX, rsY); ctx.lineTo(reX, reY); ctx.lineTo(rhX, rhY);
+  ctx.moveTo(lHipX, lHipY); ctx.lineTo(lfX, lfY);
+  ctx.moveTo(rHipX, rHipY); ctx.lineTo(rfX, rfY);
+  ctx.stroke();
+
+  // Glowing ghost head
+  ctx.fillStyle = fillCol;
+  ctx.beginPath();
+  ctx.arc(headX, headY, headR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Sparkle stars on primary ghost's hands!
+  if (isPrimary) {
+    const rStar = Math.max(4, limbW * 0.62);
+    ctx.globalAlpha = Math.min(1, alpha * 1.15);
+    drawStar(ctx, lhX, lhY, rStar, rStar * 0.42, 4, elapsed * 3.1, '#ffffff', strokeCol, 1);
+    drawStar(ctx, rhX, rhY, rStar, rStar * 0.42, 4, -elapsed * 3.1, '#ffffff', strokeCol, 1);
+  }
+  ctx.restore();
+}
+
+function drawSidebarWing(ctx, bar, side, dancer, g, nativeBlackBars) {
+  if (!bar || bar.w < 44) return;
+  const isLeft = side === 'left';
+  const col = colors[dancer.id % colors.length];
+  const altCol = isLeft ? '#74e4ff' : '#ff92c8';
+  const pulse = g.beatPulse;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(bar.x, bar.y, bar.w, bar.h);
+  ctx.clip();
+
+  if (nativeBlackBars) {
+    // Deep pure black pillarbox backdrop with subtle beat-reactive concert spotlight
+    ctx.fillStyle = '#04040a';
+    ctx.fillRect(bar.x, bar.y, bar.w, bar.h);
+
+    const cx = bar.x + bar.w * 0.5;
+    const spotY = bar.y + bar.h * 0.62;
+    const spotR = Math.max(bar.w * 0.95, bar.h * 0.34) * (1 + pulse * 0.14);
+    const glow = ctx.createRadialGradient(cx, spotY, 4, cx, spotY, spotR);
+    glow.addColorStop(0, altCol + '36');
+    glow.addColorStop(0.55, col + '18');
+    glow.addColorStop(1, '#04040a00');
+    ctx.fillStyle = glow;
+    ctx.fillRect(bar.x, bar.y, bar.w, bar.h);
+  } else {
+    // Subtle dark feathered wing vignette over full-bleed landscape camera edges
+    const edgeGrad = ctx.createLinearGradient(
+      isLeft ? bar.x : bar.x + bar.w, 0,
+      isLeft ? bar.x + bar.w : bar.x, 0
+    );
+    edgeGrad.addColorStop(0, 'rgba(4, 4, 12, 0.76)');
+    edgeGrad.addColorStop(0.75, 'rgba(4, 4, 12, 0.32)');
+    edgeGrad.addColorStop(1, 'rgba(4, 4, 12, 0)');
+    ctx.fillStyle = edgeGrad;
+    ctx.fillRect(bar.x, bar.y, bar.w, bar.h);
+  }
+
+  // Beat-synced neon floor halo under the dancing ghost silhouette
+  const cx = bar.x + bar.w * 0.5;
+  const ghostCy = bar.y + bar.h * 0.60;
+  const scaleY = clamp(bar.h * 0.44, 120, 290);
+  const scaleX = Math.min(scaleY * 0.86, bar.w * 0.78);
+  const floorY = ghostCy + scaleY * 0.47;
+
+  ctx.save();
+  ctx.globalAlpha = 0.28 + pulse * 0.26;
+  ctx.strokeStyle = altCol;
+  ctx.lineWidth = 2 + pulse * 2;
+  ctx.beginPath();
+  ctx.ellipse(cx, floorY, scaleX * (0.42 + pulse * 0.08), Math.max(6, scaleY * 0.042), 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Layered trailing afterimage echoes (虚影!) mirroring the real player dancing live!
+  const mirrorX = !isLeft && g.dancers.length === 1;
+  const history = dancer.ghostHistory || [];
+  const echoConfigs = [
+    {offsetX: (isLeft ? -14 : 14), alpha: 0.16, stroke: '#b87cff', fill: 'rgba(130, 68, 255, 0.35)'},
+    {offsetX: (isLeft ? -7 : 7), alpha: 0.30, stroke: altCol, fill: 'rgba(78, 210, 255, 0.38)'}
+  ];
+  for (let i = 0; i < Math.min(history.length, echoConfigs.length); i++) {
+    const ec = echoConfigs[i];
+    const pose = history[i];
+    drawGhostBody(
+      ctx, pose,
+      cx + ec.offsetX, ghostCy - (echoConfigs.length - i) * 3,
+      scaleX, scaleY, mirrorX,
+      ec.stroke, ec.fill,
+      ec.alpha * (nativeBlackBars ? 1 : 0.75),
+      g.elapsed, false
+    );
+  }
+
+  // Primary translucent neon dancing ghost silhouette
+  const primaryPose = dancer.ghostPose || makeDefaultGhostPose(g.elapsed, dancer.id);
+  const primaryAlpha = (nativeBlackBars ? 0.82 : 0.58) * (0.92 + pulse * 0.08);
+  drawGhostBody(
+    ctx, primaryPose,
+    cx, ghostCy,
+    scaleX * (1 + pulse * 0.03), scaleY * (1 + pulse * 0.03), mirrorX,
+    '#ffffff', col + '88',
+    primaryAlpha,
+    g.elapsed, true
+  );
+
+  // Crisp subtle neon divider line on the inner edge of native black bars
+  if (nativeBlackBars) {
+    const edgeX = isLeft ? bar.x + bar.w - 1 : bar.x + 1;
+    const lineGrad = ctx.createLinearGradient(0, 0, 0, bar.h);
+    lineGrad.addColorStop(0, altCol + '00');
+    lineGrad.addColorStop(0.35, altCol + '66');
+    lineGrad.addColorStop(0.65, col + '77');
+    lineGrad.addColorStop(1, col + '00');
+    ctx.strokeStyle = lineGrad;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(edgeX, 0);
+    ctx.lineTo(edgeX, bar.h);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawSidebarPopups(ctx, layout, g, w, h, unit) {
+  if (!g.sidePopups.length) return;
+  for (const pop of g.sidePopups) {
+    const age = g.elapsed - pop.at;
+    if (age < 0 || age > 1.35) continue;
+    const t = age / 1.35;
+    const alpha = t < 0.14 ? t / 0.14 : clamp(1 - Math.pow((t - 0.14) / 0.86, 1.8), 0, 1);
+    const scalePop = t < 0.16 ? (0.78 + 0.28 * (t / 0.16)) : 1;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    if (layout.hasSidebars) {
+      const bar = pop.side === 'left' ? layout.leftBar : layout.rightBar;
+      if (!bar || bar.w < 44) { ctx.restore(); continue; }
+      const cx = bar.x + bar.w * 0.5;
+      const baseY = bar.y + bar.h * (0.20 + pop.slot * 0.075);
+      const py = baseY - 26 * t;
+      const maxPillW = Math.max(64, bar.w - 14);
+      const fz = clamp(bar.w * 0.125, 13, 22);
+
+      ctx.translate(cx, py);
+      ctx.scale(scalePop, scalePop);
+      ctx.font = `900 ${fz}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
+      const rawW = ctx.measureText(pop.text).width + fz * 1.1;
+      const pillW = Math.min(maxPillW, rawW);
+      const pillH = pop.sub ? fz * 2.25 : fz * 1.65;
+
+      ctx.lineWidth = 2;
+      panel(ctx, -pillW * 0.5, -pillH * 0.5, pillW, pillH, pillH * 0.45, 'rgba(18, 12, 34, 0.92)', '#ffe970');
+      if (pop.sub) {
+        label(ctx, pop.text, 0, -pillH * 0.16, fz * 0.86, '#fff5a6', 'center', 900, pillW - 14);
+        label(ctx, pop.sub, 0, pillH * 0.24, Math.max(10, fz * 0.58), pop.color, 'center', 800, pillW - 14);
+      } else {
+        label(ctx, pop.text, 0, 1, fz * 0.88, '#fff5a6', 'center', 900, pillW - 14);
+      }
+    } else {
+      // Portrait fallback: pin praise callout cleanly in top-right corner clear of player face/body
+      const pad = clamp(unit * 0.022, 8, 16);
+      const fz = clamp(unit * 0.036, 13, 20);
+      ctx.font = `900 ${fz}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
+      const pillW = Math.min(w * 0.48, ctx.measureText(pop.text).width + fz * 1.1);
+      const pillH = fz * 1.6;
+      const cx = w - pad - pillW * 0.5;
+      const py = pad + pillH * 0.5 + pop.slot * (pillH + 6) - 10 * t;
+      ctx.translate(cx, py);
+      ctx.scale(scalePop, scalePop);
+      ctx.lineWidth = 1.8;
+      panel(ctx, -pillW * 0.5, -pillH * 0.5, pillW, pillH, pillH * 0.5, 'rgba(18, 12, 34, 0.90)', '#ffe970');
+      label(ctx, pop.text, 0, 1, fz * 0.86, '#fff5a6', 'center', 900, pillW - 14);
+    }
+
+    ctx.restore();
+  }
+}
+
+function draw(ctx, {w, h, cameraEl = null, cameraVisible = false, players = []}) {
   const g = game;
   if (!g || !w || !h) return;
-  const unit = Math.min(w, h);
+  const layout = computeFreestyleStageLayout(w, h, cameraEl, cameraVisible);
+  const vr = layout.videoRect;
+  const unit = Math.min(vr.w, vr.h);
+  const fullUnit = Math.min(w, h);
+  const mx = nx => vr.x + nx * vr.w;
+  const my = ny => vr.y + ny * vr.h;
+
   ctx.save();
 
-  // Studio disco backdrop when in demo/touch mode (no camera)
+  // Studio disco backdrop when in demo/touch mode (no camera) inside center stage rect
   if (!cameraVisible) {
-    const bg = ctx.createLinearGradient(0, 0, w, h);
+    const bg = ctx.createLinearGradient(vr.x, vr.y, vr.x + vr.w, vr.y + vr.h);
     bg.addColorStop(0, '#1e0f38');
     bg.addColorStop(0.55, '#541b58');
     bg.addColorStop(1, '#1d0f32');
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(vr.x, vr.y, vr.w, vr.h);
     // Pulsing disco spotlights
     for (let i = 0; i < 3; i++) {
-      const sx = w * (0.2 + i * 0.3 + Math.sin(g.elapsed * (0.9 + i * 0.3) + i) * 0.08);
-      const sy = h * (0.28 + Math.cos(g.elapsed * 0.8 + i) * 0.06);
+      const sx = vr.x + vr.w * (0.2 + i * 0.3 + Math.sin(g.elapsed * (0.9 + i * 0.3) + i) * 0.08);
+      const sy = vr.y + vr.h * (0.28 + Math.cos(g.elapsed * 0.8 + i) * 0.06);
       const rad = unit * (0.28 + g.audioEnergy * 0.16);
       const spot = ctx.createRadialGradient(sx, sy, 2, sx, sy, rad);
       spot.addColorStop(0, colors[i] + '40');
       spot.addColorStop(1, colors[i] + '00');
       ctx.fillStyle = spot;
-      ctx.fillRect(0, 0, w, h);
+      ctx.fillRect(vr.x, vr.y, vr.w, vr.h);
     }
   } else if (g.beatPulse > 0.05) {
-    // Subtle neon stage border pulse over live camera on beats
+    // Subtle neon stage border pulse framing the center camera stage on beats
     ctx.strokeStyle = `rgba(255, 224, 130, ${(g.beatPulse * 0.42).toFixed(3)})`;
-    ctx.lineWidth = Math.max(3, unit * 0.014);
-    ctx.strokeRect(0, 0, w, h);
+    ctx.lineWidth = Math.max(3, unit * 0.012);
+    ctx.strokeRect(vr.x, vr.y, vr.w, vr.h);
   }
 
-  // Subtle glowing skeleton overlay on active camera players
+  // Left & Right Black Sidebars with real-time dancing neon ghost silhouettes (虚影)!
+  if (layout.hasSidebars) {
+    const leftDancer = g.dancers[0];
+    const rightDancer = g.dancers[1] || g.dancers[0];
+    drawSidebarWing(ctx, layout.leftBar, 'left', leftDancer, g, layout.nativeBlackBars);
+    drawSidebarWing(ctx, layout.rightBar, 'right', rightDancer, g, layout.nativeBlackBars);
+  }
+
+  // Subtle glowing skeleton overlay on active camera players (aligned 1:1 with videoRect!)
   for (const p of players) {
     const col = colors[p.id] || '#ffffff';
     const pairs = [
@@ -1005,8 +1459,8 @@ function draw(ctx, {w, h, cameraVisible, players = []}) {
     for (const [a, b] of pairs) {
       if (!a || !b || a.score < 0.4 || b.score < 0.4) continue;
       ctx.beginPath();
-      ctx.moveTo(a.x * w, a.y * h);
-      ctx.lineTo(b.x * w, b.y * h);
+      ctx.moveTo(mx(a.x), my(a.y));
+      ctx.lineTo(mx(b.x), my(b.y));
       ctx.stroke();
     }
   }
@@ -1030,24 +1484,24 @@ function draw(ctx, {w, h, cameraVisible, players = []}) {
           ctx.globalAlpha = sq * 0.28;
           ctx.lineWidth = Math.max(2, unit * 0.022 * frac);
           ctx.beginPath();
-          ctx.moveTo(a.x * w, a.y * h);
-          ctx.lineTo(b.x * w, b.y * h);
+          ctx.moveTo(mx(a.x), my(a.y));
+          ctx.lineTo(mx(b.x), my(b.y));
           ctx.stroke();
           // Warm starlight golden streak
           ctx.strokeStyle = '#ffef99';
           ctx.globalAlpha = sq * 0.70;
           ctx.lineWidth = Math.max(1.5, unit * 0.010 * frac);
           ctx.beginPath();
-          ctx.moveTo(a.x * w, a.y * h);
-          ctx.lineTo(b.x * w, b.y * h);
+          ctx.moveTo(mx(a.x), my(a.y));
+          ctx.lineTo(mx(b.x), my(b.y));
           ctx.stroke();
           // Pure white meteor core
           ctx.strokeStyle = '#ffffff';
           ctx.globalAlpha = sq * 0.92;
           ctx.lineWidth = Math.max(1, unit * 0.0045 * frac);
           ctx.beginPath();
-          ctx.moveTo(a.x * w, a.y * h);
-          ctx.lineTo(b.x * w, b.y * h);
+          ctx.moveTo(mx(a.x), my(a.y));
+          ctx.lineTo(mx(b.x), my(b.y));
           ctx.stroke();
         }
       }
@@ -1062,7 +1516,7 @@ function draw(ctx, {w, h, cameraVisible, players = []}) {
     const outerR = Math.max(2, sp.size * unit * (0.45 + 0.55 * lifeFrac) * twinkle);
     const innerR = outerR * (sp.points === 4 ? 0.28 : 0.45);
     ctx.globalAlpha = lifeFrac * twinkle;
-    drawStar(ctx, sp.x * w, sp.y * h, outerR, innerR, sp.points, sp.rot, sp.color);
+    drawStar(ctx, mx(sp.x), my(sp.y), outerR, innerR, sp.points, sp.rot, sp.color);
   }
   ctx.globalAlpha = 1;
 
@@ -1072,38 +1526,26 @@ function draw(ctx, {w, h, cameraVisible, players = []}) {
     for (const key of limbKeys) {
       const pt = st.hands[key];
       if (!pt) continue;
-      drawHandStar(ctx, pt.x * w, pt.y * h, unit, col, g.elapsed, g.beatPulse, st.handSpeed[key] || 0);
+      drawHandStar(ctx, mx(pt.x), my(pt.y), unit, col, g.elapsed, g.beatPulse, st.handSpeed[key] || 0);
     }
   }
 
-  // Floating beat-hit praise popups
-  for (const st of g.dancers) {
-    const dtPraise = g.elapsed - st.praiseAt;
-    if (dtPraise < 0 || dtPraise > 0.95 || !st.praise) continue;
-    const t = dtPraise / 0.95;
-    const px = st.praisePos.x * w;
-    const py = st.praisePos.y * h - unit * 0.07 * t;
-    const fz = clamp(unit * 0.048, 16, 28);
-    ctx.save();
-    ctx.globalAlpha = 1 - t * t;
-    ctx.font = `850 ${fz}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
-    const tw = ctx.measureText(st.praise).width + fz * 1.1;
-    panel(ctx, px - tw / 2, py - fz * 0.72, tw, fz * 1.44, fz * 0.72, 'rgba(34,20,52,.88)', '#ffe970');
-    label(ctx, st.praise, px, py, fz * 0.85, '#fff5a6', 'center', 850);
-    ctx.restore();
-  }
+  // Floating praise popups ("跳得好!" etc.) strictly inside left & right black sidebars (NEVER blocking player!)
+  drawSidebarPopups(ctx, layout, g, w, h, fullUnit);
 
-  // Compact top-left corner song badge so center camera view stays completely clear
-  const pad = clamp(unit * 0.022, 8, 16);
-  const topH = clamp(unit * 0.056, 26, 34);
+  // Compact top-left corner song badge (sits cleanly inside left black bar when present!)
+  const pad = clamp(fullUnit * 0.022, 8, 16);
+  const topH = clamp(fullUnit * 0.054, 26, 34);
   const remain = formatTime(Math.max(0, g.duration - g.elapsed));
-  const titleSize = clamp(unit * 0.025, 11, 14);
+  const titleSize = clamp(fullUnit * 0.024, 11, 14);
   ctx.font = `700 ${titleSize}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
   const timeSuffix = ` · ${remain}`;
-  const maxBadgeW = Math.min(w * 0.36, 210);
-  const innerPad = 18;
+  const maxBadgeW = layout.hasSidebars && layout.leftBar && layout.leftBar.w >= 112
+    ? Math.max(96, layout.leftBar.w - pad * 1.4)
+    : Math.min(w * 0.36, 210);
+  const innerPad = 16;
   const suffixW = ctx.measureText(timeSuffix).width;
-  const maxNameW = Math.max(40, maxBadgeW - innerPad - suffixW);
+  const maxNameW = Math.max(36, maxBadgeW - innerPad - suffixW);
   let shortTitle = `♪ ${g.songTitle}`;
   if (ctx.measureText(shortTitle).width > maxNameW) {
     while (shortTitle.length > 3 && ctx.measureText(shortTitle + '…').width > maxNameW) {
@@ -1114,17 +1556,18 @@ function draw(ctx, {w, h, cameraVisible, players = []}) {
   const badgeText = shortTitle + timeSuffix;
   const topW = Math.min(maxBadgeW, ctx.measureText(badgeText).width + innerPad);
   ctx.lineWidth = 1.2;
-  panel(ctx, pad, pad, topW, topH, topH / 2, 'rgba(30,18,46,.68)', '#ffafd977');
+  panel(ctx, pad, pad, topW, topH, topH / 2, 'rgba(30,18,46,.76)', '#ffafd977');
   label(ctx, badgeText, pad + innerPad * 0.5, pad + topH / 2, titleSize, '#fff8fb', 'left', 700, topW - innerPad);
 
-  // Live audio visualizer bars above score strip
-  const footH = clamp(unit * 0.145, 58, 86);
-  const vizBaseY = h - footH - pad * 0.6;
+  // Live audio visualizer bars above score strip (centered inside center stage width)
+  const footH = clamp(fullUnit * 0.135, 56, 82);
+  const vizBaseY = h - footH - pad * 0.55;
   const barCount = 24;
   const barGap = 4;
-  const barW = Math.max(3, Math.min(14, (w - pad * 2 - barGap * (barCount - 1)) / barCount));
+  const vizMaxSpan = Math.max(160, vr.w - pad * 2);
+  const barW = Math.max(3, Math.min(13, (vizMaxSpan - barGap * (barCount - 1)) / barCount));
   const vizW = barCount * barW + (barCount - 1) * barGap;
-  const vizStartX = (w - vizW) / 2;
+  const vizStartX = vr.x + (vr.w - vizW) / 2;
   for (let i = 0; i < barCount; i++) {
     let amp = 0.14;
     if (g.freqData) {
@@ -1132,20 +1575,20 @@ function draw(ctx, {w, h, cameraVisible, players = []}) {
     } else {
       amp = 0.25 + 0.55 * Math.abs(Math.sin(g.elapsed * 5 + i * 0.45));
     }
-    const bh = Math.max(4, amp * clamp(unit * 0.085, 22, 54));
+    const bh = Math.max(4, amp * clamp(fullUnit * 0.075, 20, 48));
     ctx.fillStyle = colors[i % colors.length];
-    ctx.globalAlpha = 0.68;
+    ctx.globalAlpha = 0.65;
     panel(ctx, vizStartX + i * (barW + barGap), vizBaseY - bh, barW, bh, barW / 2, colors[i % colors.length]);
   }
   ctx.globalAlpha = 1;
 
   // Bottom player scorecards with live energy bar, combo & grade
   const count = g.dancers.length;
-  const gap = clamp(unit * 0.018, 6, 12);
-  const cardW = Math.min(240, (w - pad * 2 - gap * (count - 1)) / count);
-  const startX = (w - cardW * count - gap * (count - 1)) / 2;
+  const gap = clamp(fullUnit * 0.018, 6, 12);
+  const cardW = Math.min(230, (Math.max(220, vr.w) - pad * 2 - gap * (count - 1)) / count);
+  const startX = vr.x + (vr.w - cardW * count - gap * (count - 1)) / 2;
   const cardY = h - footH - 6;
-  const fz = clamp(unit * 0.036, 12, 18);
+  const fz = clamp(fullUnit * 0.034, 12, 17);
   g.dancers.forEach((st, i) => {
     const x = startX + i * (cardW + gap);
     const col = colors[i];
@@ -1174,5 +1617,17 @@ function draw(ctx, {w, h, cameraVisible, players = []}) {
 export {extractSongBeats};
 export const freestyleGame = {
   start, update, draw, stop, pause, resume, unlockAudio, action, pointer,
-  get scores() { return game?.dancers.map(d => d.score) || []; }
+  get scores() { return game?.dancers.map(d => d.score) || []; },
+  get _stateForTest() {
+    if (!game) return null;
+    return {
+      sidePopups: game.sidePopups.map(p => ({...p})),
+      dancers: game.dancers.map(d => ({
+        id: d.id,
+        score: d.score,
+        hasGhostPose: Boolean(d.ghostPose),
+        ghostHistoryLen: d.ghostHistory.length
+      }))
+    };
+  }
 };

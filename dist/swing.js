@@ -17,6 +17,8 @@ const MAX_FALL_VY = -34;      // Terminal plunge speed (m/s)
 const ROPE_HOLD_MAX = 1.45;   // Auto-re-shoots fresh anchor ahead while hand stays raised above shoulder
 const DEMO_PULSE_SEC = 0.85;  // Each demo tap/key holds the rope smoothly for 0.85s
 const DIST_SCALE = 3.2;       // Superhero airspeed multiplier so 5000/7000/9000m runs pace ~45-85s!
+const RESPAWN_DELAY_SEC = 2.6;// In 2P mode, a fallen player revives after 2.6s as long as teammate stays airborne!
+const RESPAWN_GRACE_SEC = 1.8;// Gentle low-gravity air cushion right after respawning
 
 export const SWING_SCENES = {
   city: {
@@ -154,7 +156,10 @@ function makeHero(id, count) {
     demoLeftHold: 0,
     demoRightHold: 0,
     crashed: false,
-    crashedAtDist: 0
+    crashedAtDist: 0,
+    respawnTimer: 0,
+    respawnGrace: 0,
+    falls: 0
   };
 }
 
@@ -1275,10 +1280,13 @@ function drawHud(ctx, w, h, unit, g) {
   const barH = clamp(h * 0.30, 96, 185);
   g.heroes.forEach((hr, idx) => {
     const bx = barX + idx * (barW + 8);
-    panel(ctx, bx, barY, barW, barH, 6, 'rgba(12, 20, 32, 0.72)', hr.crashed ? '#ff5c4d' : (twoP ? hr.theme.badge : 'rgba(255,255,255,0.35)'));
-    const fillFrac = clamp(hr.alt / MAX_ALT, 0, 1);
+    const reviving = hr.crashed && hr.respawnTimer > 0 && !g.allCrashed;
+    panel(ctx, bx, barY, barW, barH, 6, 'rgba(12, 20, 32, 0.72)', reviving ? '#ffe066' : hr.crashed ? '#ff5c4d' : (twoP ? hr.theme.badge : 'rgba(255,255,255,0.35)'));
+    const fillFrac = reviving
+      ? clamp(1 - hr.respawnTimer / RESPAWN_DELAY_SEC, 0, 1)
+      : clamp(hr.alt / MAX_ALT, 0, 1);
     const fh = Math.max(4, (barH - 6) * fillFrac);
-    ctx.fillStyle = hr.crashed ? '#7a3535' : hr.alt < 18 ? '#ff4d42' : hr.alt < 36 ? '#ffbe42' : (twoP ? hr.theme.badge : '#58e8a2');
+    ctx.fillStyle = reviving ? '#ffe066' : hr.crashed ? '#7a3535' : hr.alt < 18 ? '#ff4d42' : hr.alt < 36 ? '#ffbe42' : (twoP ? hr.theme.badge : '#58e8a2');
     ctx.beginPath();
     ctx.roundRect(bx + 3, barY + barH - 3 - fh, barW - 6, fh, 3);
     ctx.fill();
@@ -1328,28 +1336,45 @@ function drawHud(ctx, w, h, unit, g) {
     g.heroes.forEach((hr, idx) => {
       const cx = idx === 0 ? pad : (w - pad - cardW);
       const active = hr.leftRope.active || hr.rightRope.active;
-      panel(ctx, cx, cardY, cardW, cardH, 14, hr.crashed ? 'rgba(42, 18, 22, 0.84)' : 'rgba(12, 20, 34, 0.82)', hr.crashed ? '#ff5c4d' : (active ? hr.theme.badge : 'rgba(255,255,255,0.30)'));
+      const reviving = hr.crashed && hr.respawnTimer > 0 && !g.allCrashed;
+      const justRevived = !hr.crashed && hr.respawnGrace > 0;
+      panel(
+        ctx, cx, cardY, cardW, cardH, 14,
+        reviving ? 'rgba(46, 34, 14, 0.88)' : hr.crashed ? 'rgba(42, 18, 22, 0.84)' : 'rgba(12, 20, 34, 0.82)',
+        reviving ? '#ffe066' : hr.crashed ? '#ff5c4d' : justRevived ? '#58f2b8' : (active ? hr.theme.badge : 'rgba(255,255,255,0.30)')
+      );
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.font = `900 ${clamp(unit * 0.024, 12, 15)}px system-ui, "PingFang SC", sans-serif`;
       ctx.fillStyle = hr.theme.badge;
       ctx.fillText(`${hr.theme.label}  ${hr.score} 分`, cx + 12, cardY + 16);
       ctx.textAlign = 'right';
-      ctx.fillStyle = hr.crashed ? '#ff8b80' : '#d8eeff';
-      ctx.fillText(hr.crashed ? '已坠落' : `${Math.round(hr.alt)}m`, cx + cardW - 12, cardY + 16);
+      ctx.fillStyle = reviving ? '#ffe066' : hr.crashed ? '#ff8b80' : justRevived ? '#7ef9c8' : '#d8eeff';
+      const rightLabel = reviving
+        ? `💫 ${Math.max(1, Math.ceil(hr.respawnTimer))}s 复活`
+        : hr.crashed
+          ? '已坠落'
+          : justRevived
+            ? `✨ ${Math.round(hr.alt)}m`
+            : `${Math.round(hr.alt)}m`;
+      ctx.fillText(rightLabel, cx + cardW - 12, cardY + 16);
 
       ctx.textAlign = 'left';
       ctx.font = `700 ${clamp(unit * 0.020, 11, 13)}px system-ui, "PingFang SC", sans-serif`;
-      const handStatus = hr.crashed
-        ? '等待队友冲刺终点…'
-        : (hr.leftRope.active && hr.rightRope.active)
-          ? '⚡ 双手拉升中！'
-          : hr.leftRope.active
-            ? '🕸 左手拉升中！'
-            : hr.rightRope.active
-              ? '🕸 右手拉升中！'
-              : '✋ 举左手/右手过肩射绳';
-      ctx.fillStyle = active ? '#ffffff' : '#b7cadc';
+      const handStatus = reviving
+        ? '即将空降复活，准备举手射绳！'
+        : hr.crashed
+          ? '等待队友冲刺终点…'
+          : (hr.leftRope.active && hr.rightRope.active)
+            ? '⚡ 双手拉升中！'
+            : hr.leftRope.active
+              ? '🕸 左手拉升中！'
+              : hr.rightRope.active
+                ? '🕸 右手拉升中！'
+                : justRevived
+                  ? '✨ 已复活！快举手射绳！'
+                  : '✋ 举左手/右手过肩射绳';
+      ctx.fillStyle = reviving ? '#fff0a6' : (active || justRevived) ? '#ffffff' : '#b7cadc';
       ctx.fillText(handStatus, cx + 12, cardY + 35, cardW - 24);
     });
   }
@@ -1474,6 +1499,7 @@ export const swingGame = {
     // Update each hero independently!
     for (const hero of g.heroes) {
       if (hero.crashed) continue;
+      if (hero.respawnGrace > 0) hero.respawnGrace = Math.max(0, hero.respawnGrace - step);
 
       let wantLeft = false;
       let wantRight = false;
@@ -1520,7 +1546,8 @@ export const swingGame = {
         hero.vy += clamp(desiredVy - hero.vy, -14, pullAccel * step);
         desiredVz = Math.max(desiredVz, (both ? 47 : 38) * diffScale);
       } else {
-        hero.vy = Math.max(MAX_FALL_VY, hero.vy - GRAVITY * diffScale * step);
+        const grav = hero.respawnGrace > 0 ? GRAVITY * 0.55 : GRAVITY;
+        hero.vy = Math.max(MAX_FALL_VY, hero.vy - grav * diffScale * step);
       }
 
       const swingShift = both ? 0 : hero.leftRope.active ? -0.32 : hero.rightRope.active ? 0.32 : 0;
@@ -1542,9 +1569,12 @@ export const swingGame = {
         hero.rightRope.active = false;
         hero.crashed = true;
         hero.crashedAtDist = Math.round(g.distance);
+        hero.falls += 1;
+        hero.respawnTimer = g.heroes.length > 1 ? RESPAWN_DELAY_SEC : 0;
+        hero.respawnGrace = 0;
         g.screenShake = 0.85;
         g.banner = g.heroes.length > 1
-          ? `💥 ${hero.theme.label} 跌落地面！`
+          ? `💥 ${hero.theme.label} 跌落地面！3 秒后复活归队！`
           : '💥 跌落地面！GAME OVER';
         g.bannerColor = '#ff7d70';
         g.bannerTimer = 2.0;
@@ -1553,14 +1583,46 @@ export const swingGame = {
       }
     }
 
-    // Check if ALL heroes crashed -> Game Over!
-    const living = g.heroes.filter(hr => !hr.crashed);
+    // Check if ALL heroes crashed simultaneously -> Game Over!
+    let living = g.heroes.filter(hr => !hr.crashed);
     if (living.length === 0) {
       g.vz = 0;
       g.allCrashed = true;
       g.endTimer = 0.85;
       updateParticles(g, step);
       return;
+    }
+
+    // 2P Auto-Respawn: while a teammate stays aloft, any fallen hero revives mid-air after RESPAWN_DELAY_SEC!
+    if (g.heroes.length > 1) {
+      let revivedAny = false;
+      for (const hero of g.heroes) {
+        if (!hero.crashed || hero.respawnTimer <= 0) continue;
+        hero.respawnTimer = Math.max(0, hero.respawnTimer - step);
+        if (hero.respawnTimer <= 0) {
+          const mate = living[0];
+          hero.crashed = false;
+          hero.alt = clamp(mate ? Math.max(START_ALT, mate.alt + 6) : START_ALT, 58, 86);
+          hero.vy = 11.5;
+          hero.laneX = hero.baseX;
+          hero.combo = 0;
+          hero.leftRope.active = false;
+          hero.rightRope.active = false;
+          hero.leftGrace = 0;
+          hero.rightGrace = 0;
+          hero.respawnGrace = RESPAWN_GRACE_SEC;
+          hero.distScore = Math.floor(g.distance / 25);
+          revivedAny = true;
+          g.banner = `✨ ${hero.theme.label} 复活归队！继续高空穿梭！`;
+          g.bannerColor = '#7ef9c8';
+          g.bannerTimer = 1.8;
+          spawnSpark(g, 0.5 + hero.laneX * 0.25, 0.40, hero.theme.badge, 24);
+          g.onSfx?.('star', hero.id);
+        }
+      }
+      if (revivedAny) {
+        living = g.heroes.filter(hr => !hr.crashed);
+      }
     }
 
     // Advance shared canyon travel & smooth camera tracking
@@ -1745,6 +1807,8 @@ export const swingGame = {
         leftActive: hr.leftRope.active,
         rightActive: hr.rightRope.active,
         crashed: hr.crashed,
+        respawnTimer: hr.respawnTimer,
+        respawnGrace: hr.respawnGrace,
         score: hr.score
       }))
     };

@@ -602,4 +602,73 @@ check('gesture-cursor maps palm smoothly, detects fist, freezes aim & confirms o
   assert.equal(r4.progress, 0);
 });
 
+await freestyle.freestyleGame.start({players: 1, mode: 'demo', soundEnabled: false});
+check('freestyle routes praise text & dancing ghost silhouettes into landscape left/right black bars', () => {
+  const layout = freestyle.computeFreestyleStageLayout(1280, 720, {videoWidth: 480, videoHeight: 640}, true);
+  assert.equal(layout.hasSidebars, true);
+  assert.equal(layout.nativeBlackBars, true);
+  assert.ok(layout.leftBar.w > 300 && layout.rightBar.w > 300, 'landscape portrait-camera feed must expose wide left/right black bars');
+  assert.equal(layout.leftBar.x + layout.leftBar.w, layout.videoRect.x, 'left bar must stay strictly outside camera video');
+  assert.equal(layout.rightBar.x, layout.videoRect.x + layout.videoRect.w, 'right bar must stay strictly outside camera video');
+
+  for (let i = 0; i < 12; i++) {
+    freestyle.freestyleGame.update({dt: 0.05, cameraVisible: false, players: []});
+  }
+  freestyle.freestyleGame.action(0);
+  const st = freestyle.freestyleGame._stateForTest;
+  assert.ok(st.sidePopups.length >= 1, 'dance burst must push praise popup to left/right sidebar queue');
+  assert.ok(['left', 'right'].includes(st.sidePopups[0].side), 'popup must target left or right black bar');
+  assert.equal(st.dancers[0].hasGhostPose, true, 'dancer must capture live ghost silhouette pose');
+  freestyle.freestyleGame.stop();
+});
+
+check('swingGame 2P mode auto-revives a fallen player after short delay while teammate stays airborne', () => {
+  const sfx = [];
+  let finishPayload = null;
+  swingMod.swingGame.start({
+    swingMode: 'coop',
+    swingEnv: 'city',
+    swingDistance: 5000,
+    onSfx: n => sfx.push(n),
+    onFinish: (scores, details) => { finishPayload = {scores, details}; }
+  });
+  const mkP = (id, lY, rY) => ({
+    id,
+    center: {x: id === 0 ? 0.3 : 0.7, y: 0.55},
+    height: 0.30,
+    width: 0.16,
+    leftShoulder: {x: id === 0 ? 0.22 : 0.62, y: 0.40, score: 0.95},
+    rightShoulder: {x: id === 0 ? 0.38 : 0.78, y: 0.40, score: 0.95},
+    leftHand: {x: id === 0 ? 0.18 : 0.58, y: lY, score: 0.95},
+    rightHand: {x: id === 0 ? 0.42 : 0.82, y: rY, score: 0.95}
+  });
+  // P1 lowers hands (falls to ground), P2 keeps raising hand above shoulder (stays aloft!)
+  let sawFall = false;
+  for (let i = 0; i < 160; i++) {
+    swingMod.swingGame.update({dt: 0.04, cameraVisible: true, players: [mkP(0, 0.72, 0.72), mkP(1, 0.22, 0.70)]});
+    const st = swingMod.swingGame._stateForTest;
+    if (st.heroes[0].crashed) {
+      sawFall = true;
+      assert.ok(st.heroes[0].respawnTimer > 0, 'fallen P1 must start respawn countdown while P2 is aloft');
+      assert.equal(st.allCrashed, false, '2P game must NOT end while P2 stays alive');
+      break;
+    }
+  }
+  assert.equal(sawFall, true, 'P1 must fall when hands stay lowered');
+  // Continue ~2.8s while P2 stays aloft -> P1 revives automatically mid-air!
+  for (let i = 0; i < 72; i++) {
+    swingMod.swingGame.update({dt: 0.04, cameraVisible: true, players: [mkP(0, 0.72, 0.72), mkP(1, 0.22, 0.70)]});
+  }
+  const afterRevive = swingMod.swingGame._stateForTest;
+  assert.equal(finishPayload, null, '2P run must keep playing after P1 revives');
+  assert.equal(afterRevive.heroes[0].crashed, false, 'P1 must auto-respawn back into the sky');
+  assert.ok(afterRevive.heroes[0].alt >= 45, 'revived P1 must return safely mid-air');
+  // Revived P1 can immediately raise hand and shoot web rope again!
+  for (let i = 0; i < 6; i++) {
+    swingMod.swingGame.update({dt: 0.04, cameraVisible: true, players: [mkP(0, 0.20, 0.70), mkP(1, 0.22, 0.70)]});
+  }
+  assert.equal(swingMod.swingGame._stateForTest.heroes[0].leftActive, true, 'revived P1 must immediately resume web-swinging');
+  swingMod.swingGame.stop();
+});
+
 console.log(`\nAll ${passed} checks passed.`);
