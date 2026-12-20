@@ -12,7 +12,7 @@ import {fishingGame} from './fishing.js?v=4';
 import {swingGame} from './swing.js?v=16';
 import {dodgeXGame} from './dodgex.js?v=1';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
-import {createGestureController} from './gesture-cursor.js?v=1';
+import {createGestureController} from './gesture-cursor.js?v=2';
 
 const $ = id => document.getElementById(id);
 const icon = name => '<svg aria-hidden="true"><use href="#i-' + name + '"/></svg>';

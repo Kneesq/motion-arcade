@@ -193,6 +193,14 @@ function findInteractiveTarget(clientX, clientY, dialogEl, pipEl) {
   return null;
 }
 
+export function resolveGestureCameraConfig(camPrefs = {}) {
+  const camera = camPrefs?.gestureCamera || 'environment-wide';
+  const mirror = camera === 'user'
+    ? true
+    : (camPrefs?.rearMirror ? camPrefs.rearMirror === 'mirror' : true);
+  return {camera, mirror};
+}
+
 export function createGestureController({
   toggleButton,
   dialogEl,
@@ -433,12 +441,10 @@ export function createGestureController({
     updateToggleUi();
 
     try {
-      const camPrefs = getCameraPrefs();
-      const cam = camPrefs?.camera || 'user';
-      const mirror = cam === 'user' ? true : camPrefs?.rearMirror === 'mirror';
-      await handTracker.start({
-        camera: cam,
-        mirror,
+      const {camera: cam, mirror} = resolveGestureCameraConfig(getCameraPrefs());
+      const startOpts = (camera, useMirror) => ({
+        camera,
+        mirror: useMirror,
         players: 1,
         trackerMode: 'hand',
         onStatus: msg => {
@@ -450,6 +456,15 @@ export function createGestureController({
           }
         }
       });
+      try {
+        await handTracker.start(startOpts(cam, mirror));
+      } catch (rearErr) {
+        const msg = String(rearErr?.message || '');
+        const denied = rearErr?.name === 'NotAllowedError' || msg.includes('权限');
+        if (!enabled || suspended || cam === 'user' || denied) throw rearErr;
+        // Fallback to front camera only on devices without a rear lens (e.g. desktop webcams)
+        await handTracker.start(startOpts('user', true));
+      }
       if (!enabled || suspended) {
         handTracker.stop();
         return;
