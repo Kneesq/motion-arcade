@@ -544,6 +544,16 @@ check('gesture-cursor maps palm smoothly, detects fist, freezes aim & confirms o
   assert.ok(htmlSrc.includes('id="gesture-toggle"'), 'index.html must expose top-right #gesture-toggle button');
   assert.ok(htmlSrc.includes('id="game-wall"'), 'index.html must expose fixed single-screen #game-wall container');
 
+  // Gesture Control Mode must start with the rear 0.5x ultra-wide camera by default!
+  assert.deepEqual(gestureMod.resolveGestureCameraConfig({camera: 'user', rearMirror: 'mirror'}), {
+    camera: 'environment-wide',
+    mirror: true
+  });
+  assert.deepEqual(gestureMod.resolveGestureCameraConfig({camera: 'user', rearMirror: 'normal'}), {
+    camera: 'environment-wide',
+    mirror: false
+  });
+
   // Mapping palm margins to full screen [0..1]
   const pLeft = gestureMod.mapHandToScreen({palmCenter: {x: 0.14, y: 0.14}}, null);
   const pRight = gestureMod.mapHandToScreen({palmCenter: {x: 0.86, y: 0.84}}, null);
