@@ -150,8 +150,7 @@ function scoreEvent(s, c, pickup) {
   const segs = laneSegments(c.ids.length);
   c.ids.forEach((id, idx) => {
     const player = s.players[id];
-    const inLane = !pickup || !c.pick.star || lane(player,s.age) === 0;
-    if (inLane && matches(player,move,s.age)) {
+    if (matches(player,move,s.age)) {
       player.score += points;
       player[amountKey]++;
       player.note = {at:s.age, label:'+' + points, yes:true};
@@ -791,7 +790,6 @@ function speedLines(ctx, w, h, age, view) {
 }
 
 function drawRunner(ctx, w, h, c, age, view, player, slotOffset = 0, showTag = false) {
-  const lean = player?.lean ?? 0;
   const head = player?.head ?? 0;
   const jumpAmt = Math.max(0, -head);
   const duckAmt = Math.max(0, head);
@@ -799,8 +797,9 @@ function drawRunner(ctx, w, h, c, age, view, player, slotOffset = 0, showTag = f
   const runScale = view.runRatio ?? 1;
   const bounce = Math.abs(Math.sin(stride * 0.5)) * 0.022 * (1 - jumpAmt * 0.85) * (1 - duckAmt * 0.6) * runScale;
   const worldY = jumpAmt * 0.80 - duckAmt * 0.14 + bounce;
-  const ground = view.project(RUNNER_Z, slotOffset + lean * 0.35, 0);
-  const foot = view.project(RUNNER_Z, slotOffset + lean * 0.35, worldY);
+  // Avatar stays strictly locked horizontally on its track lane (only vertical jump/duck moves it!)
+  const ground = view.project(RUNNER_Z, slotOffset, 0);
+  const foot = view.project(RUNNER_Z, slotOffset, worldY);
   const unit = Math.min(w, h) * foot.scale;
   const s = unit * 0.17;
   const swing = Math.sin(stride) * (1 - jumpAmt * 0.65) * (1 - duckAmt * 0.5) * runScale;
@@ -820,7 +819,6 @@ function drawRunner(ctx, w, h, c, age, view, player, slotOffset = 0, showTag = f
 
   ctx.save();
   ctx.translate(foot.x, foot.y);
-  ctx.rotate(lean * 0.14);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
@@ -1223,23 +1221,24 @@ export const runnerGame = {
     for(const tracked of players) {
       const player=s.players[tracked.id];
       if(!player || !Number.isInteger(tracked.id) || !tracked.gestures) continue;
-      for(const move of Object.keys(actionLabels)) {
-        if(tracked.gestures[move]) player.moves[move]=s.age;
-      }
+      // Focus strictly on vertical jump & duck detection; ignore horizontal camera drift/lean
+      if(tracked.gestures.jump) player.moves.jump=s.age;
+      if(tracked.gestures.duck) player.moves.duck=s.age;
       if (tracked.triad) {
         player.triad = tracked.triad;
-        player.liveJump = clamp(tracked.triad.jumpLevel || 0, 0, 1.15);
-        player.liveDuck = clamp(tracked.triad.duckLevel || 0, 0, 1.15);
+        const j = clamp(tracked.triad.jumpLevel || 0, 0, 1.15);
+        const d = clamp(tracked.triad.duckLevel || 0, 0, 1.15);
+        player.liveJump = j >= 0.18 ? j : 0;
+        player.liveDuck = d >= 0.18 ? d : 0;
       }
     }
-    const leanBlend = 1 - Math.exp(-elapsed * 10);
-    const liftBlend = 1 - Math.exp(-elapsed * 20);
-    const landBlend = 1 - Math.exp(-elapsed * 12);
+    const liftBlend = 1 - Math.exp(-elapsed * 22);
+    const landBlend = 1 - Math.exp(-elapsed * 13);
     for (const player of s.players) {
       const jumpTarget = Math.max(active(player,'jump',s.age) ? 1 : 0, player.liveJump);
       const duckTarget = Math.max(active(player,'duck',s.age) ? 1 : 0, player.liveDuck);
       const head = clamp(duckTarget - jumpTarget, -1.12, 1.05);
-      player.lean += (lane(player,s.age)-player.lean)*leanBlend;
+      player.lean = 0; // Runner avatar stays fixed horizontally on the track!
       const headBlend = Math.abs(head) > Math.abs(player.head) ? liftBlend : landBlend;
       player.head += (head-player.head)*headBlend;
     }
@@ -1283,9 +1282,15 @@ export const runnerGame = {
   action(id,move) {
     const s=game;
     if(!s || s.finished || !Number.isInteger(id) || !s.players[id]) return;
-    if(Object.hasOwn(actionLabels,move)) s.players[id].moves[move]=s.age;
+    if(move==='jump' || move==='duck') s.players[id].moves[move]=s.age;
   },
   get scores() {return game?.players.map(p=>p.score) || [];},
+  get _stateForTest() {
+    if (!game) return null;
+    return {
+      players: game.players.map(p => ({id: p.id, lean: p.lean, head: p.head, score: p.score}))
+    };
+  },
   stop() {
     game=null;
     disposeRunner3D();

@@ -549,31 +549,40 @@ function triadGestures(t, hs, now, dt, calibrating) {
     t.abc = {
       a: hs.a, b: hs.b, c: hs.c, neck: hs.neck, width: hs.width,
       sa: hs.a, sb: hs.b, sc: hs.c, sneck: hs.neck, swidth: hs.width,
+      prevY: (hs.a + hs.b + hs.c) / 3,
       frames: 0
     };
   }
   const base = t.abc;
-  const smooth = calibrating ? 0.65 : 0.58;
+  const smooth = calibrating ? 0.65 : 0.78;
+  const prevTriadY = (base.sa + base.sb + base.sc) / 3;
   base.sa += (hs.a - base.sa) * smooth;
   base.sb += (hs.b - base.sb) * smooth;
   base.sc += (hs.c - base.sc) * smooth;
   base.sneck += (hs.neck - base.sneck) * smooth;
   base.swidth += (hs.width - base.swidth) * smooth;
+  const currTriadY = (base.sa + base.sb + base.sc) / 3;
+  const triadVy = (currTriadY - prevTriadY) / Math.max(16, dt); // normalized Y units per ms (negative = rising)
+  base.prevY = currTriadY;
 
-  const scale = Math.max(0.05, base.width > 0.03 ? base.width * 1.15 : t.baseHeight);
-  const jumpThreshold = Math.max(0.018, scale * 0.16);
-  const duckThreshold = Math.max(0.025, scale * 0.24);
+  const scale = Math.max(0.055, base.width > 0.03 ? base.width * 1.12 : t.baseHeight);
+  const jumpThreshold = Math.max(0.015, scale * 0.135);
+  const duckThreshold = Math.max(0.020, scale * 0.185);
   const dA = base.sa - base.a, dB = base.sb - base.b, dC = base.sc - base.c;
-  const riseMin = Math.min(-dA, -dB, -dC);
-  const riseAvg = -(dA + dB + dC) / 3;
-  const dropMin = Math.min(dA, dB, dC);
-  const dropAvg = (dA + dB + dC) / 3;
+  const rises = [-dA, -dB, -dC].sort((x, y) => x - y);
+  const drops = [dA, dB, dC].sort((x, y) => x - y);
+  const riseMin = rises[0], riseMed = rises[1], riseAvg = -(dA + dB + dC) / 3;
+  const dropMin = drops[0], dropMed = drops[1], dropAvg = (dA + dB + dC) / 3;
+
   const widthRatio = base.swidth / Math.max(0.015, base.width);
-  const sameDepthJump = widthRatio > 0.72 && widthRatio < 1.32;
-  const sameDepthDuck = widthRatio > 0.65 && widthRatio < 1.48;
-  const idle = Math.max(Math.abs(dA), Math.abs(dB), Math.abs(dC)) < jumpThreshold * 0.55;
-  if (calibrating || idle) {
-    const rate = calibrating ? 0.25 : Math.min(dt / 5500, 0.06);
+  const sameDepthJump = widthRatio > 0.72 && widthRatio < 1.34;
+  const sameDepthDuck = widthRatio > 0.64 && widthRatio < 1.52;
+  const steadySpeed = Math.abs(triadVy) < 0.00028;
+  const nearStanding = Math.max(Math.abs(dA), Math.abs(dB), Math.abs(dC)) < jumpThreshold * 0.48;
+
+  // Adapt standing baseline only while steadily standing upright (prevents pre-jump knee-bend from pulling baseline down)
+  if (calibrating || (nearStanding && steadySpeed)) {
+    const rate = calibrating ? 0.28 : Math.min(dt / 6500, 0.05);
     base.a += dA * rate; base.b += dB * rate; base.c += dC * rate;
     base.neck += (base.sneck - base.neck) * rate;
     base.width += (base.swidth - base.width) * rate;
@@ -582,14 +591,25 @@ function triadGestures(t, hs, now, dt, calibrating) {
   if (calibrating || base.frames < 4) {
     return {jump: false, duck: false, jumpLevel: 0, duckLevel: 0};
   }
-  const tucked = base.sneck < base.neck * 0.65 && dA > duckThreshold * 0.75 && Math.min(dB, dC) > duckThreshold * 0.28;
-  const jump = sameDepthJump && riseMin > jumpThreshold * 0.72 && riseAvg > jumpThreshold;
-  const duck = sameDepthDuck && ((dropMin > duckThreshold * 0.65 && dropAvg > duckThreshold) || tucked);
-  const jumpLevel = sameDepthJump && riseMin > jumpThreshold * 0.28
-    ? clamp(riseAvg / jumpThreshold, 0, 1.25)
+
+  const tucked = base.sneck < base.neck * 0.68 && dA > duckThreshold * 0.68 && Math.min(dB, dC) > duckThreshold * 0.22;
+  // Require at least 2 of (A,B,C) clearly lifting/dropping AND all 3 moving in the same direction (robust against 1-shoulder lag)
+  const fastHop = triadVy < -0.00038 && riseAvg > jumpThreshold * 0.72 && riseMed > jumpThreshold * 0.65 && riseMin > jumpThreshold * 0.24;
+  const jump = sameDepthJump && (
+    (riseMin > jumpThreshold * 0.40 && riseMed > jumpThreshold * 0.76 && riseAvg > jumpThreshold * 0.88) ||
+    fastHop
+  );
+  const duck = sameDepthDuck && (
+    (dropMin > duckThreshold * 0.36 && dropMed > duckThreshold * 0.74 && dropAvg > duckThreshold * 0.86) ||
+    tucked
+  );
+
+  // Deadzone (0.34x threshold) keeps standing posture rock-steady while still rising smoothly to 1.25 on real jump/duck
+  const jumpLevel = sameDepthJump && riseMed > jumpThreshold * 0.34 && riseMin > jumpThreshold * 0.14
+    ? clamp((riseAvg - jumpThreshold * 0.24) / (jumpThreshold * 0.76), 0, 1.25)
     : 0;
-  const duckLevel = sameDepthDuck && (dropMin > duckThreshold * 0.25 || tucked)
-    ? clamp(Math.max(dropAvg / duckThreshold, tucked ? 1 : 0), 0, 1.25)
+  const duckLevel = sameDepthDuck && ((dropMed > duckThreshold * 0.32 && dropMin > duckThreshold * 0.12) || tucked)
+    ? clamp(Math.max((dropAvg - duckThreshold * 0.22) / (duckThreshold * 0.78), tucked ? 1 : 0), 0, 1.25)
     : 0;
   return {jump, duck, jumpLevel, duckLevel};
 }
@@ -605,11 +625,11 @@ function updateTrack(t, p, now) {
   const calibrating = now - t.since < 550;
   const sideways = t.x - t.baseX, down = t.y - t.baseY;
   const sideThreshold = Math.max(0.032, t.baseWidth * 0.48);
-  const upThreshold = Math.max(0.024, t.baseHeight * 0.21);
-  const downThreshold = Math.max(0.036, t.baseHeight * 0.30);
+  const upThreshold = Math.max(0.020, t.baseHeight * 0.18);
+  const downThreshold = Math.max(0.030, t.baseHeight * 0.25);
   // Follow small changes in standing posture, preserving deliberate, held poses.
-  if (calibrating || (Math.abs(sideways) < sideThreshold * 0.65 && Math.abs(down) < upThreshold * 0.65)) {
-    const rate = calibrating ? 0.22 : Math.min(dt / 6500, 0.08);
+  if (calibrating || (Math.abs(sideways) < sideThreshold * 0.65 && Math.abs(down) < upThreshold * 0.55)) {
+    const rate = calibrating ? 0.22 : Math.min(dt / 6500, 0.07);
     t.baseX += sideways * rate;
     t.baseY += down * rate;
     t.baseHeight += (p.height - t.baseHeight) * rate;
@@ -619,12 +639,12 @@ function updateTrack(t, p, now) {
   const triad = triadGestures(t, headShoulders(p), now, dt, calibrating);
   if (!calibrating) {
     if (triad) {
-      if (triad.jump) t.jumpUntil = now + 260;
-      if (triad.duck) t.duckUntil = now + 220;
+      if (triad.jump) t.jumpUntil = now + 340;
+      if (triad.duck) t.duckUntil = now + 280;
     } else {
-      const feetRose = floor === null || t.baseFoot === null || t.baseFoot - floor > upThreshold * 0.50;
-      if (down < -upThreshold && feetRose) t.jumpUntil = now + 260;
-      if (down > downThreshold) t.duckUntil = now + 220;
+      const feetRose = floor === null || t.baseFoot === null || t.baseFoot - floor > upThreshold * 0.45;
+      if (down < -upThreshold && feetRose) t.jumpUntil = now + 340;
+      if (down > downThreshold) t.duckUntil = now + 280;
     }
   }
   const {height, width, ...player} = p;
@@ -907,19 +927,38 @@ export class MotionTracker {
     for (const [id, t] of this.tracks) {
       if (now - t.last > 1250) this.tracks.delete(id);
     }
-    poses.sort((a, b) => a.center.x - b.center.x);
-    const ids = matchTracks(poses, this.tracks, now);
+    const prominence = p => {
+      const sizeScore = Math.max(p.width || 0, (p.height || 0) * 0.72);
+      const centerBonus = 1 - Math.min(0.45, Math.abs((p.center?.x ?? 0.5) - 0.5) * 0.9);
+      const visScore = ((p.nose?.score || 0) + (p.leftShoulder?.score || 0) + (p.rightShoulder?.score || 0)) / 3;
+      return sizeScore * (0.65 + centerBonus * 0.35) * (0.5 + visScore * 0.5);
+    };
+    let activePoses = poses;
+    if (poses.length > limit && this.tracks.size === 0) {
+      activePoses = [...poses].sort((a, b) => prominence(b) - prominence(a)).slice(0, limit);
+    }
+    activePoses.sort((a, b) => a.center.x - b.center.x);
+    const ids = matchTracks(activePoses, this.tracks, now);
     this.players = [];
-    poses.forEach((pose, index) => {
-      let id = ids[index];
-      if (id === -1) {
-        id = 0;
-        while (this.tracks.has(id) && id < limit) id++;
-        if (id >= limit) return;
-        this.tracks.set(id, newTrack(id, pose, now));
+    // First update already-matched tracks so existing players keep lock
+    const unmatched = [];
+    activePoses.forEach((pose, index) => {
+      const id = ids[index];
+      if (id !== -1 && this.tracks.has(id)) {
+        this.players.push(updateTrack(this.tracks.get(id), pose, now));
+      } else {
+        unmatched.push(pose);
       }
-      this.players.push(updateTrack(this.tracks.get(id), pose, now));
     });
+    // Assign remaining free slots strictly to the most prominent centered candidate(s)
+    unmatched.sort((a, b) => prominence(b) - prominence(a));
+    for (const pose of unmatched) {
+      let id = 0;
+      while (this.tracks.has(id) && id < limit) id++;
+      if (id >= limit) break;
+      this.tracks.set(id, newTrack(id, pose, now));
+      this.players.push(updateTrack(this.tracks.get(id), pose, now));
+    }
     this.players.sort((a, b) => a.id - b.id);
     this.updated = performance.now();
   }

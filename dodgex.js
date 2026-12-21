@@ -20,7 +20,7 @@ let game = null;
 export function getBoxExtents(w, h) {
   const safeW = Math.max(1, w || 1280);
   const safeH = Math.max(1, h || 720);
-  const px = clamp(Math.min(safeW, safeH) * 0.245, 86, 220);
+  const px = clamp(Math.min(safeW, safeH) * 0.165, 62, 148);
   return {px, halfW: (px * 0.5) / safeW, halfH: (px * 0.5) / safeH};
 }
 
@@ -384,12 +384,12 @@ function drawHazardXBox(ctx, box, px, w, h, {urgent = false, dangerHit = false, 
   ctx.stroke();
 
   // Inner dark translucent glass panel so the pink-red X pops clearly over any room background
-  const inset = Math.max(10, size * 0.115);
+  const inset = Math.max(7, size * 0.11);
   const inner = size - inset * 2;
   ctx.fillStyle = dangerHit ? 'rgba(72, 10, 28, 0.78)' : 'rgba(14, 34, 78, 0.72)';
   ctx.strokeStyle = dangerHit ? '#ff85a8' : '#8ae8ff';
-  ctx.lineWidth = 2.5;
-  panel(ctx, -inner * 0.5, -inner * 0.5, inner, inner, Math.max(8, rad * 0.6));
+  ctx.lineWidth = 2.2;
+  panel(ctx, -inner * 0.5, -inner * 0.5, inner, inner, Math.max(6, rad * 0.6));
   ctx.fill();
   ctx.stroke();
 
@@ -397,14 +397,14 @@ function drawHazardXBox(ctx, box, px, w, h, {urgent = false, dangerHit = false, 
   const arm = inner * 0.30;
   ctx.lineCap = 'round';
   ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = Math.max(14, size * 0.175);
+  ctx.lineWidth = Math.max(10, size * 0.165);
   ctx.beginPath();
   ctx.moveTo(-arm, -arm); ctx.lineTo(arm, arm);
   ctx.moveTo(arm, -arm); ctx.lineTo(-arm, arm);
   ctx.stroke();
 
   ctx.strokeStyle = dangerHit ? '#ff1756' : '#ff337a';
-  ctx.lineWidth = Math.max(9, size * 0.125);
+  ctx.lineWidth = Math.max(6.5, size * 0.115);
   ctx.beginPath();
   ctx.moveTo(-arm, -arm); ctx.lineTo(arm, arm);
   ctx.moveTo(arm, -arm); ctx.lineTo(-arm, arm);

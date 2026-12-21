@@ -1,5 +1,5 @@
 import {balloonPalette} from './arcade.js?v=3';
-import {gameAudio, nurserySongList} from './sound.js?v=15';
+import {gameAudio, nurserySongList} from './sound.js?v=16';
 import {listSongs, onLibraryChange, onTrimChange} from './song-library.js?v=8';
 import {mountSongListUI} from './song-list-ui.js?v=8';
 
@@ -53,7 +53,12 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
   let cloudSongs = [];
   const root = document.createElement('div');
   root.className = 'game-options';
+  const christmasButtons = nurserySongList
+    .filter(song => song.christmas)
+    .map(song => `<button type="button" data-choice="${song.key}">${song.label}</button>`)
+    .join('');
   const songButtons = nurserySongList
+    .filter(song => !song.christmas)
     .map(song => `<button type="button" data-choice="${song.key}">${song.label}</button>`)
     .join('');
   root.innerHTML = `
@@ -159,7 +164,7 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
     <fieldset data-setting="bgm">
       <legend>背景音乐</legend>
       <div class="segments go-bgm-modes">
-        <button type="button" data-choice="auto">轮播童歌（${nurserySongList.length} 首）</button>
+        <button type="button" data-choice="auto">轮播音乐（${nurserySongList.length} 首）</button>
         <button type="button" data-choice="off">关闭</button>
       </div>
       <div class="go-cloud-wrap" hidden>
@@ -167,7 +172,11 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
         <div class="go-cloud-grid"></div>
         <p class="go-cloud-notice" role="status"></p>
       </div>
-      <div class="go-nursery-title">内置童歌</div>
+      <div class="go-nursery-title">🎄 圣诞节歌曲</div>
+      <div class="segments go-bgm-grid">
+        ${christmasButtons}
+      </div>
+      <div class="go-nursery-title">🎵 内置童歌</div>
       <div class="segments go-bgm-grid">
         ${songButtons}
       </div>

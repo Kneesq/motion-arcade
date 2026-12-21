@@ -1,18 +1,18 @@
-import {MotionTracker} from './tracker.js?v=14';
+import {MotionTracker} from './tracker.js?v=15';
 import {balloonGame, balloonPalette} from './arcade.js?v=3';
-import {runnerGame} from './runner.js?v=8';
-import {mountGameOptions} from './game-options.js?v=19';
-import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=15';
-import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=15';
-import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=19';
+import {runnerGame} from './runner.js?v=9';
+import {mountGameOptions} from './game-options.js?v=20';
+import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=16';
+import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=16';
+import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=20';
 import {duelGame} from './duel.js?v=4';
 import {adventureGame} from './adventure.js?v=3';
 import {smallMagicGame} from './small-magic.js?v=4';
 import {fishingGame} from './fishing.js?v=4';
 import {swingGame} from './swing.js?v=18';
-import {dodgeXGame} from './dodgex.js?v=1';
+import {dodgeXGame} from './dodgex.js?v=2';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
-import {createGestureController} from './gesture-cursor.js?v=2';
+import {createGestureController} from './gesture-cursor.js?v=3';
 
 const $ = id => document.getElementById(id);
 const icon = name => '<svg aria-hidden="true"><use href="#i-' + name + '"/></svg>';
