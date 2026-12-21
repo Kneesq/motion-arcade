@@ -20,6 +20,12 @@ import {
   createNatureTextures
 } from './swing-textures.js?v=3';
 import {createHeroGeometrySet, createHeroMesh, updateHeroPose} from './swing-hero.js?v=12';
+import {
+  VISION_PCG_BIOMES,
+  isVisionPcgEnv,
+  loadVisionWorld,
+  sampleScenicTrack
+} from './visionpcg-host.js?v=2';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const CANYON_HALF_W = 22.5;
@@ -683,12 +689,111 @@ class Swing3DRenderer {
     this.tmpB = new THREE.Vector3();
     this.tmpDir = new THREE.Vector3();
     this.tmpUp = new THREE.Vector3(0, 1, 0);
+
+    // Vision PCG 3D world pivot & local-space camera proxy (used when env is vpcg_*)
+    this.visionPivot = new THREE.Group();
+    this.visionPivot.visible = false;
+    this.scene.add(this.visionPivot);
+    this.visionCam = new THREE.PerspectiveCamera(58, 16 / 9, 0.3, 950);
+    this.visionHandle = null;
+    this.visionRequestedEnv = '';
+    this.visionActiveEnv = '';
+    this.visionProgress = 0;
+    this.visionError = '';
+    this.visionSeq = 0;
+    this.visionSmoothGroundY = null;
+    this.lastRiverReflectAt = -10;
+  }
+
+  ensureVisionWorld(envId) {
+    if (!isVisionPcgEnv(envId)) return;
+    if (this.visionRequestedEnv === envId && (this.visionHandle || !this.visionError)) return;
+    this.visionRequestedEnv = envId;
+    this.visionError = '';
+    this.visionProgress = 0;
+    const seq = ++this.visionSeq;
+
+    loadVisionWorld(envId, {
+      onProgress: p => {
+        if (seq === this.visionSeq) this.visionProgress = p;
+      }
+    }).then(handle => {
+      if (seq !== this.visionSeq || !instance) {
+        handle.dispose();
+        return;
+      }
+      this.clearVisionWorld();
+      this.visionHandle = handle;
+      this.visionActiveEnv = envId;
+      this.visionSmoothGroundY = null;
+      this.lastRiverReflectAt = -10;
+      this.visionPivot.add(handle.world);
+      this.scene.add(handle.sky);
+      this.activeEnv = ''; // re-apply exact Vision PCG lighting preset on next render
+    }).catch(err => {
+      if (seq === this.visionSeq) {
+        this.visionError = err?.message || '3D 场景载入失败';
+      }
+    });
+  }
+
+  clearVisionWorld() {
+    if (this.visionHandle) {
+      this.visionHandle.world?.removeFromParent?.();
+      this.visionHandle.sky?.removeFromParent?.();
+      this.visionHandle.dispose();
+      this.visionHandle = null;
+      this.visionActiveEnv = '';
+    }
+    this.visionPivot.visible = false;
   }
 
   applyEnvPreset(env) {
-    if (this.activeEnv === env) return;
-    this.activeEnv = env;
-    const p = SCENE_LIGHTING_PRESETS[env] || SCENE_LIGHTING_PRESETS.city;
+    const isVpcg = isVisionPcgEnv(env);
+    if (isVpcg) this.ensureVisionWorld(env);
+    const vpcgReady = isVpcg && this.visionHandle && this.visionActiveEnv === env;
+    const envKey = isVpcg ? (vpcgReady ? env : env + ':loading') : env;
+    if (this.activeEnv === envKey) return;
+    this.activeEnv = envKey;
+
+    if (vpcgReady) {
+      const m = this.visionHandle.meta;
+      this.renderer.toneMappingExposure = m.exposure;
+      this.scene.fog.color.setHex(m.fogColor);
+      this.scene.fog.density = 0.0026;
+      this.sunLight.color.setHex(m.sunColor);
+      this.sunLight.intensity = m.sunIntensity;
+      this.hemiLight.color.setHex(m.hemiSky);
+      this.hemiLight.groundColor.setHex(m.hemiGround);
+      this.hemiLight.intensity = m.hemiIntensity;
+      this.rimLight.color.setHex(m.sunColor);
+      this.rimLight.intensity = 0.45;
+      this.bloomPass.strength = 0.24;
+      this.bloomPass.radius = 0.36;
+      this.bloomPass.threshold = 1.25;
+
+      this.skyDome.visible = false;
+      this.roadMesh.visible = false;
+      this.sidewalkL.visible = false;
+      this.sidewalkR.visible = false;
+      this.medianMesh.visible = false;
+      this.streamMesh.visible = false;
+      this.skylineInst.visible = false;
+      this.visionPivot.visible = true;
+      if (this.visionHandle?.sky) this.visionHandle.sky.visible = true;
+      this.camera.far = 920;
+      this.camera.updateProjectionMatrix();
+      return;
+    }
+
+    this.visionPivot.visible = false;
+    if (this.visionHandle?.sky) this.visionHandle.sky.visible = false;
+    this.camera.far = 420;
+    this.camera.updateProjectionMatrix();
+    this.skyDome.visible = true;
+    this.roadMesh.visible = true;
+    const fallbackEnv = isVpcg ? 'forest' : env;
+    const p = SCENE_LIGHTING_PRESETS[fallbackEnv] || SCENE_LIGHTING_PRESETS.city;
     this.renderer.toneMappingExposure = p.exposure;
     this.scene.fog.color.set(p.fogColor);
     this.scene.fog.density = p.fogDensity;
@@ -706,10 +811,10 @@ class Swing3DRenderer {
     this.skyDome.material.uniforms.uTop.value.set(p.skyTop);
     this.skyDome.material.uniforms.uMid.value.set(p.skyMid);
     this.skyDome.material.uniforms.uHorizon.value.set(p.skyHorizon);
-    this.skyDome.material.uniforms.uSunDir.value.set(env === 'city' ? -0.08 : p.sunPos[0] * 0.008, env === 'city' ? 0.16 : 0.24, -0.98).normalize();
+    this.skyDome.material.uniforms.uSunDir.value.set(fallbackEnv === 'city' ? -0.08 : p.sunPos[0] * 0.008, fallbackEnv === 'city' ? 0.16 : 0.24, -0.98).normalize();
 
     // Swap ground materials per scene
-    if (env === 'city') {
+    if (fallbackEnv === 'city') {
       this.roadMesh.material = this.shared.asphaltMat;
       this.sidewalkL.visible = true;
       this.sidewalkR.visible = true;
@@ -718,14 +823,14 @@ class Swing3DRenderer {
       this.medianMesh.visible = true;
       this.streamMesh.visible = false;
       this.skylineInst.visible = true;
-    } else if (env === 'forest') {
+    } else if (fallbackEnv === 'forest') {
       this.roadMesh.material = this.shared.forestFloorMat;
       this.sidewalkL.visible = false;
       this.sidewalkR.visible = false;
       this.medianMesh.visible = false;
       this.streamMesh.visible = true;
       this.skylineInst.visible = false;
-    } else if (env === 'canyon') {
+    } else if (fallbackEnv === 'canyon') {
       this.roadMesh.material = this.shared.waterMat;
       this.sidewalkL.visible = true;
       this.sidewalkR.visible = true;
@@ -763,32 +868,15 @@ class Swing3DRenderer {
     this.resize(w, h);
     this.applyEnvPreset(g.env);
 
-    const preset = SCENE_LIGHTING_PRESETS[g.env] || SCENE_LIGHTING_PRESETS.city;
+    const isVpcg = isVisionPcgEnv(g.env);
+    const vpcgReady = Boolean(isVpcg && this.visionHandle && this.visionActiveEnv === g.env);
+    const fallbackEnv = isVpcg ? 'forest' : g.env;
+    const preset = SCENE_LIGHTING_PRESETS[fallbackEnv] || SCENE_LIGHTING_PRESETS.city;
     const camX = g.camX * CANYON_HALF_W * 0.85;
     const camY = Math.max(8, g.camAlt + 2.4);
     this.camera.position.set(camX, camY, 2.5);
     const lookY = clamp(camY - 1.4 + g.camVy * 0.10, 5, 92);
     this.camera.lookAt(camX * 0.65, lookY, -78);
-
-    // Keep sky dome & directional shadow frustum anchored to camera
-    this.skyDome.position.set(camX, camY * 0.3, -10);
-    this.sunLight.position.set(camX + preset.sunPos[0], camY + preset.sunPos[1], -55 + preset.sunPos[2]);
-    this.sunLight.target.position.set(camX, 0, -55);
-    this.sunLight.target.updateMatrixWorld();
-
-    // Lock road, sidewalk, and forest floor UV coordinates 1:1 with worldZ (270m mesh length:
-    // PlaneGeometry rotated -PI/2 & BoxGeometry +Y both map far -Z -> v=1, near +Z -> v=0,
-    // so positive offset.y keeps crosswalks, puddles, and slabs solidly glued to buildings & trees!)
-    const roadScroll = (g.worldZ / 45) % 1;        // 270m / repeatY(6) = 45m per tile
-    this.asphaltTex.map.offset.y = roadScroll;
-    this.asphaltTex.roughnessMap.offset.y = roadScroll;
-    this.asphaltTex.bumpMap.offset.y = roadScroll;
-    const sidewalkScroll = (g.worldZ / 27) % 1;    // 270m / repeatY(10) = 27m per tile
-    this.sidewalkTex.map.offset.y = sidewalkScroll;
-    this.sidewalkTex.roughnessMap.offset.y = sidewalkScroll;
-    this.sidewalkTex.bumpMap.offset.y = sidewalkScroll;
-    this.natureTex.forestFloorMap.offset.y = (g.worldZ / 16.875) % 1;
-    this.natureTex.waterBump.offset.y = (g.worldZ / 16.875 + g.elapsed * 0.06) % 1;
 
     const pushInst = (inst, idx, x, y, z, sx, sy, sz, ry = 0) => {
       this.tmpObj.position.set(x, y, z);
@@ -797,172 +885,257 @@ class Swing3DRenderer {
       this.tmpObj.updateMatrix();
       inst.setMatrixAt(idx, this.tmpObj.matrix);
     };
-
-    // 1. Sync Canyon Buildings / Cylindrical Redwoods + Layered Pines / Cliffs / Cloud Pillars
-    let roofN = 0, setbackN = 0, hvacN = 0, antennaN = 0, beaconN = 0;
-    let forestTrunkN = 0, forestPineN = 0, crownN = 0, spireN = 0;
-    for (let i = 0; i < this.propPool.length; i++) {
-      const slot = this.propPool[i];
-      const prop = g.props[i];
-      if (!prop) {
-        slot.mainMesh.visible = false;
-        continue;
-      }
-      const relZ = (prop.z + prop.depth * 0.5) - g.worldZ;
-      if (relZ < -26 || relZ > 225) {
-        slot.mainMesh.visible = false;
-        continue;
-      }
-      const s = prop.side;
-      const wallW = 24;
-      const innerEdge = CANYON_HALF_W * (1.02 + prop.setback * 0.04);
-      const px = s * (innerEdge + wallW * 0.5);
-      const pz = -relZ;
-
-      if (g.env === 'city') {
-        const bIdx = Math.floor(prop.seed) % this.buildingMats.length;
-        slot.mainMesh.material = this.buildingMats[bIdx];
-        slot.mainMesh.scale.set(wallW, prop.height, prop.depth);
-        slot.mainMesh.position.set(px, prop.height * 0.5, pz);
-        slot.mainMesh.visible = true;
-
-        pushInst(this.roofInst, roofN++, px, prop.height + 0.6, pz, wallW + 0.6, 1.2, prop.depth + 0.6);
-        pushInst(this.hvacInst, hvacN++, px - s * 4.5, prop.height + 2.4, pz, 5.5, 3.2, 6.2);
-
-        // Stepped Manhattan setback upper crown + slender rooftop radio spire on taller towers!
-        if (prop.height > 108 && setbackN < 24) {
-          const sh = 16 + (Math.floor(prop.seed) % 14);
-          pushInst(this.setbackInst, setbackN++, px + s * 2.0, prop.height + sh * 0.5, pz, wallW * 0.62, sh, prop.depth * 0.64);
-          if (prop.height > 125 && antennaN < 24) {
-            pushInst(this.antennaInst, antennaN++, px + s * 2.0, prop.height + sh + 11, pz, 0.55, 22, 0.55);
-          }
-        }
-        if (prop.height > 125 && Math.sin(g.elapsed * 4.5 + prop.seed) > 0.1) {
-          pushInst(this.beaconInst, beaconN++, px - s * 5.0, prop.height + 4.8, pz, 0.55, 0.55, 0.55);
-        }
-      } else if (g.env === 'forest') {
-        // Real cylindrical tapered redwood trunks + 4 stacked textured pine tiers (ZERO square boxes or smooth balls!)
-        slot.mainMesh.visible = false;
-        const tx = s * (innerEdge + 4.2);
-        const th = prop.height * 0.92;
-        if (forestTrunkN < 24) {
-          pushInst(this.forestTrunkInst, forestTrunkN++, tx, th * 0.5, pz, 5.6, th, 5.6, prop.seed);
-        }
-        const tiers = [
-          {y: 0.44, r: 14.5, h: 24},
-          {y: 0.62, r: 12.2, h: 22},
-          {y: 0.78, r: 9.8, h: 20},
-          {y: 0.93, r: 6.8, h: 18}
-        ];
-        for (let t = 0; t < tiers.length && forestPineN < 96; t++) {
-          const tier = tiers[t];
-          const jx = (t % 2 === 0 ? -1.4 : 1.1) * s;
-          pushInst(this.forestPineInst, forestPineN++, tx + jx, th * tier.y, pz, tier.r, tier.h, tier.r, prop.seed + t * 0.9);
-        }
-      } else if (g.env === 'canyon') {
-        slot.mainMesh.material = this.shared.rockMat;
-        slot.mainMesh.scale.set(wallW, prop.height, prop.depth);
-        slot.mainMesh.position.set(px, prop.height * 0.5, pz);
-        slot.mainMesh.visible = true;
-      } else {
-        slot.mainMesh.visible = false;
-        pushInst(this.crownInst, crownN++, s * (innerEdge + 4), prop.height * 0.62, pz, 18, 10, 18);
-        pushInst(this.crownInst, crownN++, s * (innerEdge + 2), prop.height * 0.80, pz, 15, 9, 15);
-        if (prop.hasSpire) {
-          pushInst(this.spireInst, spireN++, s * (innerEdge + 2), prop.height * 0.96, pz, 5, 22, 5);
-        }
-      }
-    }
     const commitInst = (inst, count) => {
       inst.count = count;
       inst.visible = count > 0;
       if (count > 0) inst.instanceMatrix.needsUpdate = true;
     };
-    commitInst(this.roofInst, roofN);
-    commitInst(this.setbackInst, setbackN);
-    commitInst(this.hvacInst, hvacN);
-    commitInst(this.antennaInst, antennaN);
-    commitInst(this.beaconInst, beaconN);
-    commitInst(this.forestTrunkInst, forestTrunkN);
-    commitInst(this.forestPineInst, forestPineN);
-    commitInst(this.crownInst, crownN);
-    commitInst(this.spireInst, spireN);
 
-    // 2. Sync Roadside Streetlamps & Realistic Organic-Leaf Boulevard Street Trees in City Mode
-    let lampN = 0, treeTrunkN = 0, treeCrownN = 0;
-    if (g.env === 'city') {
-      const lampSpacing = 34;
-      const lampBase = Math.floor(g.worldZ / lampSpacing) * lampSpacing;
-      for (let i = 0; i < 16; i++) {
-        const pairIdx = Math.floor(i / 2);
-        const side = i % 2 === 0 ? -1 : 1;
-        const lz = lampBase + (pairIdx + 1) * lampSpacing - g.worldZ;
-        if (lz < -8 || lz > 225) continue;
-        const lx = side * (CANYON_HALF_W * 0.85);
-        const inward = -side;
-        pushInst(this.lampPoleInst, lampN, lx, 5.9, -lz, 1, 1, 1);
-        pushInst(this.lampArmInst, lampN, lx + inward * 1.1, 11.3, -lz, 2.4, 0.16, 0.16);
-        pushInst(this.lampGlobeInst, lampN, lx + inward * 2.15, 11.15, -lz, 0.95, 0.24, 0.42);
-        lampN++;
+    if (vpcgReady) {
+      // Transform the official Vision PCG 128x128m 3D world smoothly along its scenic loop beneath the swinging heroes
+      const wh = this.visionHandle;
+      const scale = 1.35;
+      const pt = sampleScenicTrack(wh.size, g.worldZ * 0.45, 0, wh.sampleHeight);
+      if (this.visionSmoothGroundY === null) this.visionSmoothGroundY = pt.groundY;
+      else this.visionSmoothGroundY += (pt.groundY - this.visionSmoothGroundY) * 0.14;
+
+      const yaw = Math.atan2(pt.dirX, -pt.dirZ);
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      const rx = (pt.x * c + pt.z * s) * scale;
+      const rz = (-pt.x * s + pt.z * c) * scale;
+      this.visionPivot.scale.setScalar(scale);
+      this.visionPivot.rotation.set(0, yaw, 0);
+      this.visionPivot.position.set(-rx, -this.visionSmoothGroundY * scale, HERO_Z - rz);
+      this.visionPivot.updateMatrixWorld(true);
+
+      // Sync local-space camera proxy so Vision PCG grass bands, water shaders & distance LOD track the hero accurately
+      const localCamAlt = this.visionSmoothGroundY + (camY / scale);
+      this.visionCam.aspect = this.camera.aspect;
+      this.visionCam.fov = this.camera.fov;
+      this.visionCam.position.set(
+        pt.x + pt.rightX * (camX / scale) - pt.dirX * ((2.5 - HERO_Z) / scale),
+        localCamAlt,
+        pt.z + pt.rightZ * (camX / scale) - pt.dirZ * ((2.5 - HERO_Z) / scale)
+      );
+      this.visionCam.lookAt(
+        pt.x + pt.dirX * 32,
+        Math.max(this.visionSmoothGroundY + 2, localCamAlt - 3),
+        pt.z + pt.dirZ * 32
+      );
+      this.visionCam.updateMatrixWorld(true);
+      wh.update(this.visionCam, g.elapsed, true, 1);
+
+      const sp = wh.meta.sunPos;
+      const sx = (sp[0] * c + sp[2] * s) * 140;
+      const sz = (-sp[0] * s + sp[2] * c) * 140;
+      this.sunLight.position.set(camX + sx, camY + sp[1] * 140, -55 + sz);
+      this.sunLight.target.position.set(camX, 0, -55);
+      this.sunLight.target.updateMatrixWorld();
+
+      if (g.elapsed - this.lastRiverReflectAt > 1.2) {
+        this.lastRiverReflectAt = g.elapsed;
+        wh.reflectRiver(this.scene, this.camera, this.renderer);
       }
 
-      // Organic leafy boulevard trees along both sidewalks + center landscaped median (no cars/people!)
-      const treeSpacing = 22;
-      const treeBase = Math.floor(g.worldZ / treeSpacing) * treeSpacing;
-      for (let row = 0; row < 10; row++) {
-        const tz = treeBase + (row + 1) * treeSpacing - g.worldZ;
-        if (tz < -6 || tz > 225) continue;
-        const pz = -tz;
-        const worldIdx = Math.round((treeBase + (row + 1) * treeSpacing) / treeSpacing);
-        for (const side of [-1, 1]) {
-          if (treeTrunkN >= 36 || treeCrownN >= 93) break;
-          const tx = side * (CANYON_HALF_W * 0.78);
-          const sc = 0.92 + ((worldIdx * 37 + (side > 0 ? 11 : 0)) % 7) * 0.06;
-          pushInst(this.streetTreeTrunkInst, treeTrunkN++, tx, 3.2 * sc, pz, 0.72, 6.4 * sc, 0.72, worldIdx);
-          pushInst(this.streetTreeCrownInst, treeCrownN++, tx, 8.2 * sc, pz, 4.4 * sc, 4.2 * sc, 4.4 * sc, worldIdx * 0.7);
-          pushInst(this.streetTreeCrownInst, treeCrownN++, tx - side * 1.1, 10.2 * sc, pz + 0.6, 3.4 * sc, 3.2 * sc, 3.4 * sc, worldIdx * 1.4);
-          pushInst(this.streetTreeCrownInst, treeCrownN++, tx + side * 0.6, 6.8 * sc, pz - 0.8, 3.2 * sc, 3.0 * sc, 3.2 * sc, worldIdx * 2.1);
+      // Hide procedural canyon props, street trees & vehicles when Vision PCG world is active
+      for (let i = 0; i < this.propPool.length; i++) this.propPool[i].mainMesh.visible = false;
+      commitInst(this.roofInst, 0);
+      commitInst(this.setbackInst, 0);
+      commitInst(this.hvacInst, 0);
+      commitInst(this.antennaInst, 0);
+      commitInst(this.beaconInst, 0);
+      commitInst(this.forestTrunkInst, 0);
+      commitInst(this.forestPineInst, 0);
+      commitInst(this.crownInst, 0);
+      commitInst(this.spireInst, 0);
+      commitInst(this.lampPoleInst, 0);
+      commitInst(this.lampArmInst, 0);
+      commitInst(this.lampGlobeInst, 0);
+      commitInst(this.streetTreeTrunkInst, 0);
+      commitInst(this.streetTreeCrownInst, 0);
+      for (let i = 0; i < this.vehiclePool.length; i++) this.vehiclePool[i].group.visible = false;
+    } else {
+      // Keep sky dome & directional shadow frustum anchored to camera
+      this.skyDome.position.set(camX, camY * 0.3, -10);
+      this.sunLight.position.set(camX + preset.sunPos[0], camY + preset.sunPos[1], -55 + preset.sunPos[2]);
+      this.sunLight.target.position.set(camX, 0, -55);
+      this.sunLight.target.updateMatrixWorld();
+
+      // Lock road, sidewalk, and forest floor UV coordinates 1:1 with worldZ (270m mesh length:
+      // PlaneGeometry rotated -PI/2 & BoxGeometry +Y both map far -Z -> v=1, near +Z -> v=0,
+      // so positive offset.y keeps crosswalks, puddles, and slabs solidly glued to buildings & trees!)
+      const roadScroll = (g.worldZ / 45) % 1;        // 270m / repeatY(6) = 45m per tile
+      this.asphaltTex.map.offset.y = roadScroll;
+      this.asphaltTex.roughnessMap.offset.y = roadScroll;
+      this.asphaltTex.bumpMap.offset.y = roadScroll;
+      const sidewalkScroll = (g.worldZ / 27) % 1;    // 270m / repeatY(10) = 27m per tile
+      this.sidewalkTex.map.offset.y = sidewalkScroll;
+      this.sidewalkTex.roughnessMap.offset.y = sidewalkScroll;
+      this.sidewalkTex.bumpMap.offset.y = sidewalkScroll;
+      this.natureTex.forestFloorMap.offset.y = (g.worldZ / 16.875) % 1;
+      this.natureTex.waterBump.offset.y = (g.worldZ / 16.875 + g.elapsed * 0.06) % 1;
+
+      // 1. Sync Canyon Buildings / Cylindrical Redwoods + Layered Pines / Cliffs / Cloud Pillars
+      let roofN = 0, setbackN = 0, hvacN = 0, antennaN = 0, beaconN = 0;
+      let forestTrunkN = 0, forestPineN = 0, crownN = 0, spireN = 0;
+      for (let i = 0; i < this.propPool.length; i++) {
+        const slot = this.propPool[i];
+        const prop = g.props[i];
+        if (!prop) {
+          slot.mainMesh.visible = false;
+          continue;
         }
-        // Compact center median trees every second block
-        if (worldIdx % 2 === 0 && treeTrunkN < 36 && treeCrownN < 94) {
-          pushInst(this.streetTreeTrunkInst, treeTrunkN++, 0, 2.5, pz, 0.55, 5.0, 0.55, worldIdx);
-          pushInst(this.streetTreeCrownInst, treeCrownN++, 0, 6.4, pz, 3.0, 2.9, 3.0, worldIdx * 0.9);
-          pushInst(this.streetTreeCrownInst, treeCrownN++, 0.2, 8.0, pz - 0.3, 2.3, 2.2, 2.3, worldIdx * 1.7);
+        const relZ = (prop.z + prop.depth * 0.5) - g.worldZ;
+        if (relZ < -26 || relZ > 225) {
+          slot.mainMesh.visible = false;
+          continue;
+        }
+        const s = prop.side;
+        const wallW = 24;
+        const innerEdge = CANYON_HALF_W * (1.02 + prop.setback * 0.04);
+        const px = s * (innerEdge + wallW * 0.5);
+        const pz = -relZ;
+
+        if (fallbackEnv === 'city') {
+          const bIdx = Math.floor(prop.seed) % this.buildingMats.length;
+          slot.mainMesh.material = this.buildingMats[bIdx];
+          slot.mainMesh.scale.set(wallW, prop.height, prop.depth);
+          slot.mainMesh.position.set(px, prop.height * 0.5, pz);
+          slot.mainMesh.visible = true;
+
+          pushInst(this.roofInst, roofN++, px, prop.height + 0.6, pz, wallW + 0.6, 1.2, prop.depth + 0.6);
+          pushInst(this.hvacInst, hvacN++, px - s * 4.5, prop.height + 2.4, pz, 5.5, 3.2, 6.2);
+
+          // Stepped Manhattan setback upper crown + slender rooftop radio spire on taller towers!
+          if (prop.height > 108 && setbackN < 24) {
+            const sh = 16 + (Math.floor(prop.seed) % 14);
+            pushInst(this.setbackInst, setbackN++, px + s * 2.0, prop.height + sh * 0.5, pz, wallW * 0.62, sh, prop.depth * 0.64);
+            if (prop.height > 125 && antennaN < 24) {
+              pushInst(this.antennaInst, antennaN++, px + s * 2.0, prop.height + sh + 11, pz, 0.55, 22, 0.55);
+            }
+          }
+          if (prop.height > 125 && Math.sin(g.elapsed * 4.5 + prop.seed) > 0.1) {
+            pushInst(this.beaconInst, beaconN++, px - s * 5.0, prop.height + 4.8, pz, 0.55, 0.55, 0.55);
+          }
+        } else if (fallbackEnv === 'forest') {
+          // Real cylindrical tapered redwood trunks + 4 stacked textured pine tiers (ZERO square boxes or smooth balls!)
+          slot.mainMesh.visible = false;
+          const tx = s * (innerEdge + 4.2);
+          const th = prop.height * 0.92;
+          if (forestTrunkN < 24) {
+            pushInst(this.forestTrunkInst, forestTrunkN++, tx, th * 0.5, pz, 5.6, th, 5.6, prop.seed);
+          }
+          const tiers = [
+            {y: 0.44, r: 14.5, h: 24},
+            {y: 0.62, r: 12.2, h: 22},
+            {y: 0.78, r: 9.8, h: 20},
+            {y: 0.93, r: 6.8, h: 18}
+          ];
+          for (let t = 0; t < tiers.length && forestPineN < 96; t++) {
+            const tier = tiers[t];
+            const jx = (t % 2 === 0 ? -1.4 : 1.1) * s;
+            pushInst(this.forestPineInst, forestPineN++, tx + jx, th * tier.y, pz, tier.r, tier.h, tier.r, prop.seed + t * 0.9);
+          }
+        } else if (fallbackEnv === 'canyon') {
+          slot.mainMesh.material = this.shared.rockMat;
+          slot.mainMesh.scale.set(wallW, prop.height, prop.depth);
+          slot.mainMesh.position.set(px, prop.height * 0.5, pz);
+          slot.mainMesh.visible = true;
+        } else {
+          slot.mainMesh.visible = false;
+          pushInst(this.crownInst, crownN++, s * (innerEdge + 4), prop.height * 0.62, pz, 18, 10, 18);
+          pushInst(this.crownInst, crownN++, s * (innerEdge + 2), prop.height * 0.80, pz, 15, 9, 15);
+          if (prop.hasSpire) {
+            pushInst(this.spireInst, spireN++, s * (innerEdge + 2), prop.height * 0.96, pz, 5, 22, 5);
+          }
         }
       }
-    }
-    commitInst(this.lampPoleInst, lampN);
-    commitInst(this.lampArmInst, lampN);
-    commitInst(this.lampGlobeInst, lampN);
-    commitInst(this.streetTreeTrunkInst, treeTrunkN);
-    commitInst(this.streetTreeCrownInst, treeCrownN);
+      commitInst(this.roofInst, roofN);
+      commitInst(this.setbackInst, setbackN);
+      commitInst(this.hvacInst, hvacN);
+      commitInst(this.antennaInst, antennaN);
+      commitInst(this.beaconInst, beaconN);
+      commitInst(this.forestTrunkInst, forestTrunkN);
+      commitInst(this.forestPineInst, forestPineN);
+      commitInst(this.crownInst, crownN);
+      commitInst(this.spireInst, spireN);
 
-    // 3. Sync Non-City Movers (City mode stays clean: trees & street only, zero cars/people!)
-    for (let i = 0; i < this.vehiclePool.length; i++) {
-      const v = this.vehiclePool[i];
-      const m = g.movers[i];
-      if (g.env === 'city' || !m) {
-        v.group.visible = false;
-        continue;
+      // 2. Sync Roadside Streetlamps & Realistic Organic-Leaf Boulevard Street Trees in City Mode
+      let lampN = 0, treeTrunkN = 0, treeCrownN = 0;
+      if (fallbackEnv === 'city') {
+        const lampSpacing = 34;
+        const lampBase = Math.floor(g.worldZ / lampSpacing) * lampSpacing;
+        for (let i = 0; i < 16; i++) {
+          const pairIdx = Math.floor(i / 2);
+          const side = i % 2 === 0 ? -1 : 1;
+          const lz = lampBase + (pairIdx + 1) * lampSpacing - g.worldZ;
+          if (lz < -8 || lz > 225) continue;
+          const lx = side * (CANYON_HALF_W * 0.85);
+          const inward = -side;
+          pushInst(this.lampPoleInst, lampN, lx, 5.9, -lz, 1, 1, 1);
+          pushInst(this.lampArmInst, lampN, lx + inward * 1.1, 11.3, -lz, 2.4, 0.16, 0.16);
+          pushInst(this.lampGlobeInst, lampN, lx + inward * 2.15, 11.15, -lz, 0.95, 0.24, 0.42);
+          lampN++;
+        }
+
+        // Organic leafy boulevard trees along both sidewalks + center landscaped median (no cars/people!)
+        const treeSpacing = 22;
+        const treeBase = Math.floor(g.worldZ / treeSpacing) * treeSpacing;
+        for (let row = 0; row < 10; row++) {
+          const tz = treeBase + (row + 1) * treeSpacing - g.worldZ;
+          if (tz < -6 || tz > 225) continue;
+          const pz = -tz;
+          const worldIdx = Math.round((treeBase + (row + 1) * treeSpacing) / treeSpacing);
+          for (const side of [-1, 1]) {
+            if (treeTrunkN >= 36 || treeCrownN >= 93) break;
+            const tx = side * (CANYON_HALF_W * 0.78);
+            const sc = 0.92 + ((worldIdx * 37 + (side > 0 ? 11 : 0)) % 7) * 0.06;
+            pushInst(this.streetTreeTrunkInst, treeTrunkN++, tx, 3.2 * sc, pz, 0.72, 6.4 * sc, 0.72, worldIdx);
+            pushInst(this.streetTreeCrownInst, treeCrownN++, tx, 8.2 * sc, pz, 4.4 * sc, 4.2 * sc, 4.4 * sc, worldIdx * 0.7);
+            pushInst(this.streetTreeCrownInst, treeCrownN++, tx - side * 1.1, 10.2 * sc, pz + 0.6, 3.4 * sc, 3.2 * sc, 3.4 * sc, worldIdx * 1.4);
+            pushInst(this.streetTreeCrownInst, treeCrownN++, tx + side * 0.6, 6.8 * sc, pz - 0.8, 3.2 * sc, 3.0 * sc, 3.2 * sc, worldIdx * 2.1);
+          }
+          // Compact center median trees every second block
+          if (worldIdx % 2 === 0 && treeTrunkN < 36 && treeCrownN < 94) {
+            pushInst(this.streetTreeTrunkInst, treeTrunkN++, 0, 2.5, pz, 0.55, 5.0, 0.55, worldIdx);
+            pushInst(this.streetTreeCrownInst, treeCrownN++, 0, 6.4, pz, 3.0, 2.9, 3.0, worldIdx * 0.9);
+            pushInst(this.streetTreeCrownInst, treeCrownN++, 0.2, 8.0, pz - 0.3, 2.3, 2.2, 2.3, worldIdx * 1.7);
+          }
+        }
       }
-      const rz = m.z - g.worldZ;
-      if (rz < 2 || rz > 205) {
-        v.group.visible = false;
-        continue;
+      commitInst(this.lampPoleInst, lampN);
+      commitInst(this.lampArmInst, lampN);
+      commitInst(this.lampGlobeInst, lampN);
+      commitInst(this.streetTreeTrunkInst, treeTrunkN);
+      commitInst(this.streetTreeCrownInst, treeCrownN);
+
+      // 3. Sync Non-City Movers (City mode stays clean: trees & street only, zero cars/people!)
+      for (let i = 0; i < this.vehiclePool.length; i++) {
+        const v = this.vehiclePool[i];
+        const m = g.movers[i];
+        if (fallbackEnv === 'city' || !m) {
+          v.group.visible = false;
+          continue;
+        }
+        const rz = m.z - g.worldZ;
+        if (rz < 2 || rz > 205) {
+          v.group.visible = false;
+          continue;
+        }
+        v.group.visible = true;
+        const vx = m.lane * CANYON_HALF_W * 0.78;
+        const vz = -rz;
+        v.bodyMat.color.set(fallbackEnv === 'canyon' ? (m.isTaxi ? '#ff9f1c' : '#e64739') : fallbackEnv === 'forest' ? '#5e6b62' : '#ffffff');
+        v.bodyMat.metalness = 0.15;
+        v.bodyMat.clearcoat = fallbackEnv === 'canyon' ? 0.6 : 0.1;
+        v.lower.scale.set(2.4, fallbackEnv === 'clouds' ? 0.35 : 1.1, fallbackEnv === 'canyon' ? 4.4 : 2.4);
+        v.lower.position.set(0, fallbackEnv === 'clouds' ? 12 + Math.sin(g.elapsed * 3 + m.phase) * 2 : 0.55, 0);
+        v.cabin.visible = false;
+        v.taxiSign.visible = false;
+        for (const wh of v.wheels) wh.visible = false;
+        v.frontLightL.visible = v.frontLightR.visible = v.rearLightL.visible = v.rearLightR.visible = false;
+        v.group.position.set(vx, 0, vz);
       }
-      v.group.visible = true;
-      const vx = m.lane * CANYON_HALF_W * 0.78;
-      const vz = -rz;
-      v.bodyMat.color.set(g.env === 'canyon' ? (m.isTaxi ? '#ff9f1c' : '#e64739') : g.env === 'forest' ? '#5e6b62' : '#ffffff');
-      v.bodyMat.metalness = 0.15;
-      v.bodyMat.clearcoat = g.env === 'canyon' ? 0.6 : 0.1;
-      v.lower.scale.set(2.4, g.env === 'clouds' ? 0.35 : 1.1, g.env === 'canyon' ? 4.4 : 2.4);
-      v.lower.position.set(0, g.env === 'clouds' ? 12 + Math.sin(g.elapsed * 3 + m.phase) * 2 : 0.55, 0);
-      v.cabin.visible = false;
-      v.taxiSign.visible = false;
-      for (const wh of v.wheels) wh.visible = false;
-      v.frontLightL.visible = v.frontLightR.visible = v.rearLightL.visible = v.rearLightR.visible = false;
-      v.group.position.set(vx, 0, vz);
     }
 
     // 4. Sync Golden PBR Aerial Torus Rings (batched into 1 InstancedMesh!)
@@ -980,7 +1153,7 @@ class Swing3DRenderer {
 
     // 5. Launch Platform & 3D Finish Station Portal
     const ledgeRelZ = 14 - g.worldZ;
-    this.launchPlatform.visible = ledgeRelZ > -18;
+    this.launchPlatform.visible = !vpcgReady && ledgeRelZ > -18;
     if (this.launchPlatform.visible) {
       this.launchPlatform.scale.set(CANYON_HALF_W * 1.5, 66, 12);
       this.launchPlatform.position.set(0, 33, -ledgeRelZ);
@@ -1003,10 +1176,38 @@ class Swing3DRenderer {
 
     // Composite seamlessly onto the existing 2D gameplay canvas (HUD draws cleanly on top!)
     ctx.drawImage(this.canvas, 0, 0, w, h);
+
+    // Show crisp progress pill while Vision PCG 3D world is streaming/decompressing
+    if (isVpcg && !vpcgReady) {
+      const pct = Math.round(this.visionProgress * 100);
+      const msg = this.visionError
+        ? `Vision PCG 3D 载入失败：${this.visionError}`
+        : `正在载入 Vision PCG 3D 场景 (${pct}%)…`;
+      ctx.save();
+      ctx.font = '700 13px system-ui, -apple-system, sans-serif';
+      const tw = ctx.measureText(msg).width;
+      const pw = Math.min(w - 32, tw + 28);
+      const px = (w - pw) * 0.5;
+      const py = 58;
+      ctx.fillStyle = 'rgba(10, 14, 22, 0.78)';
+      ctx.beginPath();
+      ctx.roundRect(px, py, pw, 28, 14);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = this.visionError ? '#ffb4a2' : '#d5f75a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(msg, w * 0.5, py + 14.5, pw - 16);
+      ctx.restore();
+    }
     return true;
   }
 
   dispose() {
+    this.visionSeq++;
+    this.clearVisionWorld();
     const geos = new Set();
     const mats = new Set();
     const texs = new Set();
@@ -1047,19 +1248,35 @@ class Swing3DRenderer {
 let instance = null;
 let failed = false;
 
+export function preloadSwingVisionWorld(envId) {
+  if (!isVisionPcgEnv(envId) || typeof document === 'undefined' || failed) return;
+  if (!instance) {
+    try {
+      instance = new Swing3DRenderer();
+    } catch (err) {
+      console.warn('[Swing3D preload]', err);
+      failed = true;
+      return;
+    }
+  }
+  instance.ensureVisionWorld(envId);
+}
+
 export function renderSwing3D(ctx, w, h, g) {
   if (failed || typeof document === 'undefined' || !w || !h) return false;
   if (!instance) {
     try {
       instance = new Swing3DRenderer();
-    } catch {
+    } catch (err) {
+      console.warn('[Swing3D init]', err);
       failed = true;
       return false;
     }
   }
   try {
     return instance.render(ctx, w, h, g);
-  } catch {
+  } catch (err) {
+    console.warn('[Swing3D render]', err);
     return false;
   }
 }

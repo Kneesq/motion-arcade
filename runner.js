@@ -1,5 +1,6 @@
 import {polygon, ellipse, panel} from './canvas-shapes.js';
-import {scenes, createScenery, horizonScene, drawRoadside, updateAmbientAnimals, drawAmbientAnimals, drawAnimalSprite} from './runner-world.js?v=3';
+import {scenes, createScenery, horizonScene, drawRoadside, updateAmbientAnimals, drawAmbientAnimals, drawAnimalSprite} from './runner-world.js?v=4';
+import {renderRunner3D, preloadRunnerVisionWorld, disposeRunner3D, isVisionPcgEnv} from './runner-3d.js?v=1';
 
 // Camera gestures and touch input use the same player IDs and scoring windows.
 const ink = '#343044';
@@ -18,7 +19,10 @@ function label(ctx, value, x, y, size, color = ink, align = 'left', weight = 700
 }
 
 const actionLabels = {left:'向左移', right:'向右移', jump:'跳起来', duck:'蹲下来'};
-const envIndex = {sky:0, forest:1, ocean:2, minion:3, meadow:4};
+const envIndex = {
+  sky: 0, forest: 1, ocean: 2, minion: 3, meadow: 4,
+  vpcg_valley: 5, vpcg_dark: 6, vpcg_frost: 7, vpcg_lava: 8
+};
 const gateOrders = [
   ['jump','duck','jump','duck','duck','jump','jump','duck','duck','jump','duck','jump'],
   ['duck','jump','duck','jump','jump','duck','duck','jump','jump','duck','jump','duck']
@@ -1108,6 +1112,33 @@ function drawTriadBadge(ctx, w, h, runners) {
   ctx.restore();
 }
 
+function road3DOverlay(ctx, c, view) {
+  const theme = scenes[c.scene], project = view.project;
+  const distance = c.distance;
+  const phase = distance % 1;
+  ctx.save();
+  for (let i = 16; i >= -1; i--) {
+    const a = Math.max(-0.42, i - phase), b = i + 1 - phase;
+    if (b <= a) continue;
+    const index = Math.floor(distance) + i;
+    const shade = Math.abs(index % 2);
+    const fade = clamp(1 - i / 17, 0.10, 0.72);
+    ctx.globalAlpha = fade;
+    band(ctx, project, a, b, -0.96, 0.96, theme.road[shade]);
+    for (const sign of [-1, 1]) {
+      band(ctx, project, a, b, sign * 0.94, sign * 1.02, theme.edge[shade]);
+    }
+    if (c.ids.length > 1 && shade === 0) {
+      const segs = laneSegments(c.ids.length);
+      for (let d = 0; d < segs.length - 1; d++) {
+        const mid = (segs[d].right + segs[d + 1].left) * 0.5;
+        band(ctx, project, a, b, mid - 0.015, mid + 0.015, theme.line);
+      }
+    }
+  }
+  ctx.restore();
+}
+
 function drawView(ctx,x,y,w,h,c,s,player,cameraVisible) {
   const view=projection(w,h,c,s.age,player);
   const gateZ = RUNNER_Z + (c.gateAt - s.age) * 2.25;
@@ -1118,10 +1149,22 @@ function drawView(ctx,x,y,w,h,c,s,player,cameraVisible) {
   const brokenFence = c.kind === 'jump' && (c.gateResult?.broken?.length ?? 0) > 0;
   const jumpingOverFence = c.kind === 'jump' && !brokenFence && runners.some(p => p.head < -0.35);
   const gateBehindRunner = gateZ >= RUNNER_Z || jumpingOverFence;
+  const vpcgEnv = scenes[c.scene]?.visionPcg || '';
+  const leadHead = player ? player.head : (runners.reduce((acc, p) => acc + p.head, 0) / Math.max(1, runners.length));
   ctx.save();ctx.translate(x,y);
   ctx.beginPath();ctx.rect(0,0,w,h);ctx.clip();
-  horizonScene(ctx,w,h,c,s.age,view.horizon);
-  road(ctx,w,h,c,s.age,view);
+  let rendered3D = false;
+  let vpcgStatus = null;
+  if (vpcgEnv) {
+    vpcgStatus = renderRunner3D(ctx, w, h, vpcgEnv, c.distance, s.age, leadHead, c.variant);
+    rendered3D = Boolean(vpcgStatus?.ready);
+  }
+  if (rendered3D) {
+    road3DOverlay(ctx, c, view);
+  } else {
+    horizonScene(ctx,w,h,c,s.age,view.horizon);
+    road(ctx,w,h,c,s.age,view);
+  }
   if (c.stopEvent) {
     if (hazardZ >= RUNNER_Z) drawStopHazard(ctx,w,h,c,view,s.age);
   } else {
@@ -1141,6 +1184,15 @@ function drawView(ctx,x,y,w,h,c,s,player,cameraVisible) {
   if (view.runRatio > 0.15) speedLines(ctx,w,h,s.age,view);
   pickupBurst(ctx,w,h,c,s.age,player,view);
   hud(ctx,w,h,c,s,player,false);
+  if (vpcgEnv && !rendered3D) {
+    const pct = Math.round((vpcgStatus?.progress || 0) * 100);
+    const loadMsg = vpcgStatus?.error
+      ? `3D 场景载入提示：${vpcgStatus.error}`
+      : (pct > 0 && pct < 100 ? `正在载入 Vision PCG 3D 场景 (${pct}%)…` : '正在组装 Vision PCG 3D 场景…');
+    const bw = Math.min(w - 24, 300);
+    panel(ctx, (w - bw) * 0.5, h * 0.16, bw, 30, 15, 'rgba(12, 18, 32, 0.84)', '#53c7ff');
+    label(ctx, loadMsg, w * 0.5, h * 0.16 + 15, 13, '#e2f2ff', 'center', 750);
+  }
   if (cameraVisible) drawTriadBadge(ctx, w, h, runners);
   ctx.restore();
 }
@@ -1149,7 +1201,9 @@ export const runnerGame = {
   start(options={}) {
     const count=clamp(Math.floor(options.players)||1,1,4);
     const versus=options.runnerMode==='versus' && count===2;
-    const scene=envIndex[options.runnerEnv] ?? 0;
+    const envKey = options.runnerEnv || 'meadow';
+    const scene=envIndex[envKey] ?? 0;
+    if (isVisionPcgEnv(envKey)) preloadRunnerVisionWorld(envKey);
     const players=Array.from({length:count},(_,id)=>newPlayer(id));
     game={
       players,versus,age:0,finished:false,onFinish:options.onFinish,onSfx:options.onSfx,
@@ -1232,5 +1286,8 @@ export const runnerGame = {
     if(Object.hasOwn(actionLabels,move)) s.players[id].moves[move]=s.age;
   },
   get scores() {return game?.players.map(p=>p.score) || [];},
-  stop() {game=null;}
+  stop() {
+    game=null;
+    disposeRunner3D();
+  }
 };

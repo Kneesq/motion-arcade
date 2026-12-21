@@ -25,7 +25,11 @@ self.addEventListener('fetch', event => {
   let url;
   try { url = new URL(req.url); } catch { return; }
   if (url.origin !== self.location.origin) return;
-  if (!url.pathname.includes('/vendor/mediapipe/') && !url.pathname.includes('/vendor/three/')) return;
+  if (
+    !url.pathname.includes('/vendor/mediapipe/') &&
+    !url.pathname.includes('/vendor/three/') &&
+    !url.pathname.includes('/vendor/visionpcg/')
+  ) return;
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);

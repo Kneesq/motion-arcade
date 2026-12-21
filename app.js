@@ -1,7 +1,7 @@
 import {MotionTracker} from './tracker.js?v=14';
 import {balloonGame, balloonPalette} from './arcade.js?v=3';
-import {runnerGame} from './runner.js?v=7';
-import {mountGameOptions} from './game-options.js?v=18';
+import {runnerGame} from './runner.js?v=8';
+import {mountGameOptions} from './game-options.js?v=19';
 import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=15';
 import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=15';
 import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=19';
@@ -9,7 +9,7 @@ import {duelGame} from './duel.js?v=4';
 import {adventureGame} from './adventure.js?v=3';
 import {smallMagicGame} from './small-magic.js?v=4';
 import {fishingGame} from './fishing.js?v=4';
-import {swingGame} from './swing.js?v=17';
+import {swingGame} from './swing.js?v=18';
 import {dodgeXGame} from './dodgex.js?v=1';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 import {createGestureController} from './gesture-cursor.js?v=2';
@@ -19,13 +19,13 @@ const icon = name => '<svg aria-hidden="true"><use href="#i-' + name + '"/></svg
 const games = [
   {id:'balloon', title:'气球爆破', en:'BALLOON POP', tag:'反应挑战', detail:'挥动双手，戳破从天而降的气球、泡泡与小黄人！', short:'戳破气球、泡泡与小黄人，多人还可挑战专属颜色。', meta:'动作捕捉', game:balloonGame},
   {id:'dance', title:'节拍舞台', en:'BEAT STUDIO', tag:'音乐节奏', detail:'上传喜欢的歌，用 18 种动作编排自己的舞步。', short:'跟拍横划、摆手、跳跃、深蹲，自由组合舞步。', meta:'自由编舞', game:danceGame},
-  {id:'runner', title:'冒险跑酷', en:'RUSH RUN', tag:'冒险闯关', detail:'第一视角跑过奇幻草原、天空、森林、海洋或小黄人乐园，跳起与下蹲越障！', short:'第一视角跑酷，含奇幻草原油画风、天空、森林、海洋与小黄人乐园。', meta:'第一视角', game:runnerGame},
+  {id:'runner', title:'冒险跑酷', en:'RUSH RUN', tag:'冒险闯关', detail:'第一视角跑过奇幻草原、天空、森林、海洋、小黄人乐园，更内置 4 大 Vision PCG 实时 3D 森林/雪峰/火山世界，跳起与下蹲越障！', short:'第一视角跑酷，含 4 大 Vision PCG 实时 3D 世界及奇幻草原、天空、森林、海洋、小黄人乐园！', meta:'3D 实景跑酷', game:runnerGame},
   {id:'freestyle', title:'自由热舞', en:'FREE DANCE', tag:'自由舞动', detail:'上传喜欢的歌曲，手脚自带闪亮小星星与流星拖尾，横屏左右黑边同步热舞虚影与喝彩提示，完全不遮挡相机画面！', short:'手脚流星随舞得分，横屏左右黑边虚影伴舞与喝彩提示，零遮挡！', meta:'自由热舞', game:freestyleGame, art:'assets/freestyle.svg'},
   {id:'duel', title:'魔法对决', en:'MAGIC DUEL', tag:'雷火对战', detail:'左边雷电法师 vs 右边烈焰法师！追踪画面内棒子最高点，大幅度挥动发射慢速雷电或烈焰；双方魔法碰撞后快速晃动魔杖互相推挤，推到对手位置即可引爆！', short:'街霸风血条雷火魔法对战，大幅挥动施法并碰撞推挤引爆。', meta:'雷火对决', playersLabel:'1–2 人', game:duelGame, art:'assets/duel.svg'},
   {id:'adventure', title:'魔法冒险', en:'MAGIC ADVENTURE', tag:'魔杖绘阵', detail:'油画风魔法草原绘阵！挥动魔法棒画出随机魔法图案，2人以上自动按人数分区（如左右各一），先画完得分，全员完成后进入下一关！', short:'油画草原魔杖绘阵，多人按人数分区竞速，先画完得分、全员结束进下一关。', meta:'多人绘阵', game:adventureGame, art:'assets/adventure.svg?v=2'},
   {id:'smallmagic', title:'奇幻魔法', en:'SMALL MAGIC', tag:'五指施法', detail:'实时识别 5 支手指与手掌骨骼！在油画风阳光魔法草原中，用单指、双指、握拳举高/下压、张掌与弹指释放 6 大炫酷魔法，还可按 R 重置草原或挑战烈日巨人 Boss！', short:'精准识别 5 支手指骨骼！油画风阳光草原五指施法与烈日巨人 Boss 战。', meta:'五指追踪', playersLabel:'1–2 手', game:smallMagicGame, art:'assets/small-magic.svg?v=2'},
   {id:'fishing', title:'钓鱼大赛', en:'FISHING RUSH', tag:'抢竿竞速', detail:'每局 3-2-1 倒数开钓！盯紧水面浮球，一旦下沉立刻往上拉竿，谁先拉起就能展示大龙虾、大红蟹、珍珠扇贝、黄金锦鲤等随机海鲜战利品并收入口袋！', short:'3-2-1 倒数开钓！浮球下沉抢先拉竿，随机钓起大鱼与海鲜战利品装入口袋。', meta:'反应抢竿', playersLabel:'1–4 人', game:fishingGame, art:'assets/fishing.svg'},
-  {id:'swing', title:'高空穿梭', en:'SKY SWING', tag:'蛛丝荡跃', detail:'支持单人与双人同屏（双人跌落后短暂停顿自动复活继续冲刺）！可选高楼大厦、森林、峡谷河上、云上 4 大场景及 5000m / 7000m / 9000m 终点站！', short:'4 大高空场景、5000/7000/9000m 终点站，双人跌落自动复活继续穿梭！', meta:'举手射绳', playersLabel:'1–2 人', game:swingGame, art:'assets/swing.svg'},
+  {id:'swing', title:'高空穿梭', en:'SKY SWING', tag:'蛛丝荡跃', detail:'支持单人与双人同屏（双人跌落后自动复活继续冲刺）！除高楼、森林、峡谷、云上外，全新接入 4 大 Vision PCG 实时 3D 地形世界及 5000m / 7000m / 9000m 终点站！', short:'8 大高空 3D 场景（含 4 大 Vision PCG 3D 世界），5000/7000/9000m 终点站，双人自动复活！', meta:'举手射绳', playersLabel:'1–2 人', game:swingGame, art:'assets/swing.svg'},
   {id:'dodgex', title:'躲避红叉', en:'DODGE THE X', tag:'抓拍躲避', detail:'相机开启后倒数 3-2-1，屏幕随机弹出 3 个危险红叉并倒数 5 秒！时间到立刻咔嚓拍照定格，照片里被红叉遮到的人即刻输掉游戏！', short:'3-2-1 后随机出现 3 个红叉，5 秒内闪避并抓拍定格，被 X 遮到就输！', meta:'拍照判定', playersLabel:'1–4 人', game:dodgeXGame, art:'assets/dodgex.svg'}
 ];
 const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动',cast:'施放法术',drop:'收招',trace:'魔杖描线',skip:'换一个图案',next:'切换法术',growth:'重置草原',pull:'向上拉竿！',webleft:'🕸 左手射绳',webboth:'⚡ 双手齐发',webright:'🕸 右手射绳'};
@@ -790,7 +790,7 @@ window.addEventListener('pagehide',() => { if (phase !== 'lobby') lobby(); });
 // disk cache on repeat visits, and warm up the Pose model silently once the lobby finishes painting.
 if (globalThis.isSecureContext) {
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=2', {scope: './'}).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=3', {scope: './'}).catch(() => {});
   }
   const startIdlePreload = () => {
     if (phase !== 'lobby' || navigator.connection?.saveData) return;

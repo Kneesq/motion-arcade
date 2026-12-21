@@ -19,7 +19,7 @@ function loadPreferences() {
     playerColors.push(paletteKeys.includes(key) && !playerColors.includes(key)
       ? key : paletteKeys.find(candidate => !playerColors.includes(candidate)));
   }
-  const runnerEnv = ['sky', 'forest', 'ocean', 'minion', 'meadow'].includes(saved?.runnerEnv) ? saved.runnerEnv : 'meadow';
+  const runnerEnv = ['sky', 'forest', 'ocean', 'minion', 'meadow', 'vpcg_valley', 'vpcg_dark', 'vpcg_frost', 'vpcg_lava'].includes(saved?.runnerEnv) ? saved.runnerEnv : 'meadow';
   const savedBgm = typeof saved?.bgm === 'string' ? saved.bgm : '';
   const bgm = (bgmChoices.includes(savedBgm) || savedBgm.startsWith('cloud:')) ? savedBgm : 'auto';
   const skin = ['balloon', 'bubble', 'minion'].includes(saved?.skin) ? saved.skin : 'balloon';
@@ -28,7 +28,7 @@ function loadPreferences() {
   const smallMagicMode = saved?.smallMagicMode === 'boss' ? 'boss' : 'sandbox';
   const smallMagicDifficulty = ['easy', 'normal', 'hard'].includes(saved?.smallMagicDifficulty) ? saved.smallMagicDifficulty : 'normal';
   const swingMode = saved?.swingMode === 'coop' ? 'coop' : 'solo';
-  const swingEnv = ['city', 'forest', 'canyon', 'clouds'].includes(saved?.swingEnv) ? saved.swingEnv : 'city';
+  const swingEnv = ['city', 'forest', 'canyon', 'clouds', 'vpcg_valley', 'vpcg_dark', 'vpcg_frost', 'vpcg_lava'].includes(saved?.swingEnv) ? saved.swingEnv : 'city';
   const swingDistance = ['5000', '7000', '9000'].includes(String(saved?.swingDistance)) ? String(saved.swingDistance) : '5000';
   return {
     skin,
@@ -78,13 +78,17 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
       <div class="go-player-grid"></div>
     </fieldset>
     <fieldset data-setting="runnerEnv">
-      <legend>跑酷环境</legend>
+      <legend>跑酷环境（含 Vision PCG 3D 世界）</legend>
       <div class="segments">
         <button type="button" data-choice="meadow">奇幻草原</button>
         <button type="button" data-choice="sky">天空</button>
         <button type="button" data-choice="forest">森林</button>
         <button type="button" data-choice="ocean">海洋</button>
         <button type="button" data-choice="minion">小黄人</button>
+        <button type="button" data-choice="vpcg_valley">🌲 3D森林山谷</button>
+        <button type="button" data-choice="vpcg_dark">🌙 3D幽暗森林</button>
+        <button type="button" data-choice="vpcg_frost">❄️ 3D极光雪峰</button>
+        <button type="button" data-choice="vpcg_lava">🌋 3D熔岩火山</button>
       </div>
     </fieldset>
     <fieldset data-setting="runnerMode">
@@ -132,12 +136,16 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
       </div>
     </fieldset>
     <fieldset data-setting="swingEnv">
-      <legend>穿梭场景</legend>
+      <legend>穿梭场景（含 Vision PCG 3D 世界）</legend>
       <div class="segments">
         <button type="button" data-choice="city">高楼大厦</button>
         <button type="button" data-choice="forest">森林</button>
         <button type="button" data-choice="canyon">峡谷河上</button>
         <button type="button" data-choice="clouds">云上</button>
+        <button type="button" data-choice="vpcg_valley">🌲 3D森林山谷</button>
+        <button type="button" data-choice="vpcg_dark">🌙 3D幽暗森林</button>
+        <button type="button" data-choice="vpcg_frost">❄️ 3D极光雪峰</button>
+        <button type="button" data-choice="vpcg_lava">🌋 3D熔岩火山</button>
       </div>
     </fieldset>
     <fieldset data-setting="swingDistance">
