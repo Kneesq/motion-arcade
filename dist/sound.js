@@ -708,7 +708,8 @@ const nurserySongs = {
     ]
   },
   jingle: {
-    label: '铃儿响叮当',
+    label: '🎄 铃儿响叮当',
+    christmas: true,
     bpm: 146,
     bass: [48, 48, 48, 48, 41, 48, 43, 43, 48, 48, 48, 48, 41, 48, 43, 48],
     notes: [
@@ -720,6 +721,90 @@ const nurserySongs = {
       [64,1],[67,1],[60,1.5],[62,.5],[64,4],
       [65,1],[65,1],[65,1.5],[65,.5],[65,1],[64,1],[64,1],[64,.5],[64,.5],
       [67,1],[67,1],[65,1],[62,1],[60,4]
+    ]
+  },
+  merryxmas: {
+    label: '🎄 祝你圣诞快乐',
+    christmas: true,
+    beatsPerBar: 3,
+    bpm: 144,
+    bass: [48, 45, 50, 43, 40, 45, 41, 48, 48, 47, 45, 43, 48, 43, 41, 48],
+    notes: [
+      [67,1],[72,1],[72,.5],[74,.5],[72,.5],[71,.5],
+      [69,1],[69,1],[69,1],[74,1],[74,.5],[76,.5],[74,.5],[72,.5],
+      [71,1],[67,1],[67,1],[76,1],[76,.5],[77,.5],[76,.5],[74,.5],
+      [72,1],[69,1],[67,.5],[67,.5],[69,1],[74,1],[71,1],
+      [72,2],[67,1],[72,1],[72,1],[72,1],
+      [71,2],[71,1],[72,1],[71,1],[69,1],
+      [67,2],[74,1],[76,1],[74,1],[72,1],
+      [79,1],[67,1],[67,.5],[67,.5],[69,1],[74,1],[71,1],
+      [72,2]
+    ]
+  },
+  deckhalls: {
+    label: '🎄 欢庆圣诞',
+    christmas: true,
+    bpm: 146,
+    bass: [41, 41, 46, 48, 41, 41, 46, 41, 48, 41, 46, 48, 41, 41, 46, 41],
+    notes: [
+      [72,1.5],[70,.5],[69,1],[67,1],[65,1],[67,1],[69,1],[65,1],
+      [67,.5],[69,.5],[70,.5],[67,.5],[69,1.5],[67,.5],[65,1],[64,1],[65,2],
+      [72,1.5],[70,.5],[69,1],[67,1],[65,1],[67,1],[69,1],[65,1],
+      [67,.5],[69,.5],[70,.5],[67,.5],[69,1.5],[67,.5],[65,1],[64,1],[65,2],
+      [67,1.5],[69,.5],[70,1],[67,1],[69,1.5],[70,.5],[72,1],[67,1],
+      [69,.5],[70,.5],[72,1],[74,.5],[76,.5],[77,1],[76,1],[74,1],[72,2],
+      [72,1.5],[70,.5],[69,1],[67,1],[65,1],[67,1],[69,1],[65,1],
+      [74,.5],[74,.5],[74,.5],[74,.5],[72,1.5],[70,.5],[69,1],[67,1],[65,2]
+    ]
+  },
+  xmastree: {
+    label: '🎄 圣诞树',
+    christmas: true,
+    beatsPerBar: 3,
+    bpm: 126,
+    bass: [41, 41, 48, 41, 41, 41, 48, 41, 46, 46, 48, 41, 41, 41, 48, 41],
+    notes: [
+      [60,1],[65,.75],[65,.25],[65,1],[67,1],
+      [69,.75],[69,.25],[69,1.5],[69,.5],[67,.5],[69,.5],
+      [70,1],[64,1],[67,1],[65,1],[0,1],[60,1],
+      [65,.75],[65,.25],[65,1],[67,1],
+      [69,.75],[69,.25],[69,1.5],[69,.5],[67,.5],[69,.5],
+      [70,1],[64,1],[67,1],[65,1],[0,1],[72,1],
+      [72,.5],[69,.5],[74,1.5],[72,.5],[72,.5],[70,.5],
+      [70,1.5],[70,.5],[70,.5],[67,.5],[72,1.5],[70,.5],[70,.5],[69,.5],
+      [69,1],[0,1],[60,1],
+      [65,.75],[65,.25],[65,1],[67,1],
+      [69,.75],[69,.25],[69,1.5],[69,.5],[67,.5],[69,.5],
+      [70,1],[64,1],[67,1],[65,2]
+    ]
+  },
+  joyworld: {
+    label: '🎄 普世欢腾',
+    christmas: true,
+    bpm: 138,
+    bass: [48, 43, 41, 48, 41, 43, 48, 48, 48, 48, 48, 48, 43, 43, 43, 48, 41, 43, 48],
+    notes: [
+      [72,2],[71,1.5],[69,.5],[67,3],[65,1],[64,2],[62,2],[60,3],[67,1],
+      [69,3],[69,1],[71,3],[71,1],[72,3],[72,1],[72,1],[71,1],[69,1],[67,1],
+      [67,1.5],[65,.5],[64,1],[72,1],[72,1],[71,1],[69,1],[67,1],[67,1.5],[65,.5],[64,1],[64,1],
+      [64,1],[64,1],[64,1],[64,.5],[65,.5],[67,3],[65,.5],[64,.5],
+      [62,1],[62,1],[62,1],[62,.5],[64,.5],[65,3],[64,.5],[62,.5],
+      [64,1],[72,2],[69,1],[67,1.5],[65,.5],[64,1],[65,1],[64,2],[62,2],[60,4]
+    ]
+  },
+  silentnight: {
+    label: '🎄 平安夜',
+    christmas: true,
+    beatsPerBar: 3,
+    bpm: 114,
+    bass: [48, 48, 48, 48, 43, 43, 48, 48, 41, 41, 48, 48, 41, 41, 48, 48, 43, 43, 48, 48, 48, 43, 48, 48],
+    notes: [
+      [67,1.5],[69,.5],[67,1],[64,3],[67,1.5],[69,.5],[67,1],[64,3],
+      [74,2],[74,1],[71,3],[72,2],[72,1],[67,3],
+      [69,2],[69,1],[72,1.5],[71,.5],[69,1],[67,1.5],[69,.5],[67,1],[64,3],
+      [69,2],[69,1],[72,1.5],[71,.5],[69,1],[67,1.5],[69,.5],[67,1],[64,3],
+      [74,2],[74,1],[77,1.5],[74,.5],[71,1],[72,3],[76,3],
+      [72,1.5],[67,.5],[64,1],[67,1.5],[65,.5],[62,1],[60,3],[60,3]
     ]
   },
   oldmac: {
@@ -818,7 +903,11 @@ const nurserySongs = {
   }
 };
 const songOrder = Object.keys(nurserySongs);
-export const nurserySongList = songOrder.map(key => ({key, label: nurserySongs[key].label}));
+export const nurserySongList = songOrder.map(key => ({
+  key,
+  label: nurserySongs[key].label,
+  christmas: Boolean(nurserySongs[key].christmas)
+}));
 const songTotalBeats = Object.fromEntries(
   songOrder.map(key => [key, nurserySongs[key].notes.reduce((sum, [, beats]) => sum + beats, 0)])
 );
@@ -860,10 +949,30 @@ function playHat(start) {
   playSource(snap, start, 0.032, 0.09, filter);
 }
 
-function playSynthLead(start, duration, midi) {
+function playSleighBell(start) {
+  // Crisp festive sleigh-bell shimmer (high metallic chime + soft bell jingle)
+  const snap = context.createBufferSource();
+  snap.buffer = popNoise;
+  const filter = context.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(5600, start);
+  filter.Q.value = 3.2;
+  playSource(snap, start, 0.065, 0.14, filter);
+  tone(start, 0.09, 2637, 2637, 0.045, 'sine');
+  tone(start, 0.075, 3520, 3520, 0.035, 'sine');
+}
+
+function playSynthLead(start, duration, midi, festive = false) {
   if (!midi) return;
   const hz = midiHz(midi);
-  const len = Math.min(duration * 0.80, 0.42);
+  const len = Math.min(duration * 0.82, festive ? 0.52 : 0.42);
+  if (festive) {
+    // Bright holiday glockenspiel / celesta sparkle layered over warm triangle melody
+    tone(start, len, hz, hz, 0.19, 'triangle');
+    tone(start, Math.min(len * 0.85, 0.34), hz * 2, hz * 2, 0.085, 'sine');
+    tone(start, Math.min(len * 0.45, 0.16), hz * 3, hz * 3, 0.032, 'sine');
+    return;
+  }
   const osc = context.createOscillator();
   osc.type = 'sawtooth';
   osc.frequency.setValueAtTime(hz, start);
@@ -876,8 +985,8 @@ function playSynthLead(start, duration, midi) {
   tone(start, Math.min(len * 0.7, 0.22), hz * 2, hz * 2, 0.045, 'sine');
 }
 
-function playBassPulse(start, stepDuration, song, step) {
-  const bar = Math.floor(step / 8);
+function playBassPulse(start, stepDuration, song, step, stepsPerBar = 8) {
+  const bar = Math.floor(step / stepsPerBar);
   const root = song.bass[bar % song.bass.length];
   const octave = step % 2 === 1 ? 12 : 0;
   tone(start, stepDuration * 0.85, midiHz(root + octave), midiHz(root + octave), step % 2 === 0 ? 0.15 : 0.09, 'triangle');
@@ -906,14 +1015,29 @@ function scheduleBgm() {
     const song = nurserySongs[key] || nurserySongs.babyshark;
     const beatSec = 60 / song.bpm;
     const eighthSec = beatSec * 0.5;
+    const stepsPerBar = (song.beatsPerBar || 4) * 2;
+    const festive = Boolean(song.christmas);
     const drumLimit = Math.min(horizon, bgmSongEndTime - 0.001);
 
     while (bgmDrumTime < drumLimit) {
-      const step = bgmDrumStep % 8;
-      if (step % 2 === 0) playKick(bgmDrumTime);
-      if (step === 2 || step === 6) playClap(bgmDrumTime);
-      if (step % 2 === 1) playHat(bgmDrumTime);
-      playBassPulse(bgmDrumTime, eighthSec, song, bgmDrumStep);
+      const step = bgmDrumStep % stepsPerBar;
+      if (stepsPerBar === 6) {
+        // 3/4 Holiday Waltz groove (OOM-pah-pah + sleigh bells!)
+        if (step === 0) playKick(bgmDrumTime);
+        if (step === 2 || step === 4) {
+          if (festive) playSleighBell(bgmDrumTime);
+          else playClap(bgmDrumTime);
+        }
+        if (step % 2 === 1 && !festive) playHat(bgmDrumTime);
+      } else {
+        if (step % 2 === 0) playKick(bgmDrumTime);
+        if (step === 2 || step === 6) playClap(bgmDrumTime);
+        if (step % 2 === 1) {
+          if (festive) playSleighBell(bgmDrumTime);
+          else playHat(bgmDrumTime);
+        }
+      }
+      playBassPulse(bgmDrumTime, eighthSec, song, bgmDrumStep, stepsPerBar);
       bgmDrumTime += eighthSec;
       bgmDrumStep++;
     }
@@ -921,7 +1045,7 @@ function scheduleBgm() {
     if (bgmNextTime >= horizon) break;
     const [midi, beats] = song.notes[bgmNoteIndex];
     const sec = beats * beatSec;
-    playSynthLead(bgmNextTime, sec, midi);
+    playSynthLead(bgmNextTime, sec, midi, festive);
     bgmNextTime += sec;
     bgmNoteIndex++;
     if (bgmNoteIndex >= song.notes.length) {

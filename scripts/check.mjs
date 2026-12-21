@@ -738,4 +738,65 @@ check('VisionPCG.js decodes, assembles, samples terrain, updates & disposes all 
   }
 });
 
+const runnerMod = await import(pathToFileURL(path.join(distDir, 'runner.js')).href);
+check('runner locks avatar horizontally on track (jump/duck only), tracker focuses main player, Dodge X is smaller & Christmas BGM songs exist', () => {
+  // 1. Runner ignores horizontal lean/left/right and only moves vertically for jump & duck
+  runnerMod.runnerGame.start({players: 1, runnerEnv: 'meadow'});
+  runnerMod.runnerGame.action(0, 'left');
+  runnerMod.runnerGame.update({
+    dt: 0.05,
+    players: [{id: 0, gestures: {left: true, right: false, jump: false, duck: false}, triad: {jumpLevel: 0.08, duckLevel: 0.05, state: 'idle'}}]
+  });
+  let st = runnerMod.runnerGame._stateForTest;
+  assert.equal(st.players[0].lean, 0, 'runner avatar must stay fixed horizontally on the track');
+  assert.equal(st.players[0].head, 0, 'small standing jitter below deadzone must keep runner steady');
+  for (let i = 0; i < 8; i++) {
+    runnerMod.runnerGame.update({
+      dt: 0.05,
+      players: [{id: 0, gestures: {left: true, right: false, jump: true, duck: false}, triad: {jumpLevel: 1, duckLevel: 0, state: 'jump'}}]
+    });
+  }
+  st = runnerMod.runnerGame._stateForTest;
+  assert.equal(st.players[0].lean, 0, 'runner must still stay fixed horizontally while jumping');
+  assert.ok(st.players[0].head < -0.6, 'jump must lift runner vertically');
+  for (let i = 0; i < 20; i++) {
+    runnerMod.runnerGame.update({
+      dt: 0.05,
+      players: [{id: 0, gestures: {left: false, right: true, jump: false, duck: true}, triad: {jumpLevel: 0, duckLevel: 1, state: 'duck'}}]
+    });
+  }
+  st = runnerMod.runnerGame._stateForTest;
+  assert.equal(st.players[0].lean, 0, 'runner must stay fixed horizontally while ducking');
+  assert.ok(st.players[0].head > 0.6, 'duck must crouch runner vertically');
+  runnerMod.runnerGame.stop();
+
+  // 2. MotionTracker focuses on prominent centered foreground player when extra edge pose exists
+  const tr = new trackerMod.MotionTracker({});
+  const bgTiny = {
+    center: {x: 0.08, y: 0.50}, height: 0.08, width: 0.04,
+    nose: {x: 0.08, y: 0.44, score: 0.6},
+    leftShoulder: {x: 0.06, y: 0.47, score: 0.6}, rightShoulder: {x: 0.10, y: 0.47, score: 0.6},
+    leftFoot: {x: 0, y: 0, score: 0}, rightFoot: {x: 0, y: 0, score: 0}
+  };
+  const mainPlayer = {
+    center: {x: 0.50, y: 0.52}, height: 0.30, width: 0.18,
+    nose: {x: 0.50, y: 0.30, score: 0.96},
+    leftShoulder: {x: 0.41, y: 0.38, score: 0.96}, rightShoulder: {x: 0.59, y: 0.38, score: 0.96},
+    leftFoot: {x: 0, y: 0, score: 0}, rightFoot: {x: 0, y: 0, score: 0}
+  };
+  tr.update([bgTiny, mainPlayer], 1, 1000);
+  assert.equal(tr.players.length, 1);
+  assert.ok(Math.abs(tr.players[0].center.x - 0.50) < 0.01, 'tracker must focus on prominent main player instead of edge bystander');
+
+  // 3. Dodge the X boxes are compact (< 130px at 1280x720)
+  const ext = dodgeXMod.getBoxExtents(1280, 720);
+  assert.ok(ext.px >= 62 && ext.px <= 130, `Dodge X box should be compact (got ${ext.px}px)`);
+
+  // 4. Christmas songs are available in nurserySongList for game BGM
+  const xmasKeys = soundMod.nurserySongList.filter(s => s.christmas).map(s => s.key);
+  for (const k of ['jingle', 'merryxmas', 'deckhalls', 'xmastree', 'joyworld', 'silentnight']) {
+    assert.ok(xmasKeys.includes(k), `Missing Christmas BGM song: ${k}`);
+  }
+});
+
 console.log(`\nAll ${passed} checks passed.`);
