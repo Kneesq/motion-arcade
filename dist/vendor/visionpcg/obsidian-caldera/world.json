@@ -1,0 +1,3598 @@
+{
+  "format": "vision-pcg/1",
+  "name": "Obsidian Caldera",
+  "units": "meters",
+  "up": "Y",
+  "recipe": {
+    "template": "obsidian-caldera",
+    "version": 8,
+    "seed": 1971753128,
+    "settings": {
+      "size": 128,
+      "distribution": 0,
+      "seed": 1971753128,
+      "height": 52,
+      "scale": 108,
+      "roughness": 74,
+      "smoothing": 18,
+      "rivers": 2,
+      "riverWidth": 9,
+      "depth": 3,
+      "bends": 70,
+      "roads": 1,
+      "roadWidth": 3,
+      "turns": 56,
+      "branches": 1,
+      "trees": 2400,
+      "forest": 48,
+      "bushes": 32,
+      "grass": 42,
+      "flowers": 28,
+      "lavaVents": 28,
+      "birds": 20,
+      "butterflies": 22,
+      "rocks": 780,
+      "stone": 44,
+      "mineral": 30,
+      "wood": 14,
+      "fallingLeaves": 90,
+      "flowerPollen": 95,
+      "waterfallSpray": 90,
+      "forestWisps": 75,
+      "crystalSpores": 80,
+      "canopyGold": 60,
+      "prismaticMist": 45,
+      "particleGlow": 92
+    }
+  },
+  "materials": {
+    "Terrain": {
+      "roughness": 0.94
+    },
+    "Bedrock": {
+      "roughness": 0.8,
+      "double": true
+    },
+    "Rivers": {
+      "roughness": 0.39,
+      "double": true
+    },
+    "Roads": {
+      "roughness": 1,
+      "offset": -2
+    },
+    "Objects": {
+      "roughness": 0.86,
+      "double": true
+    },
+    "Rock": {
+      "roughness": 0.8,
+      "double": true
+    },
+    "Stone": {
+      "roughness": 0.88,
+      "double": true
+    },
+    "Wood": {
+      "roughness": 0.85,
+      "double": true
+    },
+    "Trees": {
+      "roughness": 0.89,
+      "double": true
+    },
+    "Meadow": {
+      "roughness": 0.82,
+      "double": true
+    },
+    "Iris": {
+      "roughness": 0.65,
+      "double": true
+    },
+    "Glassbell": {
+      "roughness": 0.24,
+      "double": true
+    },
+    "Plume": {
+      "roughness": 0.78,
+      "double": true
+    },
+    "Down": {
+      "roughness": 0.89,
+      "double": true
+    },
+    "Foxfire": {
+      "roughness": 0.86,
+      "double": true
+    },
+    "Mineral": {
+      "roughness": 0.76,
+      "double": true
+    },
+    "Glow": {
+      "roughness": 0.65,
+      "double": true
+    },
+    "Crystal": {
+      "roughness": 0.17,
+      "double": true
+    }
+  },
+  "chunks": [
+    {
+      "id": "0:0",
+      "x": 0,
+      "z": 0,
+      "size": 128,
+      "counts": {
+        "trees": 207,
+        "bushes": 112,
+        "grass": 5090,
+        "flowers": 332,
+        "lavaVents": 3,
+        "stone": 44,
+        "mineral": 30,
+        "wood": 14,
+        "rocks": 780
+      },
+      "surfaces": {
+        "Terrain": {
+          "position": {
+            "arrayType": "f32",
+            "offset": 0,
+            "length": 49923
+          },
+          "normal": {
+            "arrayType": "f32",
+            "offset": 199692,
+            "length": 49923
+          },
+          "color": {
+            "arrayType": "f32",
+            "offset": 399384,
+            "length": 49923
+          },
+          "uv": {
+            "arrayType": "f32",
+            "offset": 599076,
+            "length": 33282
+          },
+          "index": {
+            "arrayType": "u32",
+            "offset": 732204,
+            "length": 98304
+          },
+          "turf": {
+            "arrayType": "f32",
+            "offset": 1125420,
+            "length": 33282
+          }
+        },
+        "Rivers": {
+          "position": {
+            "arrayType": "f32",
+            "offset": 1258548,
+            "length": 49194
+          },
+          "normal": {
+            "arrayType": "f32",
+            "offset": 1455324,
+            "length": 49194
+          },
+          "color": {
+            "arrayType": "f32",
+            "offset": 1652100,
+            "length": 49194
+          },
+          "uv": {
+            "arrayType": "f32",
+            "offset": 1848876,
+            "length": 32796
+          },
+          "flow": {
+            "arrayType": "f32",
+            "offset": 1980060,
+            "length": 16398
+          }
+        },
+        "Roads": {
+          "position": {
+            "arrayType": "f32",
+            "offset": 2045652,
+            "length": 11025
+          },
+          "normal": {
+            "arrayType": "f32",
+            "offset": 2089752,
+            "length": 11025
+          },
+          "color": {
+            "arrayType": "f32",
+            "offset": 2133852,
+            "length": 11025
+          },
+          "uv": {
+            "arrayType": "f32",
+            "offset": 2177952,
+            "length": 7350
+          }
+        }
+      },
+      "instances": {
+        "trees/7": {
+          "arrayType": "f32",
+          "offset": 2207352,
+          "length": 108
+        },
+        "trees/2": {
+          "arrayType": "f32",
+          "offset": 2207784,
+          "length": 48
+        },
+        "trees/3": {
+          "arrayType": "f32",
+          "offset": 2207976,
+          "length": 246
+        },
+        "trees/1": {
+          "arrayType": "f32",
+          "offset": 2208960,
+          "length": 216
+        },
+        "trees/5": {
+          "arrayType": "f32",
+          "offset": 2209824,
+          "length": 342
+        },
+        "trees/0": {
+          "arrayType": "f32",
+          "offset": 2211192,
+          "length": 66
+        },
+        "trees/4": {
+          "arrayType": "f32",
+          "offset": 2211456,
+          "length": 72
+        },
+        "trees/6": {
+          "arrayType": "f32",
+          "offset": 2211744,
+          "length": 144
+        },
+        "bushes/2": {
+          "arrayType": "f32",
+          "offset": 2212320,
+          "length": 114
+        },
+        "bushes/1": {
+          "arrayType": "f32",
+          "offset": 2212776,
+          "length": 108
+        },
+        "bushes/0": {
+          "arrayType": "f32",
+          "offset": 2213208,
+          "length": 348
+        },
+        "bushes/3": {
+          "arrayType": "f32",
+          "offset": 2214600,
+          "length": 102
+        },
+        "grass/1": {
+          "arrayType": "f32",
+          "offset": 2215008,
+          "length": 8430
+        },
+        "grass/3": {
+          "arrayType": "f32",
+          "offset": 2248728,
+          "length": 3624
+        },
+        "grass/2": {
+          "arrayType": "f32",
+          "offset": 2263224,
+          "length": 14658
+        },
+        "grass/0": {
+          "arrayType": "f32",
+          "offset": 2321856,
+          "length": 3828
+        },
+        "flowers/0": {
+          "arrayType": "f32",
+          "offset": 2337168,
+          "length": 282
+        },
+        "flowers/2": {
+          "arrayType": "f32",
+          "offset": 2338296,
+          "length": 690
+        },
+        "flowers/3": {
+          "arrayType": "f32",
+          "offset": 2341056,
+          "length": 396
+        },
+        "flowers/1": {
+          "arrayType": "f32",
+          "offset": 2342640,
+          "length": 624
+        },
+        "lavaVents/0": {
+          "arrayType": "f32",
+          "offset": 2345136,
+          "length": 18
+        },
+        "stone/2": {
+          "arrayType": "f32",
+          "offset": 2345208,
+          "length": 72
+        },
+        "stone/0": {
+          "arrayType": "f32",
+          "offset": 2345496,
+          "length": 78
+        },
+        "stone/1": {
+          "arrayType": "f32",
+          "offset": 2345808,
+          "length": 66
+        },
+        "stone/3": {
+          "arrayType": "f32",
+          "offset": 2346072,
+          "length": 48
+        },
+        "mineral/1": {
+          "arrayType": "f32",
+          "offset": 2346264,
+          "length": 60
+        },
+        "mineral/3": {
+          "arrayType": "f32",
+          "offset": 2346504,
+          "length": 42
+        },
+        "mineral/0": {
+          "arrayType": "f32",
+          "offset": 2346672,
+          "length": 24
+        },
+        "mineral/2": {
+          "arrayType": "f32",
+          "offset": 2346768,
+          "length": 54
+        },
+        "wood/3": {
+          "arrayType": "f32",
+          "offset": 2346984,
+          "length": 42
+        },
+        "wood/2": {
+          "arrayType": "f32",
+          "offset": 2347152,
+          "length": 36
+        },
+        "wood/1": {
+          "arrayType": "f32",
+          "offset": 2347296,
+          "length": 6
+        },
+        "rocks/3": {
+          "arrayType": "f32",
+          "offset": 2347320,
+          "length": 1104
+        },
+        "rocks/0": {
+          "arrayType": "f32",
+          "offset": 2351736,
+          "length": 996
+        },
+        "rocks/1": {
+          "arrayType": "f32",
+          "offset": 2355720,
+          "length": 1530
+        },
+        "rocks/2": {
+          "arrayType": "f32",
+          "offset": 2361840,
+          "length": 1050
+        }
+      },
+      "details": {
+        "shingle": {
+          "arrayType": "f32",
+          "offset": 2366040,
+          "length": 8538
+        },
+        "gravel": {
+          "arrayType": "f32",
+          "offset": 2400192,
+          "length": 366
+        },
+        "litter": {
+          "arrayType": "f32",
+          "offset": 2401656,
+          "length": 9744
+        }
+      }
+    }
+  ],
+  "models": {
+    "trees/7": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 2440632,
+        "length": 17076
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 2508936,
+        "length": 17076
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 2577240,
+        "length": 17076
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 2645544,
+        "length": 15957
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 2709372,
+        "length": 11384
+      }
+    },
+    "trees/2": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 2754908,
+        "length": 17199
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 2823704,
+        "length": 17199
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 2892500,
+        "length": 17199
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 2961296,
+        "length": 15519
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 3023372,
+        "length": 11466
+      }
+    },
+    "trees/3": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 3069236,
+        "length": 17103
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 3137648,
+        "length": 17103
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 3206060,
+        "length": 17103
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 3274472,
+        "length": 15708
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 3337304,
+        "length": 11402
+      }
+    },
+    "trees/1": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 3382912,
+        "length": 25878
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 3486424,
+        "length": 25878
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 3589936,
+        "length": 25878
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 3693448,
+        "length": 23076
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 3785752,
+        "length": 17252
+      }
+    },
+    "trees/5": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 3854760,
+        "length": 18063
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 3927012,
+        "length": 18063
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 3999264,
+        "length": 18063
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 4071516,
+        "length": 16563
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 4137768,
+        "length": 12042
+      }
+    },
+    "trees/0": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 4185936,
+        "length": 19566
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 4264200,
+        "length": 19566
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 4342464,
+        "length": 19566
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 4420728,
+        "length": 17580
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 4491048,
+        "length": 13044
+      }
+    },
+    "trees/4": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 4543224,
+        "length": 18063
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 4615476,
+        "length": 18063
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 4687728,
+        "length": 18063
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 4759980,
+        "length": 16563
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 4826232,
+        "length": 12042
+      }
+    },
+    "trees/6": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 4874400,
+        "length": 16413
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 4940052,
+        "length": 16413
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5005704,
+        "length": 16413
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5071356,
+        "length": 15105
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 5131776,
+        "length": 10942
+      }
+    },
+    "bushes/2": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5175544,
+        "length": 5424
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 5197240,
+        "length": 5424
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5218936,
+        "length": 5424
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5240632,
+        "length": 9072
+      }
+    },
+    "bushes/1": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5276920,
+        "length": 5535
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 5299060,
+        "length": 5535
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5321200,
+        "length": 5535
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5343340,
+        "length": 8901
+      }
+    },
+    "bushes/0": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5378944,
+        "length": 5184
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 5399680,
+        "length": 5184
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5420416,
+        "length": 5184
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5441152,
+        "length": 8316
+      }
+    },
+    "bushes/3": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5474416,
+        "length": 5535
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 5496556,
+        "length": 5535
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5518696,
+        "length": 5535
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5540836,
+        "length": 8901
+      }
+    },
+    "grass/1": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5576440,
+        "length": 540
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 5578600,
+        "length": 540
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5580760,
+        "length": 540
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5582920,
+        "length": 816
+      }
+    },
+    "grass/3": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5586184,
+        "length": 480
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 5588104,
+        "length": 480
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5590024,
+        "length": 480
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5591944,
+        "length": 864
+      }
+    },
+    "grass/2": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5595400,
+        "length": 378
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 5596912,
+        "length": 378
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5598424,
+        "length": 378
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5599936,
+        "length": 672
+      }
+    },
+    "grass/0": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5602624,
+        "length": 720
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 5605504,
+        "length": 720
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5608384,
+        "length": 720
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5611264,
+        "length": 1272
+      }
+    },
+    "flowers/0": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5616352,
+        "length": 1512
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 5622400,
+        "length": 1512
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5628448,
+        "length": 1512
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5634496,
+        "length": 2556
+      }
+    },
+    "flowers/2": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5644720,
+        "length": 1764
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 5651776,
+        "length": 1764
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5658832,
+        "length": 1764
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5665888,
+        "length": 2970
+      }
+    },
+    "flowers/3": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5677768,
+        "length": 1764
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 5684824,
+        "length": 1764
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5691880,
+        "length": 1764
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5698936,
+        "length": 2970
+      }
+    },
+    "flowers/1": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5710816,
+        "length": 1512
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 5716864,
+        "length": 1512
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5722912,
+        "length": 1512
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5728960,
+        "length": 2604
+      }
+    },
+    "lavaVents/0": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5739376,
+        "length": 261
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 5740420,
+        "length": 261
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5741464,
+        "length": 261
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5742508,
+        "length": 441
+      }
+    },
+    "stone/2": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5744272,
+        "length": 2814
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 5755528,
+        "length": 2814
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5766784,
+        "length": 2814
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5778040,
+        "length": 3657
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 5792668,
+        "length": 1876
+      }
+    },
+    "stone/0": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5800172,
+        "length": 3543
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 5814344,
+        "length": 3543
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5828516,
+        "length": 3543
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5842688,
+        "length": 3657
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 5857316,
+        "length": 2362
+      }
+    },
+    "stone/1": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5866764,
+        "length": 1296
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 5871948,
+        "length": 1296
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5877132,
+        "length": 1296
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5882316,
+        "length": 1008
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 5886348,
+        "length": 864
+      }
+    },
+    "stone/3": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5889804,
+        "length": 1296
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 5894988,
+        "length": 1296
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5900172,
+        "length": 1296
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5905356,
+        "length": 1008
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 5909388,
+        "length": 864
+      }
+    },
+    "mineral/1": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5912844,
+        "length": 1080
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 5917164,
+        "length": 1080
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5921484,
+        "length": 1080
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5925804,
+        "length": 675
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 5928504,
+        "length": 720
+      }
+    },
+    "mineral/3": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5931384,
+        "length": 1122
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 5935872,
+        "length": 1122
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5940360,
+        "length": 1122
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5944848,
+        "length": 675
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 5947548,
+        "length": 748
+      }
+    },
+    "mineral/0": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5950540,
+        "length": 1068
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 5954812,
+        "length": 1068
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5959084,
+        "length": 1068
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5963356,
+        "length": 675
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 5966056,
+        "length": 712
+      }
+    },
+    "mineral/2": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5968904,
+        "length": 1104
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 5973320,
+        "length": 1104
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 5977736,
+        "length": 1104
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 5982152,
+        "length": 675
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 5984852,
+        "length": 736
+      }
+    },
+    "wood/3": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 5987796,
+        "length": 3360
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6001236,
+        "length": 3360
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6014676,
+        "length": 3360
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6028116,
+        "length": 5664
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6050772,
+        "length": 2240
+      }
+    },
+    "wood/2": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6059732,
+        "length": 3339
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6073088,
+        "length": 3339
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6086444,
+        "length": 3339
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6099800,
+        "length": 5373
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6121292,
+        "length": 2226
+      }
+    },
+    "wood/1": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6130196,
+        "length": 3903
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6145808,
+        "length": 3903
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6161420,
+        "length": 3903
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6177032,
+        "length": 6576
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6203336,
+        "length": 2602
+      }
+    },
+    "rocks/3": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6213744,
+        "length": 798
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6216936,
+        "length": 798
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6220128,
+        "length": 798
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6223320,
+        "length": 630
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6225840,
+        "length": 532
+      }
+    },
+    "rocks/0": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6227968,
+        "length": 1461
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6233812,
+        "length": 1461
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6239656,
+        "length": 1461
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6245500,
+        "length": 1692
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6252268,
+        "length": 974
+      }
+    },
+    "rocks/1": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6256164,
+        "length": 813
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6259416,
+        "length": 813
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6262668,
+        "length": 813
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6265920,
+        "length": 630
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6268440,
+        "length": 542
+      }
+    },
+    "rocks/2": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6270608,
+        "length": 972
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6274496,
+        "length": 972
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6278384,
+        "length": 972
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6282272,
+        "length": 1476
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6288176,
+        "length": 648
+      }
+    }
+  },
+  "distant": {
+    "trees/7": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6290768,
+        "length": 3219
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6303644,
+        "length": 3219
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6316520,
+        "length": 3219
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6329396,
+        "length": 2193
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6338168,
+        "length": 2146
+      }
+    },
+    "trees/2": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6346752,
+        "length": 2955
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6358572,
+        "length": 2955
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6370392,
+        "length": 2955
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6382212,
+        "length": 1869
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6389688,
+        "length": 1970
+      }
+    },
+    "trees/3": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6397568,
+        "length": 2820
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6408848,
+        "length": 2820
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6420128,
+        "length": 2820
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6431408,
+        "length": 1788
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6438560,
+        "length": 1880
+      }
+    },
+    "trees/1": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6446080,
+        "length": 4440
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6463840,
+        "length": 4440
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6481600,
+        "length": 4440
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6499360,
+        "length": 2760
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6510400,
+        "length": 2960
+      }
+    },
+    "trees/5": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6522240,
+        "length": 3243
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6535212,
+        "length": 3243
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6548184,
+        "length": 3243
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6561156,
+        "length": 2103
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6569568,
+        "length": 2162
+      }
+    },
+    "trees/0": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6578216,
+        "length": 3360
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6591656,
+        "length": 3360
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6605096,
+        "length": 3360
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6618536,
+        "length": 2112
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6626984,
+        "length": 2240
+      }
+    },
+    "trees/4": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6635944,
+        "length": 3243
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6648916,
+        "length": 3243
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6661888,
+        "length": 3243
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6674860,
+        "length": 2103
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6683272,
+        "length": 2162
+      }
+    },
+    "trees/6": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6691920,
+        "length": 2949
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6703716,
+        "length": 2949
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6715512,
+        "length": 2949
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6727308,
+        "length": 1923
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6735000,
+        "length": 1966
+      }
+    },
+    "bushes/2": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6742864,
+        "length": 864
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6746320,
+        "length": 864
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6749776,
+        "length": 864
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6753232,
+        "length": 1008
+      }
+    },
+    "bushes/1": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6757264,
+        "length": 855
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6760684,
+        "length": 855
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6764104,
+        "length": 855
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6767524,
+        "length": 1035
+      }
+    },
+    "bushes/0": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6771664,
+        "length": 744
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6774640,
+        "length": 744
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6777616,
+        "length": 744
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6780592,
+        "length": 900
+      }
+    },
+    "bushes/3": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6784192,
+        "length": 855
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6787612,
+        "length": 855
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6791032,
+        "length": 855
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6794452,
+        "length": 1035
+      }
+    },
+    "grass/1": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6798592,
+        "length": 108
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6799024,
+        "length": 108
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6799456,
+        "length": 108
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6799888,
+        "length": 144
+      }
+    },
+    "grass/3": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6800464,
+        "length": 117
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6800932,
+        "length": 117
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6801400,
+        "length": 117
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6801868,
+        "length": 162
+      }
+    },
+    "grass/2": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6802516,
+        "length": 75
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6802816,
+        "length": 75
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6803116,
+        "length": 75
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6803416,
+        "length": 90
+      }
+    },
+    "grass/0": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6803776,
+        "length": 123
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6804268,
+        "length": 123
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6804760,
+        "length": 123
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6805252,
+        "length": 162
+      }
+    },
+    "flowers/0": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6805900,
+        "length": 222
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6806788,
+        "length": 222
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6807676,
+        "length": 222
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6808564,
+        "length": 342
+      }
+    },
+    "flowers/2": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6809932,
+        "length": 261
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6810976,
+        "length": 261
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6812020,
+        "length": 261
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6813064,
+        "length": 369
+      }
+    },
+    "flowers/3": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6814540,
+        "length": 261
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6815584,
+        "length": 261
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6816628,
+        "length": 261
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6817672,
+        "length": 369
+      }
+    },
+    "flowers/1": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6819148,
+        "length": 198
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6819940,
+        "length": 198
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6820732,
+        "length": 198
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6821524,
+        "length": 294
+      }
+    },
+    "lavaVents/0": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6822700,
+        "length": 126
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6823204,
+        "length": 126
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6823708,
+        "length": 126
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6824212,
+        "length": 210
+      }
+    },
+    "stone/2": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6825052,
+        "length": 663
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6827704,
+        "length": 663
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6830356,
+        "length": 663
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6833008,
+        "length": 630
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6835528,
+        "length": 442
+      }
+    },
+    "stone/0": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6837296,
+        "length": 840
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6840656,
+        "length": 840
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6844016,
+        "length": 840
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6847376,
+        "length": 630
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6849896,
+        "length": 560
+      }
+    },
+    "stone/1": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6852136,
+        "length": 678
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6854848,
+        "length": 678
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6857560,
+        "length": 678
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6860272,
+        "length": 525
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6862372,
+        "length": 452
+      }
+    },
+    "stone/3": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6864180,
+        "length": 690
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6866940,
+        "length": 690
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6869700,
+        "length": 690
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6872460,
+        "length": 525
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6874560,
+        "length": 460
+      }
+    },
+    "mineral/1": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6876400,
+        "length": 501
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6878404,
+        "length": 501
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6880408,
+        "length": 501
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6882412,
+        "length": 330
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6883732,
+        "length": 334
+      }
+    },
+    "mineral/3": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6885068,
+        "length": 531
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6887192,
+        "length": 531
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6889316,
+        "length": 531
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6891440,
+        "length": 330
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6892760,
+        "length": 354
+      }
+    },
+    "mineral/0": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6894176,
+        "length": 495
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6896156,
+        "length": 495
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6898136,
+        "length": 495
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6900116,
+        "length": 330
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6901436,
+        "length": 330
+      }
+    },
+    "mineral/2": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6902756,
+        "length": 432
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6904484,
+        "length": 432
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6906212,
+        "length": 432
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6907940,
+        "length": 330
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6909260,
+        "length": 288
+      }
+    },
+    "wood/3": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6910412,
+        "length": 732
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6913340,
+        "length": 732
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6916268,
+        "length": 732
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6919196,
+        "length": 960
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6923036,
+        "length": 488
+      }
+    },
+    "wood/2": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6924988,
+        "length": 549
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6927184,
+        "length": 549
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6929380,
+        "length": 549
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6931576,
+        "length": 720
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6934456,
+        "length": 366
+      }
+    },
+    "wood/1": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6935920,
+        "length": 915
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6939580,
+        "length": 915
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6943240,
+        "length": 915
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6946900,
+        "length": 1200
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6951700,
+        "length": 610
+      }
+    },
+    "rocks/3": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6954140,
+        "length": 408
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6955772,
+        "length": 408
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6957404,
+        "length": 408
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6959036,
+        "length": 315
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6960296,
+        "length": 272
+      }
+    },
+    "rocks/0": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6961384,
+        "length": 411
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6963028,
+        "length": 411
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6964672,
+        "length": 411
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6966316,
+        "length": 306
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6967540,
+        "length": 274
+      }
+    },
+    "rocks/1": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6968636,
+        "length": 402
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6970244,
+        "length": 402
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6971852,
+        "length": 402
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6973460,
+        "length": 315
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6974720,
+        "length": 268
+      }
+    },
+    "rocks/2": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 6975792,
+        "length": 228
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 6976704,
+        "length": 228
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 6977616,
+        "length": 228
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 6978528,
+        "length": 234
+      },
+      "uv": {
+        "arrayType": "f32",
+        "offset": 6979464,
+        "length": 152
+      }
+    }
+  },
+  "composition": {
+    "style": "Ancient Grove",
+    "focus": {
+      "x": 11,
+      "z": 49
+    },
+    "glade": {
+      "x": 64,
+      "z": 23,
+      "radius": 12.544
+    },
+    "grove": {
+      "x": 6,
+      "z": 74,
+      "radius": 5.4
+    },
+    "ridge": {
+      "x": 57,
+      "z": 45
+    },
+    "crossing": 85,
+    "pool": 22
+  },
+  "landmarks": [
+    {
+      "kind": "ancient",
+      "x": 10,
+      "y": 3.6938564777374268,
+      "z": 79,
+      "yaw": 0.7283473127614706,
+      "width": 7,
+      "height": 15
+    },
+    {
+      "kind": "cascade",
+      "x": 17.4,
+      "z": 22,
+      "y": 2.6500000000000004,
+      "width": 3.4,
+      "height": 6.0852728099823,
+      "yaw": 1.5707963267948966
+    },
+    {
+      "kind": "cave",
+      "x": 40,
+      "y": 2.4659199714660645,
+      "z": 70,
+      "yaw": -1.32,
+      "width": 9,
+      "height": 6
+    },
+    {
+      "kind": "ancient",
+      "x": 82,
+      "y": 2.9002573490142822,
+      "z": 44,
+      "yaw": -0.8362133701890707,
+      "width": 7,
+      "height": 15
+    }
+  ],
+  "soil": {
+    "width": 512,
+    "pixels": {
+      "arrayType": "u32",
+      "offset": 6980072,
+      "length": 262144
+    }
+  },
+  "contact": {
+    "width": 512,
+    "pixels": {
+      "arrayType": "u32",
+      "offset": 8028648,
+      "length": 65536
+    }
+  },
+  "canopy": {
+    "width": 1024,
+    "pixels": {
+      "arrayType": "u32",
+      "offset": 8290792,
+      "length": 1048576
+    },
+    "relief": {
+      "arrayType": "u32",
+      "offset": 12485096,
+      "length": 1048576
+    }
+  },
+  "detailModels": {
+    "shingle": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 16679400,
+        "length": 75
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 16679700,
+        "length": 75
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 16680000,
+        "length": 75
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 16680300,
+        "length": 120
+      }
+    },
+    "litter": {
+      "position": {
+        "arrayType": "f32",
+        "offset": 16680780,
+        "length": 42
+      },
+      "normal": {
+        "arrayType": "f32",
+        "offset": 16680948,
+        "length": 42
+      },
+      "color": {
+        "arrayType": "f32",
+        "offset": 16681116,
+        "length": 42
+      },
+      "index": {
+        "arrayType": "u32",
+        "offset": 16681284,
+        "length": 48
+      }
+    }
+  },
+  "accents": {
+    "shelf": {
+      "layer": "Rocks",
+      "material": "Bedrock",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 16681476,
+          "length": 5844
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 16704852,
+          "length": 5844
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 16728228,
+          "length": 5844
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 16751604,
+          "length": 11160
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 16796244,
+        "length": 6
+      }
+    },
+    "falls": {
+      "layer": "Rivers",
+      "material": "Falls",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 16796268,
+          "length": 2091
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 16804632,
+          "length": 2091
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 16812996,
+          "length": 2091
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 16821360,
+          "length": 3840
+        },
+        "uv": {
+          "arrayType": "f32",
+          "offset": 16836720,
+          "length": 1394
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 16842296,
+        "length": 6
+      }
+    },
+    "cave": {
+      "layer": "Rocks",
+      "material": "Bedrock",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 16842320,
+          "length": 8919
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 16877996,
+          "length": 8919
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 16913672,
+          "length": 8919
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 16949348,
+          "length": 15294
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 17010524,
+        "length": 6
+      }
+    },
+    "escarpment0-0": {
+      "layer": "Rocks",
+      "material": "Bedrock",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 17010548,
+          "length": 3942
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 17026316,
+          "length": 3942
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 17042084,
+          "length": 3942
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 17057852,
+          "length": 6576
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 17084156,
+        "length": 6
+      }
+    },
+    "escarpment1-0": {
+      "layer": "Rocks",
+      "material": "Bedrock",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 17084180,
+          "length": 5076
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 17104484,
+          "length": 5076
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 17124788,
+          "length": 5076
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 17145092,
+          "length": 8544
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 17179268,
+        "length": 6
+      }
+    },
+    "escarpment2-0": {
+      "layer": "Rocks",
+      "material": "Bedrock",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 17179292,
+          "length": 4860
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 17198732,
+          "length": 4860
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 17218172,
+          "length": 4860
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 17237612,
+          "length": 8160
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 17270252,
+        "length": 6
+      }
+    },
+    "rapids": {
+      "layer": "Rocks",
+      "material": "Rock",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 17270276,
+          "length": 1491
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 17276240,
+          "length": 1491
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 17282204,
+          "length": 1491
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 17288168,
+          "length": 1692
+        },
+        "uv": {
+          "arrayType": "f32",
+          "offset": 17294936,
+          "length": 994
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 17298912,
+        "length": 42
+      },
+      "far": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 17299080,
+          "length": 408
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 17300712,
+          "length": 408
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 17302344,
+          "length": 408
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 17303976,
+          "length": 306
+        },
+        "uv": {
+          "arrayType": "f32",
+          "offset": 17305200,
+          "length": 272
+        }
+      }
+    },
+    "ancient": {
+      "layer": "Trees",
+      "material": "Trees",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 17306288,
+          "length": 25680
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 17409008,
+          "length": 25680
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 17511728,
+          "length": 25680
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 17614448,
+          "length": 24300
+        },
+        "uv": {
+          "arrayType": "f32",
+          "offset": 17711648,
+          "length": 17120
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 17780128,
+        "length": 12
+      },
+      "far": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 17780176,
+          "length": 3921
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 17795860,
+          "length": 3921
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 17811544,
+          "length": 3921
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 17827228,
+          "length": 2517
+        },
+        "uv": {
+          "arrayType": "f32",
+          "offset": 17837296,
+          "length": 2614
+        }
+      }
+    },
+    "sapling": {
+      "layer": "Trees",
+      "material": "Trees",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 17847752,
+          "length": 8916
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 17883416,
+          "length": 8916
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 17919080,
+          "length": 8916
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 17954744,
+          "length": 8442
+        },
+        "uv": {
+          "arrayType": "f32",
+          "offset": 17988512,
+          "length": 5944
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 18012288,
+        "length": 120
+      },
+      "far": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 18012768,
+          "length": 1602
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 18019176,
+          "length": 1602
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 18025584,
+          "length": 1602
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 18031992,
+          "length": 1086
+        },
+        "uv": {
+          "arrayType": "f32",
+          "offset": 18036336,
+          "length": 1068
+        }
+      }
+    },
+    "snag": {
+      "layer": "Trees",
+      "material": "Trees",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 18040608,
+          "length": 1344
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 18045984,
+          "length": 1344
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 18051360,
+          "length": 1344
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 18056736,
+          "length": 2244
+        },
+        "uv": {
+          "arrayType": "f32",
+          "offset": 18065712,
+          "length": 896
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 18069296,
+        "length": 18
+      },
+      "far": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 18069368,
+          "length": 522
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 18071456,
+          "length": 522
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 18073544,
+          "length": 522
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 18075632,
+          "length": 660
+        },
+        "uv": {
+          "arrayType": "f32",
+          "offset": 18078272,
+          "length": 348
+        }
+      }
+    },
+    "understory-clover": {
+      "layer": "Grass",
+      "material": "Meadow",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 18079664,
+          "length": 288
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 18080816,
+          "length": 288
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 18081968,
+          "length": 288
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 18083120,
+          "length": 270
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 18084200,
+        "length": 6402
+      }
+    },
+    "understory-fern": {
+      "layer": "Bushes",
+      "material": "Meadow",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 18109808,
+          "length": 369
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 18111284,
+          "length": 369
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 18112760,
+          "length": 369
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 18114236,
+          "length": 486
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 18116180,
+        "length": 5610
+      }
+    },
+    "understory-moss": {
+      "layer": "Grass",
+      "material": "Foxfire",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 18138620,
+          "length": 192
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 18139388,
+          "length": 192
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 18140156,
+          "length": 192
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 18140924,
+          "length": 168
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 18141596,
+        "length": 5448
+      }
+    },
+    "understory-twigs": {
+      "layer": "Trees",
+      "material": "Objects",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 18163388,
+          "length": 51
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 18163592,
+          "length": 51
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 18163796,
+          "length": 51
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 18164000,
+          "length": 72
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 18164288,
+        "length": 756
+      }
+    },
+    "understory-wildflowers": {
+      "layer": "Flowers",
+      "material": "Meadow",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 18167312,
+          "length": 288
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 18168464,
+          "length": 288
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 18169616,
+          "length": 288
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 18170768,
+          "length": 270
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 18171848,
+        "length": 2352
+      }
+    },
+    "understory-starflowers": {
+      "layer": "Flowers",
+      "material": "Glow",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 18181256,
+          "length": 222
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 18182144,
+          "length": 222
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 18183032,
+          "length": 222
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 18183920,
+          "length": 270
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 18185000,
+        "length": 1164
+      }
+    },
+    "understory-iris": {
+      "layer": "Flowers",
+      "material": "Iris",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 18189656,
+          "length": 729
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 18192572,
+          "length": 729
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 18195488,
+          "length": 729
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 18198404,
+          "length": 789
+        },
+        "uv": {
+          "arrayType": "f32",
+          "offset": 18201560,
+          "length": 486
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 18203504,
+        "length": 2754
+      }
+    },
+    "understory-glassbell": {
+      "layer": "Flowers",
+      "material": "Glassbell",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 18214520,
+          "length": 594
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 18216896,
+          "length": 594
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 18219272,
+          "length": 594
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 18221648,
+          "length": 687
+        },
+        "uv": {
+          "arrayType": "f32",
+          "offset": 18224396,
+          "length": 396
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 18225980,
+        "length": 186
+      }
+    },
+    "understory-silver": {
+      "layer": "Grass",
+      "material": "Plume",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 18226724,
+          "length": 1188
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 18231476,
+          "length": 1188
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 18236228,
+          "length": 1188
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 18240980,
+          "length": 891
+        },
+        "uv": {
+          "arrayType": "f32",
+          "offset": 18244544,
+          "length": 792
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 18247712,
+        "length": 1512
+      }
+    },
+    "understory-feather": {
+      "layer": "Grass",
+      "material": "Iris",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 18253760,
+          "length": 1323
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 18259052,
+          "length": 1323
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 18264344,
+          "length": 1323
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 18269636,
+          "length": 1449
+        },
+        "uv": {
+          "arrayType": "f32",
+          "offset": 18275432,
+          "length": 882
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 18278960,
+        "length": 108
+      }
+    },
+    "understory-seedglobe": {
+      "layer": "Flowers",
+      "material": "Iris",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 18279392,
+          "length": 1209
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 18284228,
+          "length": 1209
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 18289064,
+          "length": 1209
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 18293900,
+          "length": 1317
+        },
+        "uv": {
+          "arrayType": "f32",
+          "offset": 18299168,
+          "length": 806
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 18302392,
+        "length": 18
+      }
+    },
+    "understory-crystal-3": {
+      "layer": "Rocks",
+      "material": "Crystal",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 18302464,
+          "length": 90
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 18302824,
+          "length": 90
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 18303184,
+          "length": 90
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 18303544,
+          "length": 99
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 18303940,
+        "length": 30
+      }
+    },
+    "understory-crystal-0": {
+      "layer": "Rocks",
+      "material": "Crystal",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 18304060,
+          "length": 171
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 18304744,
+          "length": 171
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 18305428,
+          "length": 171
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 18306112,
+          "length": 261
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 18307156,
+        "length": 18
+      }
+    },
+    "understory-crystal-1": {
+      "layer": "Rocks",
+      "material": "Crystal",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 18307228,
+          "length": 90
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 18307588,
+          "length": 90
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 18307948,
+          "length": 90
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 18308308,
+          "length": 99
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 18308704,
+        "length": 12
+      }
+    },
+    "understory-crystal-2": {
+      "layer": "Rocks",
+      "material": "Crystal",
+      "mesh": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 18308752,
+          "length": 180
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 18309472,
+          "length": 180
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 18310192,
+          "length": 180
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 18310912,
+          "length": 279
+        }
+      },
+      "transforms": {
+        "arrayType": "f32",
+        "offset": 18312028,
+        "length": 24
+      }
+    }
+  },
+  "rapids": [
+    {
+      "x": 17.4,
+      "z": 22,
+      "radius": 2.21
+    },
+    {
+      "x": 24.052848518518672,
+      "z": 56,
+      "radius": 0.7815901127457618
+    },
+    {
+      "x": 30.015511360973075,
+      "z": 33,
+      "radius": 0.8735680316761136
+    },
+    {
+      "x": 28.393372347726462,
+      "z": 87,
+      "radius": 0.5496021724864841
+    },
+    {
+      "x": 38.34908491281117,
+      "z": 94,
+      "radius": 0.9190522535517812
+    },
+    {
+      "x": 27.211632512998246,
+      "z": 64,
+      "radius": 0.91339878693223
+    },
+    {
+      "x": 30.51112944086335,
+      "z": 112,
+      "radius": 0.6406098006293178
+    },
+    {
+      "x": 48.85797644892143,
+      "z": 111,
+      "radius": 0.5517868950963021
+    }
+  ],
+  "views": {
+    "Cinematic": {
+      "eye": [
+        31.300569581579257,
+        8.881999999999998,
+        59.21035625144235
+      ],
+      "target": [
+        19.79005753212008,
+        4.97761684981823,
+        22
+      ],
+      "fov": 47
+    },
+    "Exploration": {
+      "eye": [
+        35.14332356472829,
+        4.693253642743473,
+        38.81463369484922
+      ],
+      "target": [
+        19.79005753212008,
+        4.073953837535859,
+        22
+      ],
+      "fov": 72
+    }
+  },
+  "scenery": {
+    "surfaces": {
+      "Terrain": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 18312124,
+          "length": 84480
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 18650044,
+          "length": 84480
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 18987964,
+          "length": 84480
+        },
+        "uv": {
+          "arrayType": "f32",
+          "offset": 19325884,
+          "length": 56320
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 19551164,
+          "length": 165888
+        }
+      },
+      "Rivers": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 20214716,
+          "length": 22836
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 20306060,
+          "length": 22836
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 20397404,
+          "length": 22836
+        },
+        "uv": {
+          "arrayType": "f32",
+          "offset": 20488748,
+          "length": 15224
+        },
+        "flow": {
+          "arrayType": "f32",
+          "offset": 20549644,
+          "length": 7612
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 20580092,
+          "length": 8046
+        }
+      },
+      "Roads": {
+        "position": {
+          "arrayType": "f32",
+          "offset": 20612276,
+          "length": 2337
+        },
+        "normal": {
+          "arrayType": "f32",
+          "offset": 20621624,
+          "length": 2337
+        },
+        "color": {
+          "arrayType": "f32",
+          "offset": 20630972,
+          "length": 2337
+        },
+        "uv": {
+          "arrayType": "f32",
+          "offset": 20640320,
+          "length": 1558
+        },
+        "index": {
+          "arrayType": "u32",
+          "offset": 20646552,
+          "length": 909
+        }
+      }
+    },
+    "instances": {
+      "bushes/3": {
+        "arrayType": "f32",
+        "offset": 20650188,
+        "length": 516
+      },
+      "flowers/3": {
+        "arrayType": "f32",
+        "offset": 20652252,
+        "length": 630
+      },
+      "bushes/0": {
+        "arrayType": "f32",
+        "offset": 20654772,
+        "length": 408
+      },
+      "rocks/1": {
+        "arrayType": "f32",
+        "offset": 20656404,
+        "length": 492
+      },
+      "flowers/2": {
+        "arrayType": "f32",
+        "offset": 20658372,
+        "length": 588
+      },
+      "rocks/3": {
+        "arrayType": "f32",
+        "offset": 20660724,
+        "length": 522
+      },
+      "grass/2": {
+        "arrayType": "f32",
+        "offset": 20662812,
+        "length": 546
+      },
+      "bushes/1": {
+        "arrayType": "f32",
+        "offset": 20664996,
+        "length": 420
+      },
+      "grass/3": {
+        "arrayType": "f32",
+        "offset": 20666676,
+        "length": 558
+      },
+      "flowers/0": {
+        "arrayType": "f32",
+        "offset": 20668908,
+        "length": 582
+      },
+      "rocks/2": {
+        "arrayType": "f32",
+        "offset": 20671236,
+        "length": 450
+      },
+      "rocks/0": {
+        "arrayType": "f32",
+        "offset": 20673036,
+        "length": 552
+      },
+      "grass/1": {
+        "arrayType": "f32",
+        "offset": 20675244,
+        "length": 480
+      },
+      "lavaVents/0": {
+        "arrayType": "f32",
+        "offset": 20677164,
+        "length": 492
+      },
+      "flowers/1": {
+        "arrayType": "f32",
+        "offset": 20679132,
+        "length": 684
+      },
+      "bushes/2": {
+        "arrayType": "f32",
+        "offset": 20681868,
+        "length": 330
+      },
+      "grass/0": {
+        "arrayType": "f32",
+        "offset": 20683188,
+        "length": 450
+      },
+      "trees/0": {
+        "arrayType": "f32",
+        "offset": 20684988,
+        "length": 714
+      },
+      "trees/4": {
+        "arrayType": "f32",
+        "offset": 20687844,
+        "length": 66
+      },
+      "trees/3": {
+        "arrayType": "f32",
+        "offset": 20688108,
+        "length": 3534
+      },
+      "trees/2": {
+        "arrayType": "f32",
+        "offset": 20702244,
+        "length": 882
+      },
+      "trees/1": {
+        "arrayType": "f32",
+        "offset": 20705772,
+        "length": 2850
+      },
+      "trees/5": {
+        "arrayType": "f32",
+        "offset": 20717172,
+        "length": 282
+      },
+      "trees/6": {
+        "arrayType": "f32",
+        "offset": 20718300,
+        "length": 6
+      },
+      "trees/7": {
+        "arrayType": "f32",
+        "offset": 20718324,
+        "length": 24
+      }
+    }
+  }
+}

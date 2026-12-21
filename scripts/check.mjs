@@ -120,10 +120,10 @@ for (const [exportName, file] of gameImports) {
 }
 
 const runnerWorld = await import(pathToFileURL(path.join(distDir, 'runner-world.js')).href);
-check('runner-world exposes all 5 themed scenes including 奇幻草原', () => {
-  assert.ok(Array.isArray(runnerWorld.scenes) && runnerWorld.scenes.length === 5);
+check('runner-world exposes all 9 themed scenes including 奇幻草原 & 4 Vision PCG 3D worlds', () => {
+  assert.ok(Array.isArray(runnerWorld.scenes) && runnerWorld.scenes.length === 9);
   const names = runnerWorld.scenes.map(s => s.name);
-  for (const name of ['云端天空', '萤光森林', '珊瑚海底', '小黄人乐园', '奇幻草原']) {
+  for (const name of ['云端天空', '萤光森林', '珊瑚海底', '小黄人乐园', '奇幻草原', '3D森林山谷', '3D幽暗森林', '3D极光雪峰', '3D熔岩火山']) {
     assert.ok(names.includes(name), `Missing runner scene: ${name}`);
   }
 });
@@ -336,8 +336,11 @@ check('swingGame shoots left/right web ropes when hands extend and triggers Game
   swingMod.swingGame.stop();
 });
 
-check('swingGame supports 4 scenes, 5000/7000/9000m Finish Station completion, and 2P independent hands', () => {
-  assert.deepEqual(Object.keys(swingMod.SWING_SCENES).sort(), ['canyon', 'city', 'clouds', 'forest']);
+check('swingGame supports 8 scenes (incl. 4 Vision PCG 3D worlds), 5000/7000/9000m Finish Station completion, and 2P independent hands', () => {
+  assert.deepEqual(
+    Object.keys(swingMod.SWING_SCENES).sort(),
+    ['canyon', 'city', 'clouds', 'forest', 'vpcg_dark', 'vpcg_frost', 'vpcg_lava', 'vpcg_valley']
+  );
   assert.deepEqual(swingMod.SWING_DISTANCES, [5000, 7000, 9000]);
   // Regression check: explicit swingMode:'solo' must ALWAYS spawn strictly 1 hero even if stale prefs.players===2!
   swingMod.swingGame.start({swingMode: 'solo', players: 2, swingEnv: 'city', swingDistance: 5000});
@@ -669,6 +672,70 @@ check('swingGame 2P mode auto-revives a fallen player after short delay while te
   }
   assert.equal(swingMod.swingGame._stateForTest.heroes[0].leftActive, true, 'revived P1 must immediately resume web-swinging');
   swingMod.swingGame.stop();
+});
+
+const visionHost = await import(pathToFileURL(path.join(distDir, 'visionpcg-host.js')).href);
+check('Vision PCG vendored runtime, 4 biome bundles, importmap, SW cache, and scenic track sampler work', () => {
+  const vpcgDir = path.join(distDir, 'vendor/visionpcg');
+  for (const reqFile of ['VisionPCG.js', 'ForestMaterials.js', 'LICENSE.txt']) {
+    const p = path.join(vpcgDir, reqFile);
+    assert.ok(fs.existsSync(p) && fs.statSync(p).size > 500, `Missing Vision PCG runtime file: ${reqFile}`);
+  }
+  assert.deepEqual(visionHost.VISION_PCG_IDS.sort(), ['vpcg_dark', 'vpcg_frost', 'vpcg_lava', 'vpcg_valley']);
+  for (const id of visionHost.VISION_PCG_IDS) {
+    assert.equal(visionHost.isVisionPcgEnv(id), true);
+    const meta = visionHost.VISION_PCG_BIOMES[id];
+    const jsonPath = path.join(vpcgDir, meta.folder, 'world.json');
+    const gzPath = path.join(vpcgDir, meta.folder, 'geometry.bin.gz');
+    assert.ok(fs.existsSync(jsonPath) && fs.statSync(jsonPath).size > 10_000, `Missing ${meta.folder}/world.json`);
+    assert.ok(fs.existsSync(gzPath) && fs.statSync(gzPath).size > 1_000_000, `Missing ${meta.folder}/geometry.bin.gz`);
+  }
+  assert.equal(visionHost.isVisionPcgEnv('city'), false);
+
+  const htmlSrc = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+  assert.ok(htmlSrc.includes('type="importmap"') && htmlSrc.includes('./vendor/three/three.module.js'), 'index.html must include Three.js importmap for unmodified VisionPCG.js');
+  const swSrc = fs.readFileSync(path.join(distDir, 'sw.js'), 'utf8');
+  assert.ok(swSrc.includes('/vendor/visionpcg/'), 'sw.js must cache /vendor/visionpcg/ worlds');
+
+  const pt0 = visionHost.sampleScenicTrack(128, 0, 0, () => 6.5);
+  const pt1 = visionHost.sampleScenicTrack(128, 40, 2, () => 6.5);
+  assert.ok(pt0.x > 8 && pt0.x < 120 && pt0.z > 8 && pt0.z < 120, 'scenic track must stay safely inside 128m world');
+  assert.ok(Math.abs(Math.hypot(pt0.dirX, pt0.dirZ) - 1) < 1e-4, 'scenic track forward vector must be unit length');
+  assert.ok(Math.abs(pt0.dirX * pt0.rightX + pt0.dirZ * pt0.rightZ) < 1e-4, 'scenic track right vector must be orthogonal to forward');
+  assert.equal(pt1.groundY, 6.5);
+});
+
+const {register} = await import('node:module');
+const zlib = await import('node:zlib');
+const threeUrl = pathToFileURL(path.join(distDir, 'vendor/three/three.module.js')).href;
+register('data:text/javascript,' + encodeURIComponent(
+  `export async function resolve(spec, ctx, next) { if (spec === 'three') return {url: ${JSON.stringify(threeUrl)}, shortCircuit: true}; return next(spec, ctx); }`
+));
+const THREE = await import(threeUrl);
+const vpcgMod = await import(pathToFileURL(path.join(distDir, 'vendor/visionpcg/VisionPCG.js')).href);
+check('VisionPCG.js decodes, assembles, samples terrain, updates & disposes all 4 gzipped 3D worlds', () => {
+  const vpcgDir = path.join(distDir, 'vendor/visionpcg');
+  for (const id of visionHost.VISION_PCG_IDS) {
+    const meta = visionHost.VISION_PCG_BIOMES[id];
+    const jsonText = fs.readFileSync(path.join(vpcgDir, meta.folder, 'world.json'), 'utf8');
+    const raw = zlib.gunzipSync(fs.readFileSync(path.join(vpcgDir, meta.folder, 'geometry.bin.gz')));
+    const ab = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+    const decoded = vpcgMod.decode(jsonText, ab);
+    const world = vpcgMod.assemble(decoded);
+    const seed = world.userData?.recipe?.seed ?? decoded?.recipe?.seed ?? 1;
+    const size = world.userData?.recipe?.settings?.size ?? decoded?.recipe?.settings?.size ?? 128;
+    const sky = vpcgMod.VisionPCG.createSky(seed);
+    const sampleH = visionHost.buildTerrainHeightSampler(world, size);
+    const pt = visionHost.sampleScenicTrack(size, 25, 0, sampleH);
+    assert.ok(Number.isFinite(pt.groundY), `${id} ground elevation must be finite`);
+    const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.3, 900);
+    cam.position.set(pt.x, pt.groundY + 5, pt.z);
+    cam.updateMatrixWorld(true);
+    vpcgMod.VisionPCG.update(world, cam, 1.0, sky, true, 1);
+    vpcgMod.VisionPCG.dispose(world);
+    sky.geometry?.dispose?.();
+    sky.material?.dispose?.();
+  }
 });
 
 console.log(`\nAll ${passed} checks passed.`);

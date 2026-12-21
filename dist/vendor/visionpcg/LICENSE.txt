@@ -1,0 +1,60 @@
+VISION PCG ASSET LICENSE
+========================
+
+Product : Vision PCG (https://visionpcg.com)
+Creator : Vision Party — Hong Kong Indie Game Studio (https://visionparty.io)
+License : https://visionpcg.com/license
+Terms   : https://visionpcg.com/terms
+Contact : info@visionparty.io
+
+1. LICENSE SUMMARY (GENERATED 3D SCENES & ASSETS)
+-------------------------------------------------
+All 3D scenes, terrain geometry, placements, and world data exported from
+Vision PCG ("Generated Assets") are licensed by Vision Party under the
+Vision PCG Asset License:
+
+  - Personal Use          : Permitted
+  - Commercial Use        : Permitted
+  - Game Development      : Permitted
+  - Modification          : Permitted
+  - Sharing & Delivery    : Permitted
+  - Standalone Resale     : Prohibited
+  - Asset Bundle Resale   : Prohibited
+  - Attribution           : Recommended, not required (optional)
+
+2. PERMITTED USES
+-----------------
+You are granted a worldwide, royalty-free, non-exclusive license to:
+- Use Generated Assets in personal, educational, and commercial projects
+  (including video games, interactive apps, websites, films, animations,
+  visualizations, and client deliverables).
+- Modify, adapt, re-texture, and combine Generated Assets with your own work.
+- Freely share, transfer, or deliver exported scenes to teammates, clients,
+  collaborators, or others, and distribute complete works incorporating them.
+
+3. PROHIBITED USES
+------------------
+You may NOT:
+- Sell or resell Generated Assets on a standalone basis as 3D models, terrain
+  assets, or scene templates on any marketplace or storefront.
+- Repackage Generated Assets into paid asset packs, kits, or asset bundles
+  for sale or commercial resale.
+
+4. ATTRIBUTION (OPTIONAL)
+-------------------------
+Attribution is not required, though crediting Vision PCG / Vision Party is
+always appreciated (for example: "Generated with Vision PCG by Vision Party —
+https://visionpcg.com").
+
+5. VISION PCG SOFTWARE & RUNTIME PROTECTION
+-------------------------------------------
+The Vision PCG application and bundled loader/viewer runtime files
+(VisionPCG.js, ForestMaterials.js, preview.html, and VisionPCGPreview.js)
+are proprietary software owned by Vision Party—not open-source software.
+They are provided solely to load, preview, and integrate your exported
+Vision PCG worlds. Unauthorized reverse engineering, decompilation,
+disassembly, source code extraction, or standalone redistribution/resale
+of Vision PCG software is prohibited.
+
+For complete and up-to-date license terms, visit:
+https://visionpcg.com/license

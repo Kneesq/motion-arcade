@@ -1,8 +1,9 @@
 import {panel} from './canvas-shapes.js';
-import {renderSwing3D, disposeSwing3D} from './swing-3d.js?v=11';
+import {renderSwing3D, disposeSwing3D, preloadSwingVisionWorld} from './swing-3d.js?v=12';
+import {VISION_PCG_BIOMES, isVisionPcgEnv} from './visionpcg-host.js?v=2';
 
 // High-Altitude Urban/Nature Web-Swinging (高空穿梭 · SKY SWING):
-// - 4 selectable 3D canyon environments: 高楼大厦 (city), 森林 (forest), 峡谷河上 (canyon), 云上 (clouds)
+// - 8 selectable 3D environments: 高楼大厦, 森林, 峡谷河上, 云上 + 4 Vision PCG 3D worlds
 // - 3 selectable target distances: 5000m, 7000m, 9000m with a visible 3D Finish Station (终点站)
 // - 1P solo or 2P shared-screen mode: 2 distinct heroes in the same 3D scene, each independently
 //   controlled by their own player's hands (hand MUST be strictly higher than shoulder to shoot!)
@@ -48,6 +49,34 @@ export const SWING_SCENES = {
     startBanner: '☁ 从云端浮岛跃下！举手射绳穿梭云海冲向终点站！',
     ropeCore: '#ffffff',
     ropeGlow: 'rgba(255, 232, 138, 0.52)'
+  },
+  vpcg_valley: {
+    id: 'vpcg_valley',
+    name: VISION_PCG_BIOMES.vpcg_valley.name,
+    startBanner: VISION_PCG_BIOMES.vpcg_valley.startBanner,
+    ropeCore: VISION_PCG_BIOMES.vpcg_valley.ropeCore,
+    ropeGlow: VISION_PCG_BIOMES.vpcg_valley.ropeGlow
+  },
+  vpcg_dark: {
+    id: 'vpcg_dark',
+    name: VISION_PCG_BIOMES.vpcg_dark.name,
+    startBanner: VISION_PCG_BIOMES.vpcg_dark.startBanner,
+    ropeCore: VISION_PCG_BIOMES.vpcg_dark.ropeCore,
+    ropeGlow: VISION_PCG_BIOMES.vpcg_dark.ropeGlow
+  },
+  vpcg_frost: {
+    id: 'vpcg_frost',
+    name: VISION_PCG_BIOMES.vpcg_frost.name,
+    startBanner: VISION_PCG_BIOMES.vpcg_frost.startBanner,
+    ropeCore: VISION_PCG_BIOMES.vpcg_frost.ropeCore,
+    ropeGlow: VISION_PCG_BIOMES.vpcg_frost.ropeGlow
+  },
+  vpcg_lava: {
+    id: 'vpcg_lava',
+    name: VISION_PCG_BIOMES.vpcg_lava.name,
+    startBanner: VISION_PCG_BIOMES.vpcg_lava.startBanner,
+    ropeCore: VISION_PCG_BIOMES.vpcg_lava.ropeCore,
+    ropeGlow: VISION_PCG_BIOMES.vpcg_lava.ropeGlow
   }
 };
 
@@ -1391,6 +1420,7 @@ export const swingGame = {
 
   start(options = {}) {
     const env = SWING_SCENES[options.swingEnv] ? options.swingEnv : 'city';
+    if (isVisionPcgEnv(env)) preloadSwingVisionWorld(env);
     const scene = SWING_SCENES[env];
     const parsedDist = Number(options.swingDistance);
     const targetDistance = SWING_DISTANCES.includes(parsedDist) ? parsedDist : 5000;
@@ -1731,13 +1761,14 @@ export const swingGame = {
       ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
     }
     if (!renderSwing3D(ctx, w, h, g)) {
-      drawSkyBackdrop(ctx, w, h, g);
-      drawGroundFloor(ctx, w, h, g);
-      drawCanyonWalls(ctx, w, h, g);
-      drawLaunchPlatform(ctx, w, h, g);
-      drawFinishStation(ctx, w, h, g);
-      drawAerialRings(ctx, w, h, g);
-      drawHeroesAndRopes(ctx, w, h, unit, g);
+      const fb = isVisionPcgEnv(g.env) ? {...g, env: g.env === 'vpcg_lava' ? 'canyon' : 'forest'} : g;
+      drawSkyBackdrop(ctx, w, h, fb);
+      drawGroundFloor(ctx, w, h, fb);
+      drawCanyonWalls(ctx, w, h, fb);
+      drawLaunchPlatform(ctx, w, h, fb);
+      drawFinishStation(ctx, w, h, fb);
+      drawAerialRings(ctx, w, h, fb);
+      drawHeroesAndRopes(ctx, w, h, unit, fb);
     }
     drawParticles(ctx, w, h, g);
     drawHud(ctx, w, h, unit, g);

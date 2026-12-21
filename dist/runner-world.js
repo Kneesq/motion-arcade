@@ -10,7 +10,15 @@ export const scenes = [
   {name:'小黄人乐园', road:['#ffe885','#fff3b5'], edge:['#3b74bc','#5c96de'], line:'#f2cb4d', wood:'#3d5f8c', accent:'#ffd43b',
     animals:['minion-one','minion-two','minion-bob'], props:['banana','hydrant']},
   {name:'奇幻草原', road:['#d7a872','#e3ba88'], edge:['#56b03a','#75cc42'], line:'#f2d4a7', wood:'#754926', accent:'#ffb63d',
-    animals:['wizard-wisp','meadow-sprite','arcane-owl'], props:['meadow-tree','keep','windmill','monolith']}
+    animals:['wizard-wisp','meadow-sprite','arcane-owl'], props:['meadow-tree','keep','windmill','monolith']},
+  {name:'3D森林山谷', visionPcg:'vpcg_valley', road:['rgba(186,154,112,0.52)','rgba(206,174,132,0.44)'], edge:['rgba(92,168,74,0.78)','rgba(128,196,98,0.72)'], line:'rgba(255,244,205,0.68)', wood:'#785030', accent:'#ffd25c',
+    animals:['rabbit','fox','deer'], props:['meadow-tree','pine']},
+  {name:'3D幽暗森林', visionPcg:'vpcg_dark', road:['rgba(48,58,92,0.54)','rgba(64,78,122,0.44)'], edge:['rgba(94,196,255,0.72)','rgba(148,118,255,0.68)'], line:'rgba(148,232,255,0.72)', wood:'#3d4a75', accent:'#7ce8ff',
+    animals:['wizard-wisp','meadow-sprite','arcane-owl'], props:['mushroom','pine']},
+  {name:'3D极光雪峰', visionPcg:'vpcg_frost', road:['rgba(202,226,246,0.50)','rgba(226,242,255,0.42)'], edge:['rgba(116,196,246,0.76)','rgba(164,224,255,0.70)'], line:'rgba(255,255,255,0.78)', wood:'#4a6c8c', accent:'#8ae6ff',
+    animals:['swallow','deer','arcane-owl'], props:['pine','monolith']},
+  {name:'3D熔岩火山', visionPcg:'vpcg_lava', road:['rgba(64,46,48,0.58)','rgba(84,56,52,0.48)'], edge:['rgba(255,116,48,0.82)','rgba(255,176,72,0.76)'], line:'rgba(255,204,112,0.76)', wood:'#54322e', accent:'#ff943d',
+    animals:['wizard-wisp','fox','arcane-owl'], props:['monolith','keep']}
 ];
 
 // Each roadside pair has one animal and one prop. Make their identities and
@@ -264,9 +272,10 @@ function meadowWorld(ctx, w, h, horizon, age) {
   }
 }
 
-const backgrounds = [skyWorld, forestWorld, oceanWorld, minionWorld, meadowWorld];
+const backgrounds = [skyWorld, forestWorld, oceanWorld, minionWorld, meadowWorld, meadowWorld, forestWorld, skyWorld, meadowWorld];
 export function horizonScene(ctx,w,h,c,age,horizon) {
-  backgrounds[c.scene](ctx,w,h,horizon,age);
+  const drawBg = backgrounds[c.scene] || meadowWorld;
+  drawBg(ctx,w,h,horizon,age);
 }
 
 function drawBird(ctx,kind) {
