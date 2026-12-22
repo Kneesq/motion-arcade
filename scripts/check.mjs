@@ -800,9 +800,11 @@ check('runner locks avatar horizontally on track (jump/duck only), tracker focus
 });
 
 const festiveMod = await import(pathToFileURL(path.join(distDir, 'festive.js')).href);
-check('freestyle hides camera body/arm skeleton lines and festive.js computes Santa hats & fine snow', () => {
+check('freestyle hides camera body/arm skeleton lines, draws hand snowflakes & festive.js computes Santa hats & fine snow', () => {
   const freestyleSrc = fs.readFileSync(path.join(distDir, 'freestyle.js'), 'utf8');
   assert.ok(!freestyleSrc.includes('[p.leftShoulder, p.rightShoulder]'), 'freestyle camera view must not draw body/arm skeleton lines');
+  assert.ok(freestyleSrc.includes('function drawHandSnowflake(') && freestyleSrc.includes('function drawSnowflake('), 'freestyle must draw hand snowflakes');
+  assert.ok(!freestyleSrc.includes('function drawHandStar('), 'freestyle must replace hand stars with snowflakes');
 
   const p1 = {
     id: 0,
