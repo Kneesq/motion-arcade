@@ -643,19 +643,19 @@ function emitMeteorStars(g, x0, y0, x1, y1, color, speed, count) {
   for (let i = 0; i < count; i++) {
     const f = Math.random();
     const jitter = (Math.random() - 0.5) * 0.014;
-    const life = 0.44 + Math.random() * 0.38;
+    const life = 0.48 + Math.random() * 0.42;
     g.starParticles.push({
       x: x0 + dx * f + jitter,
       y: y0 + dy * f + (Math.random() - 0.5) * 0.014,
-      vx: -dx * (0.4 + Math.random() * 0.8) + (Math.random() - 0.5) * 0.08,
-      vy: -dy * (0.4 + Math.random() * 0.8) + 0.03 + Math.random() * 0.07,
-      size: 0.0055 + Math.random() * 0.0085 + Math.min(0.005, speed * 0.004),
+      vx: -dx * (0.35 + Math.random() * 0.65) + (Math.random() - 0.5) * 0.07,
+      vy: -dy * (0.35 + Math.random() * 0.65) + 0.04 + Math.random() * 0.08,
+      size: 0.0062 + Math.random() * 0.0085 + Math.min(0.005, speed * 0.004),
       rot: Math.random() * Math.PI * 2,
-      vrot: (Math.random() - 0.5) * 6,
-      points: i % 2 === 0 ? 4 : 5,
-      color: i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#fff3a6' : color,
+      vrot: (Math.random() - 0.5) * 3.8,
+      points: 6,
+      color: i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#c8f1ff' : '#e6f9ff',
       life, maxLife: life,
-      twinkle: 10 + Math.random() * 14,
+      twinkle: 9 + Math.random() * 12,
       phase: Math.random() * Math.PI * 2
     });
   }
@@ -694,18 +694,18 @@ function awardDanceBurst(g, st, basePts, labelText, px, py) {
   for (let i = 0; i < 10; i++) {
     const a = (Math.PI * 2 * i) / 10 + (Math.random() - 0.5) * 0.3;
     const v = 0.12 + Math.random() * 0.18;
-    const life = 0.45 + Math.random() * 0.3;
+    const life = 0.50 + Math.random() * 0.32;
     g.starParticles.push({
       x: px, y: py,
       vx: Math.cos(a) * v,
       vy: Math.sin(a) * v,
-      size: 0.007 + Math.random() * 0.009,
+      size: 0.0078 + Math.random() * 0.009,
       rot: Math.random() * Math.PI * 2,
-      vrot: (Math.random() - 0.5) * 8,
-      points: i % 2 === 0 ? 5 : 4,
-      color: i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#ffe875' : colors[st.id],
+      vrot: (Math.random() - 0.5) * 4.5,
+      points: 6,
+      color: i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#bfefff' : colors[st.id],
       life, maxLife: life,
-      twinkle: 12 + Math.random() * 12,
+      twinkle: 10 + Math.random() * 10,
       phase: Math.random() * Math.PI * 2
     });
   }
@@ -1097,53 +1097,82 @@ function label(ctx, text, x, y, size, color, align = 'center', weight = 750, max
   else ctx.fillText(text, x, y);
 }
 
-function drawStar(ctx, x, y, outerR, innerR, points, rot, fill, strokeColor, lineWidth = 1.5) {
+function drawSnowflake(ctx, x, y, r, rot, strokeColor = '#ffffff', detailed = true, lineWidth = 1.6) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = lineWidth;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  const branchA = 0.92; // ~52 deg chevron branch angle
+  const outerPos = r * 0.65;
+  const outerLen = r * 0.30;
+  const innerPos = r * 0.36;
+  const innerLen = r * 0.21;
+
   ctx.beginPath();
-  const total = points * 2;
-  for (let i = 0; i < total; i++) {
-    const r = i % 2 === 0 ? outerR : innerR;
-    const a = rot + (Math.PI * i) / points - Math.PI / 2;
-    const px = x + Math.cos(a) * r;
-    const py = y + Math.sin(a) * r;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
+  for (let i = 0; i < 6; i++) {
+    const a = (Math.PI * i) / 3;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    // Main crystal arm
+    ctx.moveTo(0, 0);
+    ctx.lineTo(ca * r, sa * r);
+    // Outer V-chevron branch
+    const ox = ca * outerPos, oy = sa * outerPos;
+    ctx.moveTo(ox, oy);
+    ctx.lineTo(ox + Math.cos(a + branchA) * outerLen, oy + Math.sin(a + branchA) * outerLen);
+    ctx.moveTo(ox, oy);
+    ctx.lineTo(ox + Math.cos(a - branchA) * outerLen, oy + Math.sin(a - branchA) * outerLen);
+    // Inner V-chevron branch for full snowflakes
+    if (detailed) {
+      const ix = ca * innerPos, iy = sa * innerPos;
+      ctx.moveTo(ix, iy);
+      ctx.lineTo(ix + Math.cos(a + branchA) * innerLen, iy + Math.sin(a + branchA) * innerLen);
+      ctx.moveTo(ix, iy);
+      ctx.lineTo(ix + Math.cos(a - branchA) * innerLen, iy + Math.sin(a - branchA) * innerLen);
+    }
   }
-  ctx.closePath();
-  if (fill) {
-    ctx.fillStyle = fill;
+  ctx.stroke();
+
+  if (detailed) {
+    // Delicate crystalline hexagonal core
+    const coreR = r * 0.22;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI * i) / 3 + Math.PI / 6;
+      const cx = Math.cos(a) * coreR, cy = Math.sin(a) * coreR;
+      if (i === 0) ctx.moveTo(cx, cy);
+      else ctx.lineTo(cx, cy);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#ffffff';
     ctx.fill();
   }
-  if (strokeColor) {
-    ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = lineWidth;
-    ctx.stroke();
-  }
+  ctx.restore();
 }
 
-function drawHandStar(ctx, x, y, unit, color, elapsed, beatPulse, speed) {
+function drawHandSnowflake(ctx, x, y, unit, color, elapsed, beatPulse, speed) {
   const boost = 1 + beatPulse * 0.14 + Math.min(0.20, speed * 0.15);
-  const outerR = clamp(unit * 0.019, 8, 14) * boost;
-  const innerR = outerR * 0.44;
+  const outerR = clamp(unit * 0.023, 10, 17) * boost;
+  const rot = elapsed * 1.35;
   ctx.save();
-  // Compact radial starlight aura
-  const halo = ctx.createRadialGradient(x, y, outerR * 0.1, x, y, outerR * 1.9);
-  halo.addColorStop(0, '#ffffffdd');
-  halo.addColorStop(0.4, '#fff09999');
-  halo.addColorStop(0.75, color + '44');
+  // Soft frosty ice-crystal aura
+  const halo = ctx.createRadialGradient(x, y, outerR * 0.08, x, y, outerR * 1.95);
+  halo.addColorStop(0, '#ffffffd8');
+  halo.addColorStop(0.38, '#bfefff88');
+  halo.addColorStop(0.74, color + '36');
   halo.addColorStop(1, color + '00');
   ctx.fillStyle = halo;
   ctx.beginPath();
-  ctx.arc(x, y, outerR * 1.9, 0, Math.PI * 2);
+  ctx.arc(x, y, outerR * 1.95, 0, Math.PI * 2);
   ctx.fill();
 
-  // Twinkling 4-point cross flare rays behind main star
-  const flareRot = elapsed * 1.8;
-  drawStar(ctx, x, y, outerR * 1.38, outerR * 0.13, 4, flareRot, 'rgba(255, 250, 210, 0.72)');
-  // Main rotating 5-point golden-white star pinned onto the hand
-  const rot = elapsed * 2.4;
-  drawStar(ctx, x, y, outerR, innerR, 5, rot, '#fff5a8', color, Math.max(1.2, outerR * 0.11));
-  // Bright white inner star core
-  drawStar(ctx, x, y, outerR * 0.54, innerR * 0.50, 5, rot, '#ffffff');
+  // Ice-blue contrast under-stroke so snow arms pop over bright/dark camera frames
+  drawSnowflake(ctx, x, y, outerR, rot, 'rgba(108, 212, 255, 0.78)', true, Math.max(2.4, outerR * 0.22));
+  // Crisp pure white foreground snowflake crystal pinned onto the hand
+  drawSnowflake(ctx, x, y, outerR, rot, '#ffffff', true, Math.max(1.3, outerR * 0.12));
   ctx.restore();
 }
 
@@ -1225,12 +1254,12 @@ function drawGhostBody(ctx, pose, cx, cy, scaleX, scaleY, mirrorX, strokeCol, fi
   ctx.fill();
   ctx.stroke();
 
-  // Sparkle stars on primary ghost's hands!
+  // Delicate snowflakes on primary ghost's hands!
   if (isPrimary) {
-    const rStar = Math.max(4, limbW * 0.62);
+    const rFlake = Math.max(5, limbW * 0.72);
     ctx.globalAlpha = Math.min(1, alpha * 1.15);
-    drawStar(ctx, lhX, lhY, rStar, rStar * 0.42, 4, elapsed * 3.1, '#ffffff', strokeCol, 1);
-    drawStar(ctx, rhX, rhY, rStar, rStar * 0.42, 4, -elapsed * 3.1, '#ffffff', strokeCol, 1);
+    drawSnowflake(ctx, lhX, lhY, rFlake, elapsed * 1.8, '#ffffff', false, Math.max(1.1, rFlake * 0.16));
+    drawSnowflake(ctx, rhX, rhY, rFlake, -elapsed * 1.8, '#ffffff', false, Math.max(1.1, rFlake * 0.16));
   }
   ctx.restore();
 }
@@ -1443,9 +1472,9 @@ function draw(ctx, {w, h, cameraEl = null, cameraVisible = false, players = []})
     drawSidebarWing(ctx, layout.rightBar, 'right', rightDancer, g, layout.nativeBlackBars);
   }
 
-  // Keep camera video clean: show only hand/foot stars & shooting-star trails (no body/arm skeleton lines)
+  // Keep camera video clean: show only hand/foot snowflakes & frosty snow trails (no body/arm skeleton lines)
 
-  // Shooting-star meteor tails (流星拖尾) following hands (and feet in 4-point mode)
+  // Frosty snow-ribbon tails (雪花拖尾) following hands (and feet in 4-point mode)
   const limbKeys = g.points === 4 ? ['leftHand', 'rightHand', 'leftFoot', 'rightFoot'] : ['leftHand', 'rightHand'];
   for (const st of g.dancers) {
     const col = colors[st.id];
@@ -1458,25 +1487,25 @@ function draw(ctx, {w, h, cameraEl = null, cameraVisible = false, players = []})
           const a = trail[i - 1], b = trail[i];
           const frac = i / trail.length;
           const sq = frac * frac;
-          // Outer neon meteor aura
+          // Outer subtle player-tinted frost aura
           ctx.strokeStyle = col;
-          ctx.globalAlpha = sq * 0.28;
+          ctx.globalAlpha = sq * 0.24;
           ctx.lineWidth = Math.max(2, unit * 0.022 * frac);
           ctx.beginPath();
           ctx.moveTo(mx(a.x), my(a.y));
           ctx.lineTo(mx(b.x), my(b.y));
           ctx.stroke();
-          // Warm starlight golden streak
-          ctx.strokeStyle = '#ffef99';
-          ctx.globalAlpha = sq * 0.70;
+          // Icy frost-blue streak
+          ctx.strokeStyle = '#b8eeff';
+          ctx.globalAlpha = sq * 0.72;
           ctx.lineWidth = Math.max(1.5, unit * 0.010 * frac);
           ctx.beginPath();
           ctx.moveTo(mx(a.x), my(a.y));
           ctx.lineTo(mx(b.x), my(b.y));
           ctx.stroke();
-          // Pure white meteor core
+          // Pure snow-white core
           ctx.strokeStyle = '#ffffff';
-          ctx.globalAlpha = sq * 0.92;
+          ctx.globalAlpha = sq * 0.94;
           ctx.lineWidth = Math.max(1, unit * 0.0045 * frac);
           ctx.beginPath();
           ctx.moveTo(mx(a.x), my(a.y));
@@ -1488,24 +1517,23 @@ function draw(ctx, {w, h, cameraEl = null, cameraVisible = false, players = []})
   }
   ctx.globalAlpha = 1;
 
-  // Sparkling shooting-star particles (流星碎星)
+  // Drifting crystalline snow particles (飘散雪晶)
   for (const sp of g.starParticles) {
     const lifeFrac = clamp(sp.life / sp.maxLife, 0, 1);
-    const twinkle = 0.58 + 0.42 * Math.sin(g.elapsed * sp.twinkle + sp.phase);
-    const outerR = Math.max(2, sp.size * unit * (0.45 + 0.55 * lifeFrac) * twinkle);
-    const innerR = outerR * (sp.points === 4 ? 0.28 : 0.45);
+    const twinkle = 0.62 + 0.38 * Math.sin(g.elapsed * sp.twinkle + sp.phase);
+    const outerR = Math.max(2.6, sp.size * unit * (0.48 + 0.56 * lifeFrac) * twinkle);
     ctx.globalAlpha = lifeFrac * twinkle;
-    drawStar(ctx, mx(sp.x), my(sp.y), outerR, innerR, sp.points, sp.rot, sp.color);
+    drawSnowflake(ctx, mx(sp.x), my(sp.y), outerR, sp.rot, sp.color, outerR >= 6.5, Math.max(0.95, outerR * 0.14));
   }
   ctx.globalAlpha = 1;
 
-  // Limb-pinned glowing stars (手上与4点模式下脚上的定位闪亮小星星)
+  // Limb-pinned glowing snowflakes (手上与4点模式下脚上的定位雪花❄️)
   for (const st of g.dancers) {
     const col = colors[st.id];
     for (const key of limbKeys) {
       const pt = st.hands[key];
       if (!pt) continue;
-      drawHandStar(ctx, mx(pt.x), my(pt.y), unit, col, g.elapsed, g.beatPulse, st.handSpeed[key] || 0);
+      drawHandSnowflake(ctx, mx(pt.x), my(pt.y), unit, col, g.elapsed, g.beatPulse, st.handSpeed[key] || 0);
     }
   }
 
@@ -1576,7 +1604,7 @@ function draw(ctx, {w, h, cameraEl = null, cameraVisible = false, players = []})
     const grade = gradeFor(st.score, Math.max(15, g.elapsed));
     label(ctx, `P${i + 1} · ${grade}`, x + 12, cardY + fz * 1.15, fz * 0.92, col, 'left', 850);
     label(ctx, `${st.score} 分`, x + cardW - 12, cardY + fz * 1.15, fz, '#ffffff', 'right', 850);
-    const status = st.combo >= 2 ? `⭐ ${st.combo} 连击` : (g.points === 4 ? '挥动手脚 · 流星随舞得分' : '挥动双手 · 流星随舞得分');
+    const status = st.combo >= 2 ? `❄️ ${st.combo} 连击` : (g.points === 4 ? '挥动手脚 · 雪花随舞得分' : '挥动双手 · 雪花随舞得分');
     label(ctx, status, x + 12, cardY + fz * 2.35, Math.max(10, fz * 0.68), '#e3d5f5', 'left', 650, cardW - 24);
     // Live energy bar
     const bx = x + 12, by = cardY + footH - 16, bw = cardW - 24, bh = 6;
