@@ -1443,28 +1443,7 @@ function draw(ctx, {w, h, cameraEl = null, cameraVisible = false, players = []})
     drawSidebarWing(ctx, layout.rightBar, 'right', rightDancer, g, layout.nativeBlackBars);
   }
 
-  // Subtle glowing skeleton overlay on active camera players (aligned 1:1 with videoRect!)
-  for (const p of players) {
-    const col = colors[p.id] || '#ffffff';
-    const pairs = [
-      [p.leftShoulder, p.rightShoulder], [p.leftShoulder, p.leftHand],
-      [p.rightShoulder, p.rightHand], [p.leftShoulder, p.leftHip],
-      [p.rightShoulder, p.rightHip], [p.leftHip, p.rightHip]
-    ];
-    if (g.points === 4) pairs.push([p.leftHip, p.leftFoot], [p.rightHip, p.rightFoot]);
-    ctx.strokeStyle = col;
-    ctx.globalAlpha = 0.32;
-    ctx.lineWidth = Math.max(2, unit * 0.006);
-    ctx.lineCap = 'round';
-    for (const [a, b] of pairs) {
-      if (!a || !b || a.score < 0.4 || b.score < 0.4) continue;
-      ctx.beginPath();
-      ctx.moveTo(mx(a.x), my(a.y));
-      ctx.lineTo(mx(b.x), my(b.y));
-      ctx.stroke();
-    }
-  }
-  ctx.globalAlpha = 1;
+  // Keep camera video clean: show only hand/foot stars & shooting-star trails (no body/arm skeleton lines)
 
   // Shooting-star meteor tails (流星拖尾) following hands (and feet in 4-point mode)
   const limbKeys = g.points === 4 ? ['leftHand', 'rightHand', 'leftFoot', 'rightFoot'] : ['leftHand', 'rightHand'];
