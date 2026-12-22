@@ -1,4 +1,5 @@
 import {panel} from './canvas-shapes.js';
+import {drawSantaHat, drawPlayerSantaHats} from './festive.js?v=1';
 
 // Dodge the X (躲避红叉):
 // - Camera opens -> 3-2-1 countdown -> 3 random striped X hazard blocks appear -> 5-second countdown
@@ -284,12 +285,14 @@ function drawDemoRoom(ctx, w, h, g, players) {
     ctx.fill();
     ctx.stroke();
 
-    // Cute eyes + P-badge
+    // Cute eyes + Santa Hat + P-badge
     ctx.fillStyle = '#1b2432';
     ctx.beginPath();
     ctx.arc(p.nose.x * w - headR * 0.32, p.nose.y * h - headR * 0.08, 3, 0, Math.PI * 2);
     ctx.arc(p.nose.x * w + headR * 0.32, p.nose.y * h - headR * 0.08, 3, 0, Math.PI * 2);
     ctx.fill();
+
+    drawSantaHat(ctx, p.nose.x * w, p.nose.y * h - headR * 0.78, headR * 2.35, 0.06, g.elapsed || 0, i * 1.4);
 
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 13px system-ui, sans-serif';
@@ -332,6 +335,8 @@ function capturePhotoSnapshot(g, frame, activePlayers) {
     }
     sctx.drawImage(cam, sx, sy, sWidth, sHeight, 0, 0, sw, sh);
     sctx.restore();
+    // Preserve every player's festive Santa Hat inside the frozen Polaroid photo!
+    drawPlayerSantaHats(sctx, activePlayers, {x: 0, y: 0, w: sw, h: sh}, g.elapsed || 0, {smooth: false});
   } else {
     drawDemoRoom(sctx, sw, sh, g, activePlayers);
   }

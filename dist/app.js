@@ -4,15 +4,16 @@ import {runnerGame} from './runner.js?v=9';
 import {mountGameOptions} from './game-options.js?v=20';
 import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=16';
 import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=16';
-import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs} from './freestyle.js?v=20';
+import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs, computeFreestyleStageLayout} from './freestyle.js?v=21';
 import {duelGame} from './duel.js?v=4';
 import {adventureGame} from './adventure.js?v=3';
 import {smallMagicGame} from './small-magic.js?v=4';
 import {fishingGame} from './fishing.js?v=4';
 import {swingGame} from './swing.js?v=18';
-import {dodgeXGame} from './dodgex.js?v=2';
+import {dodgeXGame} from './dodgex.js?v=3';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 import {createGestureController} from './gesture-cursor.js?v=3';
+import {drawFestiveSnow, drawPlayerSantaHats, clearSantaHatTracks, mountLobbySnow} from './festive.js?v=1';
 
 const $ = id => document.getElementById(id);
 const icon = name => '<svg aria-hidden="true"><use href="#i-' + name + '"/></svg>';
@@ -271,8 +272,10 @@ function overlay(title,description,buttons = [],celebrateBadge = '') {
   $('scores').replaceChildren(); $('inter-actions').replaceChildren(...buttons);
   $('intermission').hidden = false;
 }
+const lobbySnow = mountLobbySnow($('lobby'));
 function closeRound() {
   stopCelebration();
+  clearSantaHatTracks();
   const badge = $('inter-badge');
   if (badge) { badge.hidden = true; badge.textContent = ''; }
   $('intermission').querySelector('.overlay-card')?.classList.remove('celebrating');
@@ -285,6 +288,7 @@ function closeRound() {
 }
 function lobby() {
   closeRound(); phase = 'lobby'; stage.hidden = true; $('lobby').hidden = false;
+  lobbySnow.setActive(true);
   document.body.style.overflow = '';
   if (document.fullscreenElement === stage) document.exitFullscreen().catch(() => {});
   gestureControl.resumeAfterGame();
@@ -325,7 +329,7 @@ async function begin(requestMode) {
     if (game === danceGame || game === freestyleGame) game.unlockAudio();
   }
   if (panel.open) panel.close();
-  $('lobby').hidden = true; stage.hidden = false; $('pause').disabled = true;
+  $('lobby').hidden = true; lobbySnow.setActive(false); stage.hidden = false; $('pause').disabled = true;
   document.body.style.overflow = 'hidden'; $('stage-title').textContent = games[chosen].title;
   $('session-mode').hidden = mode === 'camera';
   demoPlayer = 0;
@@ -370,19 +374,22 @@ async function begin(requestMode) {
                 ? '请让头 (A) 和左右肩 (B、C) 入镜并站直，识别齐全后自动开始。'
                 : '所有玩家并肩站直，保持手脚入镜。识别齐全后自动开始。';
     overlay('请玩家站好', calibrateDesc, [button('返回设置',setupAgain)]);
+    let calLastTs = 0;
     raf = requestAnimationFrame(function calibrate(t) {
       if (token !== revision || phase !== 'calibrate') return;
+      const calDt = calLastTs ? Math.min(0.05, (t - calLastTs) / 1000) : 0.016;
+      calLastTs = t;
       const players = tracker.getPlayers(); cameraCount(players);
-      if (game === runnerGame) {
-        const w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
-        if (w && h) {
-          if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-            canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
-          }
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          ctx.clearRect(0, 0, w, h);
-          drawTriadOverlay(players, w, h);
+      const w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (w && h) {
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
         }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        if (game === runnerGame) drawTriadOverlay(players, w, h);
+        drawPlayerSantaHats(ctx, players, {x: 0, y: 0, w, h}, t / 1000);
+        drawFestiveSnow(ctx, w, h, calDt);
       }
       if (ready(players) && !document.hidden && !panel.open) {
         readySince ||= t;
@@ -623,8 +630,24 @@ function tick(now) {
   if (w && h) {
     ctx.setTransform(dpr,0,0,dpr,0,0);
     if (frame.cameraVisible && !isHandGame) ctx.clearRect(0,0,w,h);
+    // Live Christmas Santa Hats on every visible camera player's head (AR layer right behind game FX & HUD!)
+    const showLiveCameraHats = mode === 'camera' && players.length > 0 &&
+      game !== runnerGame && game !== smallMagicGame && game !== fishingGame && game !== swingGame &&
+      !(game === dodgeXGame && dodgeXGame._stateForTest?.phase === 'review');
+    if (showLiveCameraHats) {
+      const hatRect = game === freestyleGame
+        ? computeFreestyleStageLayout(w, h, camera, true).videoRect
+        : {x: 0, y: 0, w, h};
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(hatRect.x, hatRect.y, hatRect.w, hatRect.h);
+      ctx.clip();
+      drawPlayerSantaHats(ctx, players, hatRect, elapsed);
+      ctx.restore();
+    }
     ctx.save(); game.draw(ctx,frame); ctx.restore();
     if (game === balloonGame && mode === 'camera') markers(players,w,h);
+    drawFestiveSnow(ctx, w, h, dt);
   }
   raf = requestAnimationFrame(tick);
 }

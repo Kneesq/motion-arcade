@@ -799,4 +799,24 @@ check('runner locks avatar horizontally on track (jump/duck only), tracker focus
   }
 });
 
+const festiveMod = await import(pathToFileURL(path.join(distDir, 'festive.js')).href);
+check('freestyle hides camera body/arm skeleton lines and festive.js computes Santa hats & fine snow', () => {
+  const freestyleSrc = fs.readFileSync(path.join(distDir, 'freestyle.js'), 'utf8');
+  assert.ok(!freestyleSrc.includes('[p.leftShoulder, p.rightShoulder]'), 'freestyle camera view must not draw body/arm skeleton lines');
+
+  const p1 = {
+    id: 0,
+    nose: {x: 0.35, y: 0.32, score: 0.95},
+    leftShoulder: {x: 0.27, y: 0.44, score: 0.95},
+    rightShoulder: {x: 0.43, y: 0.44, score: 0.95}
+  };
+  const hat = festiveMod.computePlayerHatTransform(p1, {x: 0, y: 0, w: 1280, h: 720});
+  assert.ok(hat, 'Santa hat transform must resolve for tracked player');
+  assert.ok(Math.abs(hat.cx - 0.35 * 1280) < 25, 'Santa hat must center over player head');
+  assert.ok(hat.crownY < 0.32 * 720, 'Santa hat crown must sit above the player nose/forehead');
+  assert.ok(hat.hatW >= 60 && hat.hatW <= 300, 'Santa hat width must scale proportionally');
+  assert.equal(typeof festiveMod.drawFestiveSnow, 'function');
+  assert.equal(typeof festiveMod.mountLobbySnow, 'function');
+});
+
 console.log(`\nAll ${passed} checks passed.`);
