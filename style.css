@@ -2266,7 +2266,165 @@ dialog .gesture-pip {
   }
 }
 
-/* ---------- Dead Hang Stopwatch Controls, Lap List & History ---------- */
+/* ---------- Dead Hang Zero-Occlusion External Stopwatch HUD & Controls ---------- */
+#hang-hud {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 12px;
+  background: linear-gradient(180deg, #09101d 0%, #0b1322 100%);
+  border-bottom: 1px solid rgba(116, 175, 255, 0.24);
+  z-index: 3;
+}
+
+#hang-hud[data-state="hanging"] {
+  border-bottom-color: rgba(52, 245, 165, 0.72);
+  background: linear-gradient(180deg, #071915 0%, #091d19 100%);
+}
+
+#hang-hud[data-state="paused"] {
+  border-bottom-color: rgba(255, 209, 102, 0.58);
+}
+
+.hang-hud-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hang-hud-left {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hang-hud-total {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(22px, 3.2vw, 32px);
+  font-weight: 800;
+  line-height: 1;
+  color: #ffffff;
+  letter-spacing: 0.02em;
+}
+
+#hang-hud[data-state="hanging"] .hang-hud-total {
+  color: #7dffca;
+}
+
+.hang-hud-lap {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 700;
+  color: #a8d8ff;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+#hang-hud[data-state="hanging"] .hang-hud-lap {
+  color: #8dffce;
+  background: rgba(52, 245, 165, 0.16);
+}
+
+.hang-hud-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #c5d6ec;
+}
+
+.hang-hud-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8aa2c0;
+  flex: none;
+}
+
+#hang-hud[data-state="hanging"] .hang-hud-dot {
+  background: #34f5a5;
+}
+
+#hang-hud[data-state="paused"] .hang-hud-dot {
+  background: #ffd166;
+}
+
+.hang-hud-sensors {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.hang-sensor-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #9cb0c9;
+  white-space: nowrap;
+}
+
+.hang-sensor-pill.ok {
+  background: rgba(52, 245, 165, 0.20);
+  border-color: #34f5a5;
+  color: #8dffce;
+}
+
+.hang-hud-laps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 1px;
+}
+
+.hang-hud-laps::-webkit-scrollbar {
+  display: none;
+}
+
+.hang-hud-laps-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #8ea5c2;
+  white-space: nowrap;
+  flex: none;
+}
+
+.hang-hud-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 209, 102, 0.15);
+  border: 1px solid rgba(255, 209, 102, 0.42);
+  color: #ffe399;
+  white-space: nowrap;
+  flex: none;
+}
+
+.hang-hud-flash {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #7dffca;
+  margin-left: auto;
+  white-space: nowrap;
+  flex: none;
+}
+
 #controls .hang-finish-btn {
   background: linear-gradient(135deg, #e63956, #b81d38);
   color: #ffffff;
