@@ -394,9 +394,9 @@ h1, h2, h3, p {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   grid-template-rows: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 12px;
 }
 
 .wall-card {
@@ -2169,8 +2169,8 @@ dialog .gesture-pip {
     font-size: 15px;
   }
   .game-wall {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(4, minmax(0, 1fr));
     gap: 8px;
   }
   .wall-card {
@@ -2182,7 +2182,7 @@ dialog .gesture-pip {
     display: none;
   }
   .wall-card-titles strong {
-    font-size: 14px;
+    font-size: 13px;
   }
   .wall-card-go {
     width: 24px;
@@ -2264,6 +2264,161 @@ dialog .gesture-pip {
     width: 24px;
     height: 24px;
   }
+}
+
+/* ---------- Dead Hang Stopwatch Controls, Lap List & History ---------- */
+#controls .hang-finish-btn {
+  background: linear-gradient(135deg, #e63956, #b81d38);
+  color: #ffffff;
+  border: 1px solid rgba(255, 160, 176, 0.45);
+  font-weight: 800;
+}
+
+#controls .hang-btn-active {
+  background: linear-gradient(135deg, #16a36e, #0f7a53);
+  color: #ffffff;
+  border: 1px solid rgba(125, 255, 202, 0.55);
+  font-weight: 800;
+}
+
+.overlay-card {
+  max-height: 90dvh;
+  overflow-y: auto;
+}
+
+.hang-summary {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+
+.hang-section-title {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: var(--ps-mute-light);
+  margin-top: 4px;
+}
+
+.hang-lap-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.hang-lap-row {
+  background: #f5f7fb;
+  border: 1px solid #e4e9f2;
+  padding: 8px 12px;
+  border-radius: 10px;
+}
+
+.hang-total-row {
+  background: linear-gradient(135deg, #0b243f, #10375e);
+  color: #ffffff;
+  border: 1px solid #2e84d6;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-weight: 800;
+}
+
+.hang-total-row b,
+.hang-total-row span {
+  color: #ffffff;
+}
+
+.hang-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+.hang-history-box,
+.go-hang-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.hang-history-card {
+  background: #f6f8fc;
+  border: 1px solid #e2e8f2;
+  border-radius: 10px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hang-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hang-history-head strong {
+  font-size: 12.5px;
+  color: #1a2433;
+}
+
+.hang-history-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hang-history-total {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 800;
+  color: #0064b7;
+}
+
+.hang-history-del {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #eceff5;
+  color: #556173;
+}
+
+.hang-history-del.armed {
+  background: #d92646;
+  color: #ffffff;
+}
+
+.hang-history-laps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.hang-lap-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #d7e0ee;
+  color: #24344c;
+}
+
+.hang-history-empty {
+  font-size: 13px;
+  color: var(--ps-mute-light);
+  padding: 8px 2px;
 }
 
 .festive-snow-canvas {
