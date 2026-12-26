@@ -1,7 +1,7 @@
 import {MotionTracker} from './tracker.js?v=16';
 import {balloonGame, balloonPalette} from './arcade.js?v=3';
 import {runnerGame} from './runner.js?v=9';
-import {mountGameOptions} from './game-options.js?v=23';
+import {mountGameOptions} from './game-options.js?v=24';
 import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=16';
 import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=16';
 import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs, computeFreestyleStageLayout} from './freestyle.js?v=22';
@@ -11,7 +11,7 @@ import {smallMagicGame} from './small-magic.js?v=4';
 import {fishingGame} from './fishing.js?v=4';
 import {swingGame} from './swing.js?v=18';
 import {dodgeXGame} from './dodgex.js?v=3';
-import {hangGame, getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=3';
+import {hangGame, getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=4';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 import {createGestureController} from './gesture-cursor.js?v=4';
 import {drawFestiveSnow, drawPlayerSantaHats, clearSantaHatTracks, mountLobbySnow} from './festive.js?v=1';
@@ -327,12 +327,14 @@ function syncHangHud() {
   const lapStr = '本圈 ' + formatHangClock(snap.currentLapMs);
   if (nodes.lap.textContent !== lapStr) nodes.lap.textContent = lapStr;
   const statusStr = snap.editFrame
-    ? '拖动 4 个角落自由贴合黑门框（可不平行）· 点「锁定门框」保存'
-    : snap.state === 'hanging'
-      ? ('计时中 · 第 ' + (snap.laps.length + 1) + ' 圈（松手落地后记分圈）')
-      : snap.state === 'paused'
-        ? ('已暂停 · 下一位抓杠离地计第 ' + (snap.laps.length + 1) + ' 圈')
-        : '待机 · 双手抓上杠并脚离地开始';
+    ? '拖动 4 角贴合黑门框 · 可开启「箱子」橙框防踩箱计时'
+    : snap.onBox && snap.state !== 'hanging'
+      ? '检测到踩在箱子上 · 脚离开箱子即开始计时'
+      : snap.state === 'hanging'
+        ? ('计时中 · 第 ' + (snap.laps.length + 1) + ' 圈（松手落地后记分圈）')
+        : snap.state === 'paused'
+          ? ('已暂停 · 下一位抓杠离地计第 ' + (snap.laps.length + 1) + ' 圈')
+          : '待机 · 双手抓上杠并脚离地开始';
   if (nodes.status.textContent !== statusStr) nodes.status.textContent = statusStr;
 
   nodes.frame.classList.toggle('ok', snap.inFrame);
@@ -340,7 +342,8 @@ function syncHangHud() {
   nodes.hands.classList.toggle('ok', snap.handsOnBar);
   nodes.hands.textContent = (snap.handsOnBar ? '✓ ' : '') + '抓杠';
   nodes.feet.classList.toggle('ok', snap.feetOffGround);
-  nodes.feet.textContent = (snap.feetOffGround ? '✓ ' : '') + '离地';
+  nodes.feet.classList.toggle('warn', Boolean(snap.onBox));
+  nodes.feet.textContent = snap.onBox ? '⚠ 踩箱' : ((snap.feetOffGround ? '✓ ' : '') + '离地');
 
   if (hangHudRenderedLaps !== snap.laps.length) {
     hangHudRenderedLaps = snap.laps.length;
@@ -730,7 +733,7 @@ function renderHangHistoryInto(container, onChange = null) {
   if (!records.length) {
     const empty = document.createElement('p');
     empty.className = 'hang-history-empty';
-    empty.textContent = '暂无历史记录。每次点击「结束并保存」会自动存入（至少保留 5 次，最多 10 次）。';
+    empty.textContent = '暂无历史记录。每次点击「结束」会自动保存并记住（至少保留 5 次，最多 10 次）。';
     container.append(empty);
     return;
   }
@@ -782,7 +785,7 @@ function openHangHistoryModal() {
   box.className = 'hang-history-modal';
   const intro = document.createElement('p');
   intro.className = 'intro';
-  intro.textContent = '每次点击「结束并保存」后会自动永久记住（最多保留最近 10 次），每圈成绩均从 00:00.00 起算，总成绩为各圈相加之和。';
+  intro.textContent = '每次点击「结束」后会自动永久保存（最多保留最近 10 次），每圈成绩均从 00:00.00 起算，总成绩为各圈相加之和。';
   const list = document.createElement('div');
   list.className = 'hang-history-box';
   renderHangHistoryInto(list, () => {
@@ -859,7 +862,7 @@ function tick(now) {
     if (frame.cameraVisible && !isHandGame) ctx.clearRect(0,0,w,h);
     // Live Christmas Santa Hats on every visible camera player's head (AR layer right behind game FX & HUD!)
     const showLiveCameraHats = mode === 'camera' && players.length > 0 &&
-      game !== runnerGame && game !== smallMagicGame && game !== fishingGame && game !== swingGame &&
+      game !== runnerGame && game !== smallMagicGame && game !== fishingGame && game !== swingGame && game !== hangGame &&
       !(game === dodgeXGame && dodgeXGame._stateForTest?.phase === 'review');
     if (showLiveCameraHats) {
       const hatRect = game === freestyleGame
@@ -922,27 +925,37 @@ function buildControls() {
     root.classList.remove('split-controls');
     const st = hangGame._stateForTest;
     const histCount = getHangHistory().length;
-    if (mode === 'demo') {
-      const hangBtn = button(st?.demoHanging ? '🦶 松手落地（暂停）' : '💪 抓杠悬垂（开始）', () => input('toggleHang', 0));
-      if (st?.demoHanging) hangBtn.className = 'hang-btn-active';
-      root.append(hangBtn);
-      if (st?.demoHanging) {
-        const pullBtn = button(st?.demoPullUp ? '⬇ 下放回悬垂' : '⬆ 模拟拉上（不切分圈）', () => input('togglePullUp', 0));
-        if (st?.demoPullUp) pullBtn.className = 'hang-btn-active';
-        root.append(pullBtn);
-      }
-    }
-    const editBtn = button(st?.editFrame ? '✓ 锁定门框' : '📐 调整门框', () => input('editFrame', 0), Boolean(st?.editFrame));
-    root.append(editBtn);
     if (st?.editFrame) {
-      root.append(button('↺ 恢复默认', () => input('resetFrame', 0)));
+      root.append(button('✓ 锁定', () => input('editFrame', 0), true));
+      const boxOn = Boolean(st?.boxZone?.enabled);
+      const boxBtn = button(boxOn ? '📦 箱子:开' : '📦 箱子:关', () => input('toggleBox', 0));
+      if (boxOn) boxBtn.className = 'hang-box-btn';
+      root.append(boxBtn);
+      root.append(button('↺ 重置', () => input('resetFrame', 0)));
+      const finishBtn = button('结束', () => {
+        if (phase === 'playing') hangGame.finishSession();
+      });
+      finishBtn.className = 'hang-finish-btn';
+      root.append(finishBtn);
+    } else {
+      if (mode === 'demo') {
+        const hangBtn = button(st?.demoHanging ? '🦶 落地' : '💪 抓杠', () => input('toggleHang', 0));
+        if (st?.demoHanging) hangBtn.className = 'hang-btn-active';
+        root.append(hangBtn);
+        if (st?.demoHanging) {
+          const pullBtn = button(st?.demoPullUp ? '⬇ 下放' : '⬆ 拉上', () => input('togglePullUp', 0));
+          if (st?.demoPullUp) pullBtn.className = 'hang-btn-active';
+          root.append(pullBtn);
+        }
+      }
+      root.append(button('📐 调整门框', () => input('editFrame', 0)));
+      root.append(button('📜 历史记录' + (histCount ? '(' + histCount + ')' : ''), () => openHangHistoryModal()));
+      const finishBtn = button('结束', () => {
+        if (phase === 'playing') hangGame.finishSession();
+      });
+      finishBtn.className = 'hang-finish-btn';
+      root.append(finishBtn);
     }
-    root.append(button('📜 历史记录' + (histCount ? ' (' + histCount + ')' : ''), () => openHangHistoryModal()));
-    const finishBtn = button('🏁 结束并保存', () => {
-      if (phase === 'playing') hangGame.finishSession();
-    });
-    finishBtn.className = 'hang-finish-btn';
-    root.append(finishBtn);
     if (phase === 'playing') root.hidden = false;
     return;
   }
