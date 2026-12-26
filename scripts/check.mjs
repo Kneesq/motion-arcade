@@ -910,17 +910,61 @@ check('hangGame detects black doorframe grip + feet off ground, tracks 0-based l
     };
     assert.equal(hangMod.evaluateHangPose(pullUpPose, door, 'normal', true).valid, true, 'Pull-up (拉上) must stay valid without breaking lap');
 
-    // Lap 1: dead hang 1.5s + pull-up (拉上) 1.5s = 3.0s continuous SINGLE lap (0 completed laps while still hanging!)
-    for (let i = 0; i < 30; i++) {
+    // Single-hand hang pose (单手悬垂): left hand still gripping bar, right hand dropped down to chalk/shake, feet STILL off ground!
+    const oneHandPose = {
+      ...hangingPose,
+      rightHand: mk(0.56, 0.52),
+      rightWrist: mk(0.56, 0.50)
+    };
+    assert.equal(hangMod.evaluateHangPose(oneHandPose, door, 'normal', false).valid, false, 'Starting a new lap still requires both hands on bar');
+    assert.equal(hangMod.evaluateHangPose(oneHandPose, door, 'normal', true).valid, true, 'Single-hand hang with feet off ground must KEEP stopwatch running');
+
+    // Non-parallel perspective 4-corner quad (tilted camera angle): left side higher, right side lower
+    const skewedQuad = {
+      tl: {x: 0.18, y: 0.10},
+      tr: {x: 0.78, y: 0.22},
+      bl: {x: 0.25, y: 0.84},
+      br: {x: 0.73, y: 0.94}
+    };
+    const skewedHangPose = {
+      ...hangingPose,
+      leftHand: mk(0.36, 0.135), leftWrist: mk(0.36, 0.15),
+      rightHand: mk(0.60, 0.185), rightWrist: mk(0.60, 0.20),
+      leftAnkle: mk(0.44, 0.79), leftHeel: mk(0.44, 0.80), leftToe: mk(0.44, 0.80),
+      rightAnkle: mk(0.54, 0.82), rightHeel: mk(0.54, 0.83), rightToe: mk(0.54, 0.83)
+    };
+    assert.equal(hangMod.evaluateHangPose(skewedHangPose, skewedQuad, 'normal', false).valid, true, 'Slanted 4-corner perspective quad must validate slanted hands & feet');
+
+    // Independent 4-corner free drag test (dragging TL does NOT move TR, BL, or BR!)
+    hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: []});
+    hangMod.hangGame.toggleEditFrame();
+    const before = hangMod.hangGame._stateForTest.frame;
+    hangMod.hangGame.pointer(before.tl.x, before.tl.y, 0, true, false);
+    hangMod.hangGame.pointer(0.14, 0.20, 0, false, false);
+    hangMod.hangGame.pointer(0.14, 0.20, 0, false, true);
+    const after = hangMod.hangGame._stateForTest.frame;
+    assert.ok(Math.abs(after.tl.x - 0.14) < 0.005 && Math.abs(after.tl.y - 0.20) < 0.005, 'TL corner must move freely in X & Y');
+    assert.equal(after.tr.x, before.tr.x, 'Moving TL must NOT force TR to move');
+    assert.equal(after.tr.y, before.tr.y, 'Moving TL must NOT force top edge to stay parallel');
+    assert.equal(after.bl.x, before.bl.x, 'Moving TL must NOT force left post to stay parallel');
+    assert.equal(after.br.y, before.br.y, 'Moving TL must NOT move BR');
+    hangMod.hangGame.resetFrame();
+    hangMod.hangGame.toggleEditFrame();
+
+    // Lap 1: dead hang 1.0s + pull-up (拉上) 1.0s + single-hand hang (单手) 1.0s = 3.0s continuous SINGLE lap!
+    for (let i = 0; i < 20; i++) {
       hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [hangingPose]});
     }
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 20; i++) {
       hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [pullUpPose]});
     }
+    for (let i = 0; i < 20; i++) {
+      hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [oneHandPose]});
+    }
     let st = hangMod.hangGame._stateForTest;
-    assert.equal(st.state, 'hanging', 'Pulling up must NOT pause the stopwatch');
-    assert.equal(st.laps.length, 0, 'Pulling up must NOT create or commit a lap before releasing and landing');
-    assert.ok(st.currentLapMs >= 2800 && st.currentLapMs <= 3150, `Expected ~3000ms continuous Lap 1 across hang+pullup, got ${st.currentLapMs}`);
+    assert.equal(st.state, 'hanging', 'Pull-up and single-hand hang (feet off ground) must NOT pause stopwatch');
+    assert.equal(st.laps.length, 0, 'Must NOT commit lap until player releases and lands');
+    assert.ok(st.currentLapMs >= 2800 && st.currentLapMs <= 3150, `Expected ~3000ms continuous Lap 1 across hang+pullup+oneHand, got ${st.currentLapMs}`);
 
     // Player 1 lets go & lands on the floor for 1.0s -> stopwatch pauses and commits Lap 1
     for (let i = 0; i < 20; i++) {

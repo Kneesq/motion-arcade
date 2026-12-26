@@ -13,8 +13,18 @@ const STOP_DEBOUNCE_MS = 450;
 const MIN_LAP_MS = 200;
 
 const DEFAULT_FRAMES = {
-  portrait: {left: 0.21, right: 0.75, top: 0.14, bottom: 0.89},
-  landscape: {left: 0.31, right: 0.69, top: 0.12, bottom: 0.90}
+  portrait: {
+    tl: {x: 0.21, y: 0.14},
+    tr: {x: 0.75, y: 0.14},
+    bl: {x: 0.21, y: 0.89},
+    br: {x: 0.75, y: 0.89}
+  },
+  landscape: {
+    tl: {x: 0.31, y: 0.12},
+    tr: {x: 0.69, y: 0.12},
+    bl: {x: 0.31, y: 0.90},
+    br: {x: 0.69, y: 0.90}
+  }
 };
 
 const SENSITIVITY_PRESETS = {
@@ -24,6 +34,76 @@ const SENSITIVITY_PRESETS = {
 };
 
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+
+function cloneQuad(q) {
+  return {
+    tl: {x: q.tl.x, y: q.tl.y},
+    tr: {x: q.tr.x, y: q.tr.y},
+    bl: {x: q.bl.x, y: q.bl.y},
+    br: {x: q.br.x, y: q.br.y}
+  };
+}
+
+function clampQuad(q) {
+  const minW = 0.12, minH = 0.18;
+  const tl = {x: clamp(q.tl.x, 0.02, 0.86), y: clamp(q.tl.y, 0.02, 0.78)};
+  const tr = {x: clamp(q.tr.x, tl.x + minW, 0.98), y: clamp(q.tr.y, 0.02, 0.78)};
+  const bl = {x: clamp(q.bl.x, 0.02, 0.86), y: clamp(q.bl.y, tl.y + minH, 0.98)};
+  const br = {x: clamp(q.br.x, bl.x + minW, 0.98), y: clamp(q.br.y, tr.y + minH, 0.98)};
+  return {tl, tr, bl, br};
+}
+
+export function normalizeFrame(raw, orientation = 'portrait') {
+  const fb = DEFAULT_FRAMES[orientation] || DEFAULT_FRAMES.portrait;
+  if (raw && raw.tl && raw.tr && raw.bl && raw.br &&
+      Number.isFinite(raw.tl.x) && Number.isFinite(raw.tl.y) &&
+      Number.isFinite(raw.tr.x) && Number.isFinite(raw.tr.y) &&
+      Number.isFinite(raw.bl.x) && Number.isFinite(raw.bl.y) &&
+      Number.isFinite(raw.br.x) && Number.isFinite(raw.br.y)) {
+    return clampQuad(raw);
+  }
+  if (raw && Number.isFinite(raw.left) && Number.isFinite(raw.right) &&
+      Number.isFinite(raw.top) && Number.isFinite(raw.bottom)) {
+    return clampQuad({
+      tl: {x: raw.left, y: raw.top},
+      tr: {x: raw.right, y: raw.top},
+      bl: {x: raw.left, y: raw.bottom},
+      br: {x: raw.right, y: raw.bottom}
+    });
+  }
+  return cloneQuad(fb);
+}
+
+function quadMetrics(rawFrame) {
+  const q = normalizeFrame(rawFrame);
+  const barYAt = x => {
+    const dx = q.tr.x - q.tl.x;
+    const u = Math.abs(dx) < 1e-4 ? 0.5 : clamp((x - q.tl.x) / dx, -0.20, 1.20);
+    return q.tl.y + (q.tr.y - q.tl.y) * u;
+  };
+  const floorYAt = x => {
+    const dx = q.br.x - q.bl.x;
+    const u = Math.abs(dx) < 1e-4 ? 0.5 : clamp((x - q.bl.x) / dx, -0.20, 1.20);
+    return q.bl.y + (q.br.y - q.bl.y) * u;
+  };
+  const leftXAt = y => {
+    const dy = q.bl.y - q.tl.y;
+    const v = Math.abs(dy) < 1e-4 ? 0.5 : clamp((y - q.tl.y) / dy, -0.25, 1.20);
+    return q.tl.x + (q.bl.x - q.tl.x) * v;
+  };
+  const rightXAt = y => {
+    const dy = q.br.y - q.tr.y;
+    const v = Math.abs(dy) < 1e-4 ? 0.5 : clamp((y - q.tr.y) / dy, -0.25, 1.20);
+    return q.tr.x + (q.br.x - q.tr.x) * v;
+  };
+  const heightAt = x => Math.max(0.18, floorYAt(x) - barYAt(x));
+  const widthAt = y => Math.max(0.12, rightXAt(y) - leftXAt(y));
+  const avgHeight = Math.max(0.20, ((q.bl.y - q.tl.y) + (q.br.y - q.tr.y)) * 0.5);
+  const avgWidth = Math.max(0.12, ((q.tr.x - q.tl.x) + (q.br.x - q.bl.x)) * 0.5);
+  const centerX = (q.tl.x + q.tr.x + q.bl.x + q.br.x) * 0.25;
+  const centerY = (q.tl.y + q.tr.y + q.bl.y + q.br.y) * 0.25;
+  return {q, barYAt, floorYAt, leftXAt, rightXAt, heightAt, widthAt, avgHeight, avgWidth, centerX, centerY};
+}
 
 export function formatHangClock(ms) {
   const safe = Math.max(0, Math.round(Number(ms) || 0));
@@ -45,25 +125,6 @@ function formatDateTime(ts = Date.now()) {
   return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
 }
 
-function normalizeFrame(raw, orientation) {
-  const fb = DEFAULT_FRAMES[orientation] || DEFAULT_FRAMES.portrait;
-  let left = Number.isFinite(raw?.left) ? clamp(raw.left, 0.04, 0.76) : fb.left;
-  let right = Number.isFinite(raw?.right) ? clamp(raw.right, 0.24, 0.96) : fb.right;
-  let top = Number.isFinite(raw?.top) ? clamp(raw.top, 0.04, 0.65) : fb.top;
-  let bottom = Number.isFinite(raw?.bottom) ? clamp(raw.bottom, 0.35, 0.96) : fb.bottom;
-  if (right - left < 0.18) {
-    const mid = (left + right) * 0.5;
-    left = clamp(mid - 0.12, 0.04, 0.72);
-    right = clamp(left + 0.24, 0.28, 0.96);
-  }
-  if (bottom - top < 0.30) {
-    const mid = (top + bottom) * 0.5;
-    top = clamp(mid - 0.20, 0.04, 0.60);
-    bottom = clamp(top + 0.40, 0.44, 0.96);
-  }
-  return {left, right, top, bottom};
-}
-
 function loadSavedFrames() {
   try {
     const raw = JSON.parse(localStorage.getItem(FRAME_STORAGE_KEY) || 'null');
@@ -73,8 +134,8 @@ function loadSavedFrames() {
     };
   } catch {
     return {
-      portrait: {...DEFAULT_FRAMES.portrait},
-      landscape: {...DEFAULT_FRAMES.landscape}
+      portrait: cloneQuad(DEFAULT_FRAMES.portrait),
+      landscape: cloneQuad(DEFAULT_FRAMES.landscape)
     };
   }
 }
@@ -162,20 +223,16 @@ function pickGripPoint(hand, wrist) {
   return null;
 }
 
-// Pure detector: verifies a person is inside the black doorframe, both hands grip the top bar,
-// and the lowest detected foot landmark is lifted clearly above the floor line.
-// When isHanging is true, supports full pull-ups (拉上: shoulders/head rising to or above the bar)
-// without ever splitting the lap until the player actually releases the bar / lands on the floor.
+// Pure detector: verifies a person is inside the 4-corner black doorframe quadrilateral,
+// both hands grip along the (possibly slanted) top bar tl->tr, and every foot clears the
+// (possibly slanted) floor line bl->br directly beneath it.
+// When isHanging is true, supports full pull-ups (拉上) without breaking the current lap.
 export function evaluateHangPose(player, frame, sensitivity = 'normal', isHanging = false) {
   const preset = SENSITIVITY_PRESETS[sensitivity] || SENSITIVITY_PRESETS.normal;
-  const fw = Math.max(0.15, frame.right - frame.left);
-  const fh = Math.max(0.25, frame.bottom - frame.top);
-  const barBandPx = preset.barBand * fh;
+  const m = quadMetrics(frame);
+  const barBandPx = preset.barBand * m.avgHeight;
   const activeBarBandPx = isHanging ? barBandPx * 1.55 : barBandPx;
-  const liftLineY = frame.bottom - preset.liftMargin * fh;
-  const activeLiftLineY = isHanging ? (frame.bottom - preset.liftMargin * 0.68 * fh) : liftLineY;
-  const minX = frame.left - preset.xPad * fw;
-  const maxX = frame.right + preset.xPad * fw;
+  const liftMarginFactor = isHanging ? preset.liftMargin * 0.68 : preset.liftMargin;
 
   const empty = {
     hasPerson: false,
@@ -187,9 +244,11 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal', isHangin
     rightGrip: null,
     leftOnBar: false,
     rightOnBar: false,
+    lowestFootPt: null,
     lowestFootY: null,
+    lowestFootFloorY: null,
     footPts: [],
-    liftLineY,
+    liftMargin: preset.liftMargin,
     barBandY: barBandPx
   };
   if (!player) return empty;
@@ -203,8 +262,16 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal', isHangin
     : (player.center && Number.isFinite(player.center.y) ? player.center.y : null);
   if (torsoX == null || torsoY == null) return empty;
 
-  // Allow torso/shoulders to rise high above frame.top during pull-ups (拉上)
-  const inFrame = torsoX >= minX && torsoX <= maxX && torsoY >= frame.top - 0.18 * fh && torsoY <= frame.bottom + 0.08 * fh;
+  const torsoW = m.widthAt(torsoY);
+  const torsoH = m.heightAt(torsoX);
+  const torsoBarY = m.barYAt(torsoX);
+  const torsoFloorY = m.floorYAt(torsoX);
+  // Allow torso/shoulders to rise high above the slanted top bar during pull-ups (拉上)
+  const inFrame =
+    torsoX >= m.leftXAt(torsoY) - preset.xPad * torsoW &&
+    torsoX <= m.rightXAt(torsoY) + preset.xPad * torsoW &&
+    torsoY >= torsoBarY - 0.18 * torsoH &&
+    torsoY <= torsoFloorY + 0.08 * torsoH;
 
   const leftGrip = pickGripPoint(player.leftHand, player.leftWrist);
   const rightGrip = pickGripPoint(player.rightHand, player.rightWrist);
@@ -213,7 +280,7 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal', isHangin
   const hips = [player.leftHip, player.rightHip].filter(pt => goodPt(pt, 0.32));
   const hipY = hips.length ? hips.reduce((s, p) => s + p.y, 0) / hips.length : null;
 
-  // Foot height evaluation (evaluated first so pull-up occlusion grace knows feet are genuinely airborne)
+  // Foot height evaluation relative to the exact slanted floor line bl->br beneath each foot
   const footCandidates = [
     player.leftAnkle, player.rightAnkle,
     player.leftHeel, player.rightHeel,
@@ -221,39 +288,64 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal', isHangin
     player.leftFoot, player.rightFoot
   ].filter(pt => goodPt(pt, 0.30));
 
+  let lowestFootPt = null;
   let lowestFootY = null;
+  let lowestFootFloorY = null;
+  let minClearanceNorm = -Infinity;
   let feetOffGround = false;
+
   if (footCandidates.length > 0) {
-    lowestFootY = Math.max(...footCandidates.map(pt => pt.y));
-    feetOffGround = lowestFootY < activeLiftLineY;
+    let worstClearance = Infinity;
+    for (const pt of footCandidates) {
+      const fy = m.floorYAt(pt.x);
+      const localH = m.heightAt(pt.x);
+      const clearNorm = (fy - pt.y) / localH;
+      if (clearNorm < worstClearance) {
+        worstClearance = clearNorm;
+        lowestFootPt = pt;
+        lowestFootY = pt.y;
+        lowestFootFloorY = fy;
+      }
+    }
+    minClearanceNorm = worstClearance;
+    feetOffGround = minClearanceNorm > liftMarginFactor;
   } else {
     // Fallback when legs are bent tightly behind knees (e.g., tucked hang / high pull-up)
     const knees = [player.leftKnee, player.rightKnee].filter(pt => goodPt(pt, 0.35));
     if (knees.length === 2) {
-      const lowestKneeY = Math.max(knees[0].y, knees[1].y);
-      if (lowestKneeY < frame.bottom - 0.25 * fh) {
-        lowestFootY = lowestKneeY + 0.12 * fh;
-        feetOffGround = lowestFootY < activeLiftLineY;
+      const k = knees[0].y >= knees[1].y ? knees[0] : knees[1];
+      const fy = m.floorYAt(k.x);
+      const localH = m.heightAt(k.x);
+      if (fy - k.y > 0.25 * localH) {
+        lowestFootPt = {x: k.x, y: k.y + 0.12 * localH, score: k.score};
+        lowestFootY = lowestFootPt.y;
+        lowestFootFloorY = fy;
+        minClearanceNorm = (fy - lowestFootY) / localH;
+        feetOffGround = minClearanceNorm > liftMarginFactor;
       }
     }
   }
 
-  // Hand grip check: do NOT require grip.y < shoulderY so bent-arm hangs & pull-ups (拉上) stay valid!
+  // Hand grip check against the slanted top bar tl->tr
   const checkHand = grip => {
     if (!grip) return false;
-    const xOk = grip.x >= minX && grip.x <= maxX;
-    const yNearBar = Math.abs(grip.y - frame.top) <= activeBarBandPx;
-    const aboveHips = hipY == null || grip.y < hipY - 0.10 * fh;
+    const localW = m.widthAt(grip.y);
+    const localH = m.heightAt(grip.x);
+    const localBarY = m.barYAt(grip.x);
+    const band = (isHanging ? preset.barBand * 1.55 : preset.barBand) * localH;
+    const xOk = grip.x >= m.leftXAt(grip.y) - preset.xPad * localW && grip.x <= m.rightXAt(grip.y) + preset.xPad * localW;
+    const yNearBar = Math.abs(grip.y - localBarY) <= band;
+    const aboveHips = hipY == null || grip.y < hipY - 0.10 * localH;
     return xOk && yNearBar && aboveHips;
   };
   let leftOnBar = checkHand(leftGrip);
   let rightOnBar = checkHand(rightGrip);
 
   // Pull-up occlusion grace: while already hanging, if the climber pulls their chin/chest right up to the bar
-  // with feet high off the ground, a briefly occluded wrist behind the chin/bar must NOT break the lap!
-  const highAirborne = feetOffGround && lowestFootY != null && lowestFootY < frame.bottom - preset.liftMargin * 1.35 * fh;
-  const shouldersNearBar = shoulderY != null && shoulderY <= frame.top + 0.30 * fh;
-  const handDroppedLow = grip => Boolean(grip && grip.y > frame.top + activeBarBandPx * 1.15);
+  // with feet high off the floor, a briefly occluded wrist behind the chin/bar must NOT break the lap!
+  const highAirborne = feetOffGround && minClearanceNorm > preset.liftMargin * 1.35;
+  const shouldersNearBar = shoulderY != null && shoulderY <= torsoBarY + 0.30 * torsoH;
+  const handDroppedLow = grip => Boolean(grip && grip.y > m.barYAt(grip.x) + preset.barBand * 1.78 * m.heightAt(grip.x));
   const pullUpSustained = isHanging && inFrame && highAirborne && shouldersNearBar &&
     !handDroppedLow(leftGrip) && !handDroppedLow(rightGrip);
 
@@ -262,7 +354,10 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal', isHangin
     if (!rightOnBar && !handDroppedLow(rightGrip)) rightOnBar = true;
   }
 
-  const handsOnBar = inFrame && leftOnBar && rightOnBar;
+  // Starting a lap requires BOTH hands gripping the top bar + feet off ground;
+  // once running (isHanging), single-hand hang (单手悬垂) continues the stopwatch as long as
+  // at least one hand stays on the bar and feet stay off the ground!
+  const handsOnBar = inFrame && (isHanging ? (leftOnBar || rightOnBar) : (leftOnBar && rightOnBar));
 
   return {
     hasPerson: true,
@@ -274,9 +369,11 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal', isHangin
     rightGrip,
     leftOnBar,
     rightOnBar,
+    lowestFootPt,
     lowestFootY,
+    lowestFootFloorY,
     footPts: footCandidates,
-    liftLineY,
+    liftMargin: preset.liftMargin,
     barBandY: barBandPx
   };
 }
@@ -284,38 +381,48 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal', isHangin
 let game = null;
 
 function buildDemoPose(frame, hangProgress, pullUpProgress, elapsed) {
-  const cx = (frame.left + frame.right) * 0.5;
-  const fw = frame.right - frame.left;
-  const fh = frame.bottom - frame.top;
+  const m = quadMetrics(frame);
+  const cx = m.centerX;
+  const fw = m.avgWidth;
+  const fh = m.heightAt(cx);
+  const floorYCenter = m.floorYAt(cx);
   const sway = Math.sin(elapsed * 2.1) * fw * 0.015 * hangProgress;
   const pullLift = hangProgress * pullUpProgress * fh * 0.17; // pulls chin/shoulders up to bar!
   const lift = hangProgress * fh * 0.085 + pullLift;
-  const footY = frame.bottom - 0.006 * fh - lift;
+  const footY = floorYCenter - 0.006 * fh - lift;
   const kneeY = footY - fh * (0.21 + 0.01 * hangProgress);
   const hipY = kneeY - fh * 0.21;
   const shoulderY = hipY - fh * 0.23;
   const noseY = shoulderY - fh * 0.07;
 
-  const handRaiseY = shoulderY + fh * 0.20 + (frame.top - (shoulderY + fh * 0.20)) * hangProgress;
   const handSpan = fw * (0.23 + 0.03 * hangProgress);
   const shoulderSpan = fw * 0.16;
   const hipSpan = fw * 0.11;
   const footSpan = fw * 0.09;
 
+  const lx = cx - handSpan + sway * 0.3;
+  const rx = cx + handSpan + sway * 0.3;
+  const leftHandY = shoulderY + fh * 0.20 + (m.barYAt(lx) - (shoulderY + fh * 0.20)) * hangProgress;
+  const rightHandY = shoulderY + fh * 0.20 + (m.barYAt(rx) - (shoulderY + fh * 0.20)) * hangProgress;
+
   const pt = (x, y) => ({x: clamp(x, 0.02, 0.98), y: clamp(y, 0.02, 0.98), score: 0.96});
-  const leftHand = pt(cx - handSpan + sway * 0.3, handRaiseY);
-  const rightHand = pt(cx + handSpan + sway * 0.3, handRaiseY);
-  const leftWrist = pt(leftHand.x, handRaiseY + fh * 0.018);
-  const rightWrist = pt(rightHand.x, handRaiseY + fh * 0.018);
+  const leftHand = pt(lx, leftHandY);
+  const rightHand = pt(rx, rightHandY);
+  const leftWrist = pt(leftHand.x, leftHandY + fh * 0.018);
+  const rightWrist = pt(rightHand.x, rightHandY + fh * 0.018);
   const elbowFlare = fw * 0.09 * pullUpProgress * hangProgress;
-  const leftElbow = pt((cx - shoulderSpan + leftHand.x) * 0.5 - elbowFlare, Math.max(shoulderY + fh * 0.04, (shoulderY + handRaiseY) * 0.5 + fh * 0.06 * pullUpProgress));
-  const rightElbow = pt((cx + shoulderSpan + rightHand.x) * 0.5 + elbowFlare, Math.max(shoulderY + fh * 0.04, (shoulderY + handRaiseY) * 0.5 + fh * 0.06 * pullUpProgress));
-  const leftAnkle = pt(cx - footSpan + sway, footY - fh * 0.016);
-  const rightAnkle = pt(cx + footSpan + sway, footY - fh * 0.016);
-  const leftHeel = pt(cx - footSpan + sway, footY);
-  const rightHeel = pt(cx + footSpan + sway, footY);
-  const leftToe = pt(cx - footSpan * 1.15 + sway, footY);
-  const rightToe = pt(cx + footSpan * 1.15 + sway, footY);
+  const leftElbow = pt((cx - shoulderSpan + leftHand.x) * 0.5 - elbowFlare, Math.max(shoulderY + fh * 0.04, (shoulderY + leftHandY) * 0.5 + fh * 0.06 * pullUpProgress));
+  const rightElbow = pt((cx + shoulderSpan + rightHand.x) * 0.5 + elbowFlare, Math.max(shoulderY + fh * 0.04, (shoulderY + rightHandY) * 0.5 + fh * 0.06 * pullUpProgress));
+  const lFootX = cx - footSpan + sway;
+  const rFootX = cx + footSpan + sway;
+  const lFootY = m.floorYAt(lFootX) - 0.006 * fh - lift;
+  const rFootY = m.floorYAt(rFootX) - 0.006 * fh - lift;
+  const leftAnkle = pt(lFootX, lFootY - fh * 0.016);
+  const rightAnkle = pt(rFootX, rFootY - fh * 0.016);
+  const leftHeel = pt(lFootX, lFootY);
+  const rightHeel = pt(rFootX, rFootY);
+  const leftToe = pt(cx - footSpan * 1.15 + sway, lFootY);
+  const rightToe = pt(cx + footSpan * 1.15 + sway, rFootY);
 
   return {
     id: 0,
@@ -347,14 +454,18 @@ function syncOrientation(g, w, h) {
 
 function getRoi() {
   if (!game) return null;
-  const f = activeFrame(game);
+  const q = activeFrame(game);
+  const minX = Math.min(q.tl.x, q.bl.x);
+  const maxX = Math.max(q.tr.x, q.br.x);
+  const minY = Math.min(q.tl.y, q.tr.y);
+  const maxY = Math.max(q.bl.y, q.br.y);
   const padX = 0.08;
   const padTop = 0.14;    // Extra room above top bar for climber's head during pull-ups (拉上)
   const padBottom = 0.09;
-  const x = clamp(f.left - padX, 0, 0.88);
-  const y = clamp(f.top - padTop, 0, 0.86);
-  const x2 = clamp(f.right + padX, x + 0.12, 1);
-  const y2 = clamp(f.bottom + padBottom, y + 0.14, 1);
+  const x = clamp(minX - padX, 0, 0.88);
+  const y = clamp(minY - padTop, 0, 0.86);
+  const x2 = clamp(maxX + padX, x + 0.12, 1);
+  const y2 = clamp(maxY + padBottom, y + 0.14, 1);
   return {x, y, w: x2 - x, h: y2 - y};
 }
 
@@ -439,7 +550,7 @@ function update(frame) {
     const players = frame.players || [];
     if (players.length > 0) {
       // Pick the player closest to the center of the black doorframe
-      const doorCx = (door.left + door.right) * 0.5;
+      const doorCx = (door.tl.x + door.tr.x + door.bl.x + door.br.x) * 0.25;
       candidate = [...players].sort((a, b) =>
         Math.abs((a.center?.x ?? 0.5) - doorCx) - Math.abs((b.center?.x ?? 0.5) - doorCx)
       )[0];
@@ -534,10 +645,10 @@ function toggleEditFrame() {
 
 function resetFrame() {
   if (!game) return;
-  game.frames[game.orientation] = {...DEFAULT_FRAMES[game.orientation]};
+  game.frames[game.orientation] = cloneQuad(DEFAULT_FRAMES[game.orientation]);
   saveFrames(game.frames);
   game.flashAt = game.elapsed;
-  game.flashText = '门框位置已恢复默认';
+  game.flashText = '门框 4 角已恢复默认';
   game.flashColor = '#74d7ff';
   game.onUiChange?.();
 }
@@ -568,31 +679,67 @@ function action(_playerId, name) {
   }
 }
 
-function pickDragHandle(nx, ny, f) {
-  const tol = 0.068;
-  const nearL = Math.abs(nx - f.left) <= tol;
-  const nearR = Math.abs(nx - f.right) <= tol;
-  const nearT = Math.abs(ny - f.top) <= tol;
-  const nearB = Math.abs(ny - f.bottom) <= tol;
-  const inX = nx >= f.left - tol && nx <= f.right + tol;
-  const inY = ny >= f.top - tol && ny <= f.bottom + tol;
+function distToSegment(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq < 1e-6) return Math.hypot(px - ax, py - ay);
+  const t = clamp(((px - ax) * dx + (py - ay) * dy) / lenSq, 0, 1);
+  return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+}
 
-  if (nearL && nearT) return 'tl';
-  if (nearR && nearT) return 'tr';
-  if (nearL && nearB) return 'bl';
-  if (nearR && nearB) return 'br';
-  if (nearT && inX) return 'top';
-  if (nearB && inX) return 'bottom';
-  if (nearL && inY) return 'left';
-  if (nearR && inY) return 'right';
-  if (nx > f.left + tol && nx < f.right - tol && ny > f.top + tol && ny < f.bottom - tol) return 'move';
+function pointInQuad(px, py, q) {
+  const poly = [q.tl, q.tr, q.br, q.bl];
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x, yi = poly[i].y;
+    const xj = poly[j].x, yj = poly[j].y;
+    const intersect = ((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / ((yj - yi) || 1e-9) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function pickDragHandle(nx, ny, q) {
+  // 1) Highest priority: any of the 4 independent corners (generous touch radius!)
+  const cornerKeys = ['tl', 'tr', 'bl', 'br'];
+  let bestCorner = null;
+  let bestCornerDist = 0.088;
+  for (const key of cornerKeys) {
+    const d = Math.hypot(nx - q[key].x, ny - q[key].y);
+    if (d <= bestCornerDist) {
+      bestCornerDist = d;
+      bestCorner = key;
+    }
+  }
+  if (bestCorner) return bestCorner;
+
+  // 2) Edge mid-sections (shifts both endpoints of that edge together)
+  const edges = [
+    ['top', q.tl, q.tr],
+    ['bottom', q.bl, q.br],
+    ['left', q.tl, q.bl],
+    ['right', q.tr, q.br]
+  ];
+  let bestEdge = null;
+  let bestEdgeDist = 0.045;
+  for (const [name, a, b] of edges) {
+    const d = distToSegment(nx, ny, a.x, a.y, b.x, b.y);
+    if (d <= bestEdgeDist) {
+      bestEdgeDist = d;
+      bestEdge = name;
+    }
+  }
+  if (bestEdge) return bestEdge;
+
+  // 3) Interior drags the entire quadrilateral together
+  if (pointInQuad(nx, ny, q)) return 'move';
   return null;
 }
 
 function pointer(nx, ny, _playerId = 0, down = false, up = false) {
   const g = game;
   if (!g) return;
-  const f = activeFrame(g);
+  const q = activeFrame(g);
 
   if (up) {
     if (g.dragHandle) {
@@ -604,13 +751,13 @@ function pointer(nx, ny, _playerId = 0, down = false, up = false) {
 
   if (g.editFrame) {
     if (down) {
-      const handle = pickDragHandle(nx, ny, f);
+      const handle = pickDragHandle(nx, ny, q);
       if (handle) {
         g.dragHandle = {
           type: handle,
           startX: nx,
           startY: ny,
-          orig: {...f}
+          orig: cloneQuad(q)
         };
       }
       return;
@@ -618,29 +765,57 @@ function pointer(nx, ny, _playerId = 0, down = false, up = false) {
     if (!g.dragHandle) return;
     const h = g.dragHandle;
     const o = h.orig;
-    const minW = 0.20, minH = 0.34;
-    if (h.type === 'move') {
-      const dx = clamp(nx - h.startX, 0.04 - o.left, 0.96 - o.right);
-      const dy = clamp(ny - h.startY, 0.04 - o.top, 0.96 - o.bottom);
-      f.left = o.left + dx;
-      f.right = o.right + dx;
-      f.top = o.top + dy;
-      f.bottom = o.bottom + dy;
-    } else {
-      if (h.type === 'left' || h.type === 'tl' || h.type === 'bl') f.left = clamp(nx, 0.04, f.right - minW);
-      if (h.type === 'right' || h.type === 'tr' || h.type === 'br') f.right = clamp(nx, f.left + minW, 0.96);
-      if (h.type === 'top' || h.type === 'tl' || h.type === 'tr') f.top = clamp(ny, 0.04, f.bottom - minH);
-      if (h.type === 'bottom' || h.type === 'bl' || h.type === 'br') f.bottom = clamp(ny, f.top + minH, 0.96);
+    const minW = 0.12, minH = 0.18;
+    const dx = nx - h.startX;
+    const dy = ny - h.startY;
+
+    // Single corner: completely free X & Y movement (no parallelism lock!)
+    if (h.type === 'tl') {
+      q.tl.x = clamp(nx, 0.02, q.tr.x - minW);
+      q.tl.y = clamp(ny, 0.02, q.bl.y - minH);
+    } else if (h.type === 'tr') {
+      q.tr.x = clamp(nx, q.tl.x + minW, 0.98);
+      q.tr.y = clamp(ny, 0.02, q.br.y - minH);
+    } else if (h.type === 'bl') {
+      q.bl.x = clamp(nx, 0.02, q.br.x - minW);
+      q.bl.y = clamp(ny, q.tl.y + minH, 0.98);
+    } else if (h.type === 'br') {
+      q.br.x = clamp(nx, q.bl.x + minW, 0.98);
+      q.br.y = clamp(ny, q.tr.y + minH, 0.98);
+    } else if (h.type === 'top') {
+      const dyClamped = clamp(dy, Math.max(0.02 - o.tl.y, 0.02 - o.tr.y), Math.min(o.bl.y - minH - o.tl.y, o.br.y - minH - o.tr.y));
+      q.tl.y = o.tl.y + dyClamped;
+      q.tr.y = o.tr.y + dyClamped;
+    } else if (h.type === 'bottom') {
+      const dyClamped = clamp(dy, Math.max(o.tl.y + minH - o.bl.y, o.tr.y + minH - o.br.y), Math.min(0.98 - o.bl.y, 0.98 - o.br.y));
+      q.bl.y = o.bl.y + dyClamped;
+      q.br.y = o.br.y + dyClamped;
+    } else if (h.type === 'left') {
+      const dxClamped = clamp(dx, Math.max(0.02 - o.tl.x, 0.02 - o.bl.x), Math.min(o.tr.x - minW - o.tl.x, o.br.x - minW - o.bl.x));
+      q.tl.x = o.tl.x + dxClamped;
+      q.bl.x = o.bl.x + dxClamped;
+    } else if (h.type === 'right') {
+      const dxClamped = clamp(dx, Math.max(o.tl.x + minW - o.tr.x, o.bl.x + minW - o.br.x), Math.min(0.98 - o.tr.x, 0.98 - o.br.x));
+      q.tr.x = o.tr.x + dxClamped;
+      q.br.x = o.br.x + dxClamped;
+    } else if (h.type === 'move') {
+      const minX = Math.min(o.tl.x, o.bl.x), maxX = Math.max(o.tr.x, o.br.x);
+      const minY = Math.min(o.tl.y, o.tr.y), maxY = Math.max(o.bl.y, o.br.y);
+      const mdx = clamp(dx, 0.02 - minX, 0.98 - maxX);
+      const mdy = clamp(dy, 0.02 - minY, 0.98 - maxY);
+      for (const k of ['tl', 'tr', 'bl', 'br']) {
+        q[k].x = o[k].x + mdx;
+        q[k].y = o[k].y + mdy;
+      }
     }
     return;
   }
 
   // In Demo mode (not editing frame), tapping inside the black doorframe toggles hanging
-  if (down && g.mode === 'demo') {
-    if (nx >= f.left - 0.06 && nx <= f.right + 0.06 && ny >= f.top - 0.06 && ny <= f.bottom + 0.06) {
-      g.demoHanging = !g.demoHanging;
-      g.onUiChange?.();
-    }
+  if (down && g.mode === 'demo' && pointInQuad(nx, ny, q)) {
+    g.demoHanging = !g.demoHanging;
+    if (!g.demoHanging) g.demoPullUp = false;
+    g.onUiChange?.();
   }
 }
 
@@ -677,9 +852,34 @@ function drawText(ctx, text, x, y, size, color, align = 'center', weight = 700, 
   else ctx.fillText(text, x, y);
 }
 
-function drawDemoGym(ctx, w, h, f, player) {
-  const left = f.left * w, right = f.right * w;
-  const top = f.top * h, bottom = f.bottom * h;
+function drawSlantedBeam(ctx, x1, y1, x2, y2, thickness, fill, stroke) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = (-dy / len) * (thickness * 0.5);
+  const ny = (dx / len) * (thickness * 0.5);
+  ctx.beginPath();
+  ctx.moveTo(x1 + nx, y1 + ny);
+  ctx.lineTo(x2 + nx, y2 + ny);
+  ctx.lineTo(x2 - nx, y2 - ny);
+  ctx.lineTo(x1 - nx, y1 - ny);
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+}
+
+function drawDemoGym(ctx, w, h, q, player) {
+  const tl = {x: q.tl.x * w, y: q.tl.y * h};
+  const tr = {x: q.tr.x * w, y: q.tr.y * h};
+  const bl = {x: q.bl.x * w, y: q.bl.y * h};
+  const br = {x: q.br.x * w, y: q.br.y * h};
+  const avgW = ((tr.x - tl.x) + (br.x - bl.x)) * 0.5;
+  const avgH = ((bl.y - tl.y) + (br.y - tr.y)) * 0.5;
+  const floorAvgY = (bl.y + br.y) * 0.5;
 
   // Gym backdrop inspired by climbing gym photos
   const bg = ctx.createLinearGradient(0, 0, w, h);
@@ -694,8 +894,8 @@ function drawDemoGym(ctx, w, h, f, player) {
   ctx.beginPath();
   ctx.moveTo(w * 0.52, 0);
   ctx.lineTo(w * 0.61, 0);
-  ctx.lineTo(w * 0.68, bottom);
-  ctx.lineTo(w * 0.59, bottom);
+  ctx.lineTo(w * 0.68, floorAvgY);
+  ctx.lineTo(w * 0.59, floorAvgY);
   ctx.closePath();
   ctx.fill();
 
@@ -713,40 +913,44 @@ function drawDemoGym(ctx, w, h, f, player) {
   }
   ctx.globalAlpha = 1;
 
-  // Wood gym floor
-  const floorGrad = ctx.createLinearGradient(0, bottom, 0, h);
+  // Wood gym floor following the slanted bottom line bl->br
+  const slopeB = (br.y - bl.y) / Math.max(1, br.x - bl.x);
+  const floorLeftY = bl.y - slopeB * bl.x;
+  const floorRightY = br.y + slopeB * (w - br.x);
+  const floorGrad = ctx.createLinearGradient(0, Math.min(floorLeftY, floorRightY), 0, h);
   floorGrad.addColorStop(0, '#8d6542');
   floorGrad.addColorStop(1, '#4c321d');
   ctx.fillStyle = floorGrad;
-  ctx.fillRect(0, bottom, w, h - bottom);
+  ctx.beginPath();
+  ctx.moveTo(0, floorLeftY);
+  ctx.lineTo(w, floorRightY);
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fill();
 
-  // Black steel pull-up doorframe matching the user's reference photos
-  const postW = clamp((right - left) * 0.085, 12, 26);
-  const barH = clamp((bottom - top) * 0.024, 7, 14);
-  ctx.fillStyle = '#15181e';
-  ctx.strokeStyle = '#3a4150';
-  ctx.lineWidth = 1.5;
-  ctx.fillRect(left - postW * 0.5, top - barH * 0.6, postW, bottom - top + barH);
-  ctx.strokeRect(left - postW * 0.5, top - barH * 0.6, postW, bottom - top + barH);
-  ctx.fillRect(right - postW * 0.5, top - barH * 0.6, postW, bottom - top + barH);
-  ctx.strokeRect(right - postW * 0.5, top - barH * 0.6, postW, bottom - top + barH);
-  ctx.fillStyle = '#20252e';
-  ctx.fillRect(left - postW * 0.5, top - barH * 0.5, right - left + postW, barH);
-  ctx.strokeRect(left - postW * 0.5, top - barH * 0.5, right - left + postW, barH);
+  // Black steel pull-up doorframe following all 4 independent corners
+  const postW = clamp(avgW * 0.085, 12, 26);
+  const barH = clamp(avgH * 0.024, 7, 14);
+  drawSlantedBeam(ctx, tl.x, tl.y, bl.x, bl.y, postW, '#15181e', '#3a4150');
+  drawSlantedBeam(ctx, tr.x, tr.y, br.x, br.y, postW, '#15181e', '#3a4150');
+  drawSlantedBeam(ctx, tl.x, tl.y, tr.x, tr.y, barH, '#20252e', '#3a4150');
 
-  // Wooden gymnastic rings hanging near each post
-  const ringR = clamp((right - left) * 0.065, 10, 22);
-  for (const rx of [left + postW * 0.9 + ringR, right - postW * 0.9 - ringR]) {
+  // Wooden gymnastic rings hanging near each post along the slanted top bar
+  const ringR = clamp(avgW * 0.065, 10, 22);
+  for (const u of [0.16, 0.84]) {
+    const rx = tl.x + (tr.x - tl.x) * u;
+    const ry = tl.y + (tr.y - tl.y) * u;
     ctx.strokeStyle = '#14171d';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(rx, top + barH * 0.4);
-    ctx.lineTo(rx, top + barH + ringR * 0.9);
+    ctx.moveTo(rx, ry + barH * 0.4);
+    ctx.lineTo(rx, ry + barH + ringR * 0.9);
     ctx.stroke();
     ctx.strokeStyle = '#d3a871';
     ctx.lineWidth = Math.max(3, ringR * 0.30);
     ctx.beginPath();
-    ctx.arc(rx, top + barH + ringR * 1.65, ringR, 0, Math.PI * 2);
+    ctx.arc(rx, ry + barH + ringR * 1.65, ringR, 0, Math.PI * 2);
     ctx.stroke();
   }
 
@@ -754,7 +958,7 @@ function drawDemoGym(ctx, w, h, f, player) {
   if (!player) return;
   const px = pt => pt.x * w;
   const py = pt => pt.y * h;
-  const limbW = clamp((right - left) * 0.045, 7, 14);
+  const limbW = clamp(avgW * 0.045, 7, 14);
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -805,7 +1009,7 @@ function drawDemoGym(ctx, w, h, f, player) {
   ctx.stroke();
 
   // Head
-  const headR = clamp((right - left) * 0.062, 11, 22);
+  const headR = clamp(avgW * 0.062, 11, 22);
   ctx.fillStyle = '#1a1e28';
   ctx.beginPath();
   ctx.arc(px(player.nose), py(player.nose), headR, 0, Math.PI * 2);
@@ -814,133 +1018,184 @@ function drawDemoGym(ctx, w, h, f, player) {
   ctx.restore();
 }
 
+function drawCornerBracket(ctx, corner, nextA, nextB, len) {
+  const step = (from, to) => {
+    const dx = to.x - from.x, dy = to.y - from.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const s = Math.min(len, d * 0.35) / d;
+    return {x: from.x + dx * s, y: from.y + dy * s};
+  };
+  const pA = step(corner, nextA);
+  const pB = step(corner, nextB);
+  ctx.moveTo(pA.x, pA.y);
+  ctx.lineTo(corner.x, corner.y);
+  ctx.lineTo(pB.x, pB.y);
+}
+
 function drawDoorframeOverlay(ctx, w, h, g) {
-  const f = activeFrame(g);
+  const q = activeFrame(g);
   const ev = g.lastEval;
-  const left = f.left * w, right = f.right * w;
-  const top = f.top * h, bottom = f.bottom * h;
-  const fw = right - left, fh = bottom - top;
+  const tl = {x: q.tl.x * w, y: q.tl.y * h};
+  const tr = {x: q.tr.x * w, y: q.tr.y * h};
+  const bl = {x: q.bl.x * w, y: q.bl.y * h};
+  const br = {x: q.br.x * w, y: q.br.y * h};
+  const avgW = ((tr.x - tl.x) + (br.x - bl.x)) * 0.5;
+  const avgH = ((bl.y - tl.y) + (br.y - tr.y)) * 0.5;
   const hanging = g.state === 'hanging';
   const accent = g.editFrame ? '#53b1ff' : hanging ? '#34f5a5' : (ev.handsOnBar || ev.feetOffGround ? '#ffd166' : 'rgba(255,255,255,0.72)');
 
-  // Subtle dark scrim outside the black doorframe to emphasize detection zone
-  ctx.fillStyle = g.editFrame ? 'rgba(4, 10, 22, 0.56)' : 'rgba(4, 8, 16, 0.34)';
-  ctx.fillRect(0, 0, w, top);
-  ctx.fillRect(0, bottom, w, h - bottom);
-  ctx.fillRect(0, top, left, fh);
-  ctx.fillRect(right, top, w - right, fh);
+  // Even-odd scrim strictly outside the 4-corner quadrilateral
+  ctx.save();
+  ctx.fillStyle = g.editFrame ? 'rgba(4, 10, 22, 0.54)' : 'rgba(4, 8, 16, 0.32)';
+  ctx.beginPath();
+  ctx.rect(0, 0, w, h);
+  ctx.moveTo(tl.x, tl.y);
+  ctx.lineTo(tr.x, tr.y);
+  ctx.lineTo(br.x, br.y);
+  ctx.lineTo(bl.x, bl.y);
+  ctx.closePath();
+  ctx.fill('evenodd');
+  ctx.restore();
 
-  // Top bar grip tolerance band
-  const bandH = ev.barBandY * h;
+  // Slanted top bar grip tolerance parallelogram following tl->tr
+  const bandH = ev.barBandY * h * 0.55;
   ctx.fillStyle = ev.handsOnBar ? 'rgba(52, 245, 165, 0.22)' : 'rgba(255, 209, 102, 0.14)';
-  ctx.fillRect(left, Math.max(0, top - bandH * 0.55), fw, bandH * 1.1);
+  ctx.beginPath();
+  ctx.moveTo(tl.x, Math.max(0, tl.y - bandH));
+  ctx.lineTo(tr.x, Math.max(0, tr.y - bandH));
+  ctx.lineTo(tr.x, Math.min(h, tr.y + bandH));
+  ctx.lineTo(tl.x, Math.min(h, tl.y + bandH));
+  ctx.closePath();
+  ctx.fill();
 
-  // Floor lift threshold dashed line (feet must clear above this line)
-  const liftY = ev.liftLineY * h;
+  // Slanted floor lift-threshold dashed line parallel to bl->br
+  const liftFrac = ev.liftMargin || 0.036;
+  const liftL = {x: bl.x + (tl.x - bl.x) * liftFrac, y: bl.y + (tl.y - bl.y) * liftFrac};
+  const liftR = {x: br.x + (tr.x - br.x) * liftFrac, y: br.y + (tr.y - br.y) * liftFrac};
   ctx.save();
   ctx.setLineDash([8, 6]);
   ctx.strokeStyle = ev.feetOffGround ? 'rgba(52, 245, 165, 0.90)' : 'rgba(255, 209, 102, 0.65)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(left + 4, liftY);
-  ctx.lineTo(right - 4, liftY);
+  ctx.moveTo(liftL.x, liftL.y);
+  ctx.lineTo(liftR.x, liftR.y);
   ctx.stroke();
   ctx.restore();
 
-  // Main black-door boundary rails
+  // Main 4-corner quadrilateral boundary rails
   ctx.strokeStyle = accent;
   ctx.lineWidth = hanging ? 3.5 : 2.2;
-  ctx.strokeRect(left, top, fw, fh);
+  ctx.beginPath();
+  ctx.moveTo(tl.x, tl.y);
+  ctx.lineTo(tr.x, tr.y);
+  ctx.lineTo(br.x, br.y);
+  ctx.lineTo(bl.x, bl.y);
+  ctx.closePath();
+  ctx.stroke();
 
-  // Highlighted top bar line & bottom ground line
+  // Highlighted top bar line (tl->tr) & bottom floor line (bl->br)
   ctx.strokeStyle = ev.handsOnBar ? '#34f5a5' : '#ffd166';
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(left, top);
-  ctx.lineTo(right, top);
+  ctx.moveTo(tl.x, tl.y);
+  ctx.lineTo(tr.x, tr.y);
   ctx.stroke();
 
   ctx.strokeStyle = ev.feetOffGround ? '#34f5a5' : '#6be0ff';
   ctx.lineWidth = 3.5;
   ctx.beginPath();
-  ctx.moveTo(left, bottom);
-  ctx.lineTo(right, bottom);
+  ctx.moveTo(bl.x, bl.y);
+  ctx.lineTo(br.x, br.y);
   ctx.stroke();
 
-  // Crisp corner L-brackets
-  const corner = clamp(Math.min(fw, fh) * 0.10, 14, 28);
+  // Crisp perspective-aligned corner L-brackets
+  const cornerLen = clamp(Math.min(avgW, avgH) * 0.11, 14, 28);
   ctx.strokeStyle = hanging ? '#34f5a5' : '#ffffff';
   ctx.lineWidth = 4;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(left, top + corner); ctx.lineTo(left, top); ctx.lineTo(left + corner, top);
-  ctx.moveTo(right - corner, top); ctx.lineTo(right, top); ctx.lineTo(right, top + corner);
-  ctx.moveTo(left, bottom - corner); ctx.lineTo(left, bottom); ctx.lineTo(left + corner, bottom);
-  ctx.moveTo(right - corner, bottom); ctx.lineTo(right, bottom); ctx.lineTo(right, bottom - corner);
+  drawCornerBracket(ctx, tl, tr, bl, cornerLen);
+  drawCornerBracket(ctx, tr, tl, br, cornerLen);
+  drawCornerBracket(ctx, bl, br, tl, cornerLen);
+  drawCornerBracket(ctx, br, bl, tr, cornerLen);
   ctx.stroke();
 
   // Live tracked grip & foot clearance overlays
   if (ev.leftGrip) {
     const gx = ev.leftGrip.x * w, gy = ev.leftGrip.y * h;
-    ctx.fillStyle = ev.leftOnBar ? 'rgba(52, 245, 165, 0.34)' : 'rgba(255, 110, 110, 0.28)';
-    ctx.beginPath(); ctx.arc(gx, gy, 15, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = ev.leftOnBar ? 'rgba(52, 245, 165, 0.34)' : 'rgba(255, 110, 110, 0.24)';
+    ctx.beginPath(); ctx.arc(gx, gy, 14, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = ev.leftOnBar ? '#34f5a5' : '#ff6b6b';
     ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(gx, gy, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(gx, gy, 6.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
   if (ev.rightGrip) {
     const gx = ev.rightGrip.x * w, gy = ev.rightGrip.y * h;
-    ctx.fillStyle = ev.rightOnBar ? 'rgba(52, 245, 165, 0.34)' : 'rgba(255, 110, 110, 0.28)';
-    ctx.beginPath(); ctx.arc(gx, gy, 15, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = ev.rightOnBar ? 'rgba(52, 245, 165, 0.34)' : 'rgba(255, 110, 110, 0.24)';
+    ctx.beginPath(); ctx.arc(gx, gy, 14, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = ev.rightOnBar ? '#34f5a5' : '#ff6b6b';
     ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(gx, gy, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(gx, gy, 6.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
-  if (ev.lowestFootY != null) {
-    const fy = ev.lowestFootY * h;
-    const midX = (left + right) * 0.5;
+  if (ev.lowestFootPt && ev.lowestFootFloorY != null) {
+    const fx = ev.lowestFootPt.x * w;
+    const fy = ev.lowestFootPt.y * h;
+    const floorAtFoot = ev.lowestFootFloorY * h;
+    const tickW = clamp(avgW * 0.22, 22, 60);
     ctx.strokeStyle = ev.feetOffGround ? '#34f5a5' : '#ff7b7b';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(left + fw * 0.24, fy);
-    ctx.lineTo(right - fw * 0.24, fy);
+    ctx.moveTo(fx - tickW, fy);
+    ctx.lineTo(fx + tickW, fy);
     ctx.stroke();
-    if (ev.feetOffGround && bottom - fy > 8) {
-      // Upward clearance arrow between ground line and feet
+    if (ev.feetOffGround && floorAtFoot - fy > 8) {
       ctx.beginPath();
-      ctx.moveTo(midX, bottom - 3);
-      ctx.lineTo(midX, fy + 4);
-      ctx.moveTo(midX - 6, fy + 10);
-      ctx.lineTo(midX, fy + 3);
-      ctx.lineTo(midX + 6, fy + 10);
+      ctx.moveTo(fx, floorAtFoot - 3);
+      ctx.lineTo(fx, fy + 4);
+      ctx.moveTo(fx - 6, fy + 10);
+      ctx.lineTo(fx, fy + 3);
+      ctx.lineTo(fx + 6, fy + 10);
       ctx.stroke();
     }
   }
 
-  // Edit mode drag handles right on the 4 edges (never blocking the center of the black doorframe)
+  // Edit mode: 4 independent draggable corner knobs (freely movable in X & Y, non-parallel!)
   if (g.editFrame) {
-    const handles = [
-      {x: (left + right) * 0.5, y: top, col: '#ffd166', tag: '▲ 上横杠', dy: -18},
-      {x: (left + right) * 0.5, y: bottom, col: '#34f5a5', tag: '▼ 地面线', dy: 18},
-      {x: left, y: (top + bottom) * 0.5, col: '#53b1ff', tag: '', dy: 0},
-      {x: right, y: (top + bottom) * 0.5, col: '#53b1ff', tag: '', dy: 0}
+    const activeType = g.dragHandle?.type;
+    const corners = [
+      {key: 'tl', pt: tl, col: '#ffd166', tag: '左上', dx: 0, dy: -22},
+      {key: 'tr', pt: tr, col: '#ffd166', tag: '右上', dx: 0, dy: -22},
+      {key: 'bl', pt: bl, col: '#34f5a5', tag: '左下', dx: 0, dy: 22},
+      {key: 'br', pt: br, col: '#34f5a5', tag: '右下', dx: 0, dy: 22}
     ];
-    for (const hd of handles) {
-      ctx.fillStyle = hd.col;
-      ctx.strokeStyle = '#08101c';
-      ctx.lineWidth = 2.5;
+    for (const c of corners) {
+      const isDragging = activeType === c.key;
+      // Outer glowing touch halo
+      ctx.fillStyle = isDragging ? 'rgba(255, 255, 255, 0.36)' : (c.col + '40');
       ctx.beginPath();
-      ctx.arc(hd.x, hd.y, 11, 0, Math.PI * 2);
+      ctx.arc(c.pt.x, c.pt.y, isDragging ? 22 : 17, 0, Math.PI * 2);
+      ctx.fill();
+      // Main draggable knob
+      ctx.fillStyle = isDragging ? '#ffffff' : c.col;
+      ctx.strokeStyle = '#08101c';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(c.pt.x, c.pt.y, isDragging ? 13 : 11, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      if (hd.tag) {
-        const tw = 96;
-        const ty = clamp(hd.y + hd.dy, 14, h - 14);
-        fillPanel(ctx, hd.x - tw * 0.5, ty - 11, tw, 22, 11, 'rgba(8, 14, 26, 0.88)', hd.col, 1.3);
-        drawText(ctx, hd.tag, hd.x, ty, 11.5, '#ffffff', 'center', 750, false, tw - 10);
-      }
+      // Precision center dot
+      ctx.fillStyle = '#08101c';
+      ctx.beginPath();
+      ctx.arc(c.pt.x, c.pt.y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      // Compact corner label outside the corner
+      const tw = 44;
+      const lx = clamp(c.pt.x + c.dx, tw * 0.5 + 4, w - tw * 0.5 - 4);
+      const ly = clamp(c.pt.y + c.dy, 14, h - 14);
+      fillPanel(ctx, lx - tw * 0.5, ly - 10, tw, 20, 10, 'rgba(8, 14, 26, 0.90)', c.col, 1.3);
+      drawText(ctx, c.tag, lx, ly, 11, '#ffffff', 'center', 750);
     }
   }
 }
@@ -1014,7 +1269,7 @@ export const hangGame = {
       completedTotalMs: game.completedTotalMs,
       currentLapMs: game.currentLapMs,
       totalMs: game.completedTotalMs + (game.state === 'hanging' ? game.currentLapMs : 0),
-      frame: {...activeFrame(game)},
+      frame: cloneQuad(activeFrame(game)),
       lastEval: {...game.lastEval}
     };
   }

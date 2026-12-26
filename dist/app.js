@@ -1,7 +1,7 @@
 import {MotionTracker} from './tracker.js?v=16';
 import {balloonGame, balloonPalette} from './arcade.js?v=3';
 import {runnerGame} from './runner.js?v=9';
-import {mountGameOptions} from './game-options.js?v=22';
+import {mountGameOptions} from './game-options.js?v=23';
 import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=16';
 import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=16';
 import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs, computeFreestyleStageLayout} from './freestyle.js?v=22';
@@ -11,7 +11,7 @@ import {smallMagicGame} from './small-magic.js?v=4';
 import {fishingGame} from './fishing.js?v=4';
 import {swingGame} from './swing.js?v=18';
 import {dodgeXGame} from './dodgex.js?v=3';
-import {hangGame, getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=2';
+import {hangGame, getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=3';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 import {createGestureController} from './gesture-cursor.js?v=4';
 import {drawFestiveSnow, drawPlayerSantaHats, clearSantaHatTracks, mountLobbySnow} from './festive.js?v=1';
@@ -327,7 +327,7 @@ function syncHangHud() {
   const lapStr = '本圈 ' + formatHangClock(snap.currentLapMs);
   if (nodes.lap.textContent !== lapStr) nodes.lap.textContent = lapStr;
   const statusStr = snap.editFrame
-    ? '拖动四边贴合黑门框 · 完成后点「锁定门框」'
+    ? '拖动 4 个角落自由贴合黑门框（可不平行）· 点「锁定门框」保存'
     : snap.state === 'hanging'
       ? ('计时中 · 第 ' + (snap.laps.length + 1) + ' 圈（松手落地后记分圈）')
       : snap.state === 'paused'
