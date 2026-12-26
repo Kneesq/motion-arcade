@@ -935,7 +935,25 @@ check('hangGame detects black doorframe grip + feet off ground, tracks 0-based l
     };
     assert.equal(hangMod.evaluateHangPose(skewedHangPose, skewedQuad, 'normal', false).valid, true, 'Slanted 4-corner perspective quad must validate slanted hands & feet');
 
-    // Independent 4-corner free drag test (dragging TL does NOT move TR, BL, or BR!)
+    // Box exclusion zone (箱子禁区): standing on a wooden plyo box must NOT trigger stopwatch,
+    // while stepping off the box (feet below box top or off to the side) starts normally!
+    const plyoBox = {enabled: true, x: 0.45, y: 0.66, w: 0.22, h: 0.10};
+    const standingOnBoxPose = {
+      ...hangingPose,
+      leftAnkle: mk(0.49, 0.70), rightAnkle: mk(0.57, 0.70),
+      leftHeel: mk(0.49, 0.72), rightHeel: mk(0.57, 0.72),
+      leftToe: mk(0.49, 0.72), rightToe: mk(0.57, 0.72)
+    };
+    const evOnBox = hangMod.evaluateHangPose(standingOnBoxPose, door, 'normal', false, plyoBox);
+    assert.equal(evOnBox.onBox, true, 'Feet standing on enabled boxZone must flag onBox=true');
+    assert.equal(evOnBox.feetOffGround, false, 'Feet standing on box must NOT count as feetOffGround');
+    assert.equal(evOnBox.valid, false, 'Standing on plyo box must NOT start stopwatch');
+    // Climber steps off box and hangs freely below box top (y=0.81..0.82 > box bottom 0.76, still above floor 0.89)
+    const evOffBox = hangMod.evaluateHangPose(hangingPose, door, 'normal', false, plyoBox);
+    assert.equal(evOffBox.onBox, false, 'Hanging feet below/outside boxZone must NOT trigger onBox');
+    assert.equal(evOffBox.valid, true, 'Genuine dead hang outside boxZone must start stopwatch');
+
+    // Independent 4-corner free drag test (dragging TL does NOT move TR, BL, or BR!) + box toggle test
     hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: []});
     hangMod.hangGame.toggleEditFrame();
     const before = hangMod.hangGame._stateForTest.frame;
@@ -948,6 +966,9 @@ check('hangGame detects black doorframe grip + feet off ground, tracks 0-based l
     assert.equal(after.tr.y, before.tr.y, 'Moving TL must NOT force top edge to stay parallel');
     assert.equal(after.bl.x, before.bl.x, 'Moving TL must NOT force left post to stay parallel');
     assert.equal(after.br.y, before.br.y, 'Moving TL must NOT move BR');
+    assert.equal(hangMod.hangGame.toggleBoxZone(), true, 'toggleBoxZone must enable box exclusion zone');
+    assert.equal(hangMod.hangGame._stateForTest.boxZone.enabled, true);
+    assert.equal(hangMod.hangGame.toggleBoxZone(), false, 'toggleBoxZone must disable box exclusion zone');
     hangMod.hangGame.resetFrame();
     hangMod.hangGame.toggleEditFrame();
 

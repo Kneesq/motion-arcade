@@ -27,6 +27,11 @@ const DEFAULT_FRAMES = {
   }
 };
 
+const DEFAULT_BOXES = {
+  portrait: {enabled: false, x: 0.46, y: 0.66, w: 0.24, h: 0.14},
+  landscape: {enabled: false, x: 0.48, y: 0.66, w: 0.18, h: 0.15}
+};
+
 const SENSITIVITY_PRESETS = {
   relaxed: {label: '宽松', barBand: 0.14, liftMargin: 0.022, xPad: 0.085},
   normal: {label: '标准', barBand: 0.11, liftMargin: 0.036, xPad: 0.06},
@@ -42,6 +47,23 @@ function cloneQuad(q) {
     bl: {x: q.bl.x, y: q.bl.y},
     br: {x: q.br.x, y: q.br.y}
   };
+}
+
+function cloneBox(b) {
+  return {enabled: Boolean(b.enabled), x: b.x, y: b.y, w: b.w, h: b.h};
+}
+
+export function normalizeBox(raw, orientation = 'portrait') {
+  const fb = DEFAULT_BOXES[orientation] || DEFAULT_BOXES.portrait;
+  if (!raw || !Number.isFinite(raw.x) || !Number.isFinite(raw.y) || !Number.isFinite(raw.w) || !Number.isFinite(raw.h)) {
+    return cloneBox(fb);
+  }
+  const minW = 0.08, minH = 0.05;
+  const w = clamp(raw.w, minW, 0.85);
+  const h = clamp(raw.h, minH, 0.65);
+  const x = clamp(raw.x, 0.02, 0.98 - w);
+  const y = clamp(raw.y, 0.15, 0.98 - h);
+  return {enabled: Boolean(raw.enabled), x, y, w, h};
 }
 
 function clampQuad(q) {
@@ -125,24 +147,40 @@ function formatDateTime(ts = Date.now()) {
   return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
 }
 
-function loadSavedFrames() {
+function loadSavedCalibration() {
   try {
     const raw = JSON.parse(localStorage.getItem(FRAME_STORAGE_KEY) || 'null');
     return {
-      portrait: normalizeFrame(raw?.portrait, 'portrait'),
-      landscape: normalizeFrame(raw?.landscape, 'landscape')
+      frames: {
+        portrait: normalizeFrame(raw?.portrait, 'portrait'),
+        landscape: normalizeFrame(raw?.landscape, 'landscape')
+      },
+      boxes: {
+        portrait: normalizeBox(raw?.boxes?.portrait, 'portrait'),
+        landscape: normalizeBox(raw?.boxes?.landscape, 'landscape')
+      }
     };
   } catch {
     return {
-      portrait: cloneQuad(DEFAULT_FRAMES.portrait),
-      landscape: cloneQuad(DEFAULT_FRAMES.landscape)
+      frames: {
+        portrait: cloneQuad(DEFAULT_FRAMES.portrait),
+        landscape: cloneQuad(DEFAULT_FRAMES.landscape)
+      },
+      boxes: {
+        portrait: cloneBox(DEFAULT_BOXES.portrait),
+        landscape: cloneBox(DEFAULT_BOXES.landscape)
+      }
     };
   }
 }
 
-function saveFrames(frames) {
+function saveCalibration(frames, boxes) {
   try {
-    localStorage.setItem(FRAME_STORAGE_KEY, JSON.stringify(frames));
+    localStorage.setItem(FRAME_STORAGE_KEY, JSON.stringify({
+      portrait: frames.portrait,
+      landscape: frames.landscape,
+      boxes
+    }));
   } catch {}
 }
 
@@ -225,13 +263,12 @@ function pickGripPoint(hand, wrist) {
 
 // Pure detector: verifies a person is inside the 4-corner black doorframe quadrilateral,
 // both hands grip along the (possibly slanted) top bar tl->tr, and every foot clears the
-// (possibly slanted) floor line bl->br directly beneath it.
-// When isHanging is true, supports full pull-ups (拉上) without breaking the current lap.
-export function evaluateHangPose(player, frame, sensitivity = 'normal', isHanging = false) {
+// (possibly slanted) floor line bl->br directly beneath it (and is not standing on the optional boxZone).
+// When isHanging is true, supports full pull-ups (拉上) and single-hand hangs without breaking the current lap.
+export function evaluateHangPose(player, frame, sensitivity = 'normal', isHanging = false, boxZone = null) {
   const preset = SENSITIVITY_PRESETS[sensitivity] || SENSITIVITY_PRESETS.normal;
   const m = quadMetrics(frame);
   const barBandPx = preset.barBand * m.avgHeight;
-  const activeBarBandPx = isHanging ? barBandPx * 1.55 : barBandPx;
   const liftMarginFactor = isHanging ? preset.liftMargin * 0.68 : preset.liftMargin;
 
   const empty = {
@@ -239,6 +276,7 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal', isHangin
     inFrame: false,
     handsOnBar: false,
     feetOffGround: false,
+    onBox: false,
     valid: false,
     leftGrip: null,
     rightGrip: null,
@@ -326,6 +364,24 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal', isHangin
     }
   }
 
+  // Optional box exclusion zone (箱子禁区): if enabled and ANY foot sits inside/on the marked box,
+  // treat feet as supported by the box (onBox = true) so stepping on a plyo box does NOT start timing!
+  let onBox = false;
+  if (boxZone && boxZone.enabled) {
+    const bx1 = boxZone.x - 0.012;
+    const bx2 = boxZone.x + boxZone.w + 0.012;
+    const by1 = boxZone.y - 0.022;
+    const by2 = boxZone.y + boxZone.h + 0.012;
+    const ptsToCheck = footCandidates.length > 0 ? footCandidates : (lowestFootPt ? [lowestFootPt] : []);
+    for (const pt of ptsToCheck) {
+      if (pt.x >= bx1 && pt.x <= bx2 && pt.y >= by1 && pt.y <= by2) {
+        onBox = true;
+        break;
+      }
+    }
+    if (onBox) feetOffGround = false;
+  }
+
   // Hand grip check against the slanted top bar tl->tr
   const checkHand = grip => {
     if (!grip) return false;
@@ -354,7 +410,7 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal', isHangin
     if (!rightOnBar && !handDroppedLow(rightGrip)) rightOnBar = true;
   }
 
-  // Starting a lap requires BOTH hands gripping the top bar + feet off ground;
+  // Starting a lap requires BOTH hands gripping the top bar + feet off ground (and off box);
   // once running (isHanging), single-hand hang (单手悬垂) continues the stopwatch as long as
   // at least one hand stays on the bar and feet stay off the ground!
   const handsOnBar = inFrame && (isHanging ? (leftOnBar || rightOnBar) : (leftOnBar && rightOnBar));
@@ -364,6 +420,7 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal', isHangin
     inFrame,
     handsOnBar,
     feetOffGround,
+    onBox,
     valid: inFrame && handsOnBar && feetOffGround,
     leftGrip,
     rightGrip,
@@ -446,6 +503,10 @@ function activeFrame(g) {
   return g.frames[g.orientation];
 }
 
+function activeBox(g) {
+  return g.boxes[g.orientation];
+}
+
 function syncOrientation(g, w, h) {
   if (!w || !h) return;
   const next = h > w ? 'portrait' : 'landscape';
@@ -470,12 +531,13 @@ function getRoi() {
 }
 
 function start(options = {}) {
-  const frames = loadSavedFrames();
+  const {frames, boxes} = loadSavedCalibration();
   const initialOrientation = (typeof window !== 'undefined' && window.innerHeight > window.innerWidth) ? 'portrait' : 'landscape';
   game = {
     mode: options.mode || 'camera',
     sensitivity: SENSITIVITY_PRESETS[options.hangSensitivity] ? options.hangSensitivity : 'normal',
     frames,
+    boxes,
     orientation: initialOrientation,
     editFrame: false,
     dragHandle: null,
@@ -488,7 +550,7 @@ function start(options = {}) {
     startHoldMs: 0,
     stopHoldMs: 0,
     lastTenSecMark: 0,
-    lastEval: evaluateHangPose(null, frames[initialOrientation], options.hangSensitivity || 'normal', false),
+    lastEval: evaluateHangPose(null, frames[initialOrientation], options.hangSensitivity || 'normal', false, boxes[initialOrientation]),
     lastPlayer: null,
     flashAt: -9,
     flashText: '',
@@ -545,6 +607,7 @@ function update(frame) {
   syncOrientation(g, frame.w, frame.h);
 
   const door = activeFrame(g);
+  const box = activeBox(g);
   let candidate = null;
   if (frame.cameraVisible) {
     const players = frame.players || [];
@@ -569,10 +632,10 @@ function update(frame) {
   }
 
   g.lastPlayer = candidate;
-  const ev = evaluateHangPose(candidate, door, g.sensitivity, g.state === 'hanging');
+  const ev = evaluateHangPose(candidate, door, g.sensitivity, g.state === 'hanging', box);
   g.lastEval = ev;
 
-  // Pause sensor transitions while actively dragging the doorframe handles
+  // Pause sensor transitions while actively dragging the doorframe or box handles
   if (g.editFrame) return;
 
   if (g.state === 'hanging') {
@@ -638,15 +701,29 @@ function toggleEditFrame() {
   if (!game) return false;
   game.editFrame = !game.editFrame;
   game.dragHandle = null;
-  if (!game.editFrame) saveFrames(game.frames);
+  if (!game.editFrame) saveCalibration(game.frames, game.boxes);
   game.onUiChange?.();
   return game.editFrame;
+}
+
+function toggleBoxZone() {
+  if (!game) return false;
+  const box = activeBox(game);
+  box.enabled = !box.enabled;
+  saveCalibration(game.frames, game.boxes);
+  game.flashAt = game.elapsed;
+  game.flashText = box.enabled ? '已开启箱子禁区：拖动橙框框住箱子顶部' : '已关闭箱子禁区';
+  game.flashColor = '#ff9f43';
+  game.onUiChange?.();
+  return box.enabled;
 }
 
 function resetFrame() {
   if (!game) return;
   game.frames[game.orientation] = cloneQuad(DEFAULT_FRAMES[game.orientation]);
-  saveFrames(game.frames);
+  const keepEnabled = game.boxes[game.orientation].enabled;
+  game.boxes[game.orientation] = {...cloneBox(DEFAULT_BOXES[game.orientation]), enabled: keepEnabled};
+  saveCalibration(game.frames, game.boxes);
   game.flashAt = game.elapsed;
   game.flashText = '门框 4 角已恢复默认';
   game.flashColor = '#74d7ff';
@@ -672,6 +749,8 @@ function action(_playerId, name) {
     game.onUiChange?.();
   } else if (name === 'editFrame') {
     toggleEditFrame();
+  } else if (name === 'toggleBox') {
+    toggleBoxZone();
   } else if (name === 'resetFrame') {
     resetFrame();
   } else if (name === 'finish') {
@@ -699,21 +778,39 @@ function pointInQuad(px, py, q) {
   return inside;
 }
 
-function pickDragHandle(nx, ny, q) {
-  // 1) Highest priority: any of the 4 independent corners (generous touch radius!)
-  const cornerKeys = ['tl', 'tr', 'bl', 'br'];
+function pickDragHandle(nx, ny, q, box) {
+  // 1) Highest priority: closest corner among doorframe 4 corners and (if enabled) box 4 corners
+  const candidates = [
+    {key: 'tl', x: q.tl.x, y: q.tl.y, maxDist: 0.088},
+    {key: 'tr', x: q.tr.x, y: q.tr.y, maxDist: 0.088},
+    {key: 'bl', x: q.bl.x, y: q.bl.y, maxDist: 0.088},
+    {key: 'br', x: q.br.x, y: q.br.y, maxDist: 0.088}
+  ];
+  if (box && box.enabled) {
+    candidates.push(
+      {key: 'box_tl', x: box.x, y: box.y, maxDist: 0.075},
+      {key: 'box_tr', x: box.x + box.w, y: box.y, maxDist: 0.075},
+      {key: 'box_bl', x: box.x, y: box.y + box.h, maxDist: 0.075},
+      {key: 'box_br', x: box.x + box.w, y: box.y + box.h, maxDist: 0.075}
+    );
+  }
   let bestCorner = null;
-  let bestCornerDist = 0.088;
-  for (const key of cornerKeys) {
-    const d = Math.hypot(nx - q[key].x, ny - q[key].y);
-    if (d <= bestCornerDist) {
+  let bestCornerDist = Infinity;
+  for (const c of candidates) {
+    const d = Math.hypot(nx - c.x, ny - c.y);
+    if (d <= c.maxDist && d < bestCornerDist) {
       bestCornerDist = d;
-      bestCorner = key;
+      bestCorner = c.key;
     }
   }
   if (bestCorner) return bestCorner;
 
-  // 2) Edge mid-sections (shifts both endpoints of that edge together)
+  // 2) Box interior drags the orange box zone before doorframe edges/interior
+  if (box && box.enabled && nx >= box.x && nx <= box.x + box.w && ny >= box.y && ny <= box.y + box.h) {
+    return 'box_move';
+  }
+
+  // 3) Doorframe edge mid-sections (shifts both endpoints of that edge together)
   const edges = [
     ['top', q.tl, q.tr],
     ['bottom', q.bl, q.br],
@@ -731,7 +828,7 @@ function pickDragHandle(nx, ny, q) {
   }
   if (bestEdge) return bestEdge;
 
-  // 3) Interior drags the entire quadrilateral together
+  // 4) Interior drags the entire quadrilateral together
   if (pointInQuad(nx, ny, q)) return 'move';
   return null;
 }
@@ -740,24 +837,26 @@ function pointer(nx, ny, _playerId = 0, down = false, up = false) {
   const g = game;
   if (!g) return;
   const q = activeFrame(g);
+  const box = activeBox(g);
 
   if (up) {
     if (g.dragHandle) {
       g.dragHandle = null;
-      saveFrames(g.frames);
+      saveCalibration(g.frames, g.boxes);
     }
     return;
   }
 
   if (g.editFrame) {
     if (down) {
-      const handle = pickDragHandle(nx, ny, q);
+      const handle = pickDragHandle(nx, ny, q, box);
       if (handle) {
         g.dragHandle = {
           type: handle,
           startX: nx,
           startY: ny,
-          orig: cloneQuad(q)
+          orig: cloneQuad(q),
+          origBox: cloneBox(box)
         };
       }
       return;
@@ -765,11 +864,44 @@ function pointer(nx, ny, _playerId = 0, down = false, up = false) {
     if (!g.dragHandle) return;
     const h = g.dragHandle;
     const o = h.orig;
+    const ob = h.origBox;
     const minW = 0.12, minH = 0.18;
+    const bMinW = 0.08, bMinH = 0.05;
     const dx = nx - h.startX;
     const dy = ny - h.startY;
 
-    // Single corner: completely free X & Y movement (no parallelism lock!)
+    // Box exclusion zone handles (4 corners + move)
+    if (h.type === 'box_tl') {
+      const right = ob.x + ob.w, bottom = ob.y + ob.h;
+      const nx1 = clamp(nx, 0.02, right - bMinW);
+      const ny1 = clamp(ny, 0.15, bottom - bMinH);
+      box.x = nx1; box.y = ny1; box.w = right - nx1; box.h = bottom - ny1;
+      return;
+    } else if (h.type === 'box_tr') {
+      const left = ob.x, bottom = ob.y + ob.h;
+      const nx2 = clamp(nx, left + bMinW, 0.98);
+      const ny1 = clamp(ny, 0.15, bottom - bMinH);
+      box.y = ny1; box.w = nx2 - left; box.h = bottom - ny1;
+      return;
+    } else if (h.type === 'box_bl') {
+      const right = ob.x + ob.w, top = ob.y;
+      const nx1 = clamp(nx, 0.02, right - bMinW);
+      const ny2 = clamp(ny, top + bMinH, 0.98);
+      box.x = nx1; box.w = right - nx1; box.h = ny2 - top;
+      return;
+    } else if (h.type === 'box_br') {
+      const left = ob.x, top = ob.y;
+      const nx2 = clamp(nx, left + bMinW, 0.98);
+      const ny2 = clamp(ny, top + bMinH, 0.98);
+      box.w = nx2 - left; box.h = ny2 - top;
+      return;
+    } else if (h.type === 'box_move') {
+      box.x = clamp(ob.x + dx, 0.02, 0.98 - ob.w);
+      box.y = clamp(ob.y + dy, 0.15, 0.98 - ob.h);
+      return;
+    }
+
+    // Doorframe single corner: completely free X & Y movement (no parallelism lock!)
     if (h.type === 'tl') {
       q.tl.x = clamp(nx, 0.02, q.tr.x - minW);
       q.tl.y = clamp(ny, 0.02, q.bl.y - minH);
@@ -1120,6 +1252,55 @@ function drawDoorframeOverlay(ctx, w, h, g) {
   drawCornerBracket(ctx, br, bl, tr, cornerLen);
   ctx.stroke();
 
+  // Optional Box Exclusion Zone (📦 箱子禁区): blocks false stopwatch start when feet stand on plyo box
+  const box = activeBox(g);
+  if (box && box.enabled) {
+    const bx = box.x * w, by = box.y * h, bw = box.w * w, bh = box.h * h;
+    const hit = Boolean(ev.onBox);
+    ctx.save();
+    ctx.fillStyle = hit ? 'rgba(255, 118, 46, 0.34)' : 'rgba(255, 159, 67, 0.20)';
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.setLineDash([7, 5]);
+    ctx.strokeStyle = hit ? '#ff6b35' : '#ff9f43';
+    ctx.lineWidth = hit ? 3 : 2.2;
+    ctx.strokeRect(bx, by, bw, bh);
+    ctx.setLineDash([]);
+    // Top standing edge highlight
+    ctx.strokeStyle = hit ? '#ff5938' : '#ffc168';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.lineTo(bx + bw, by);
+    ctx.stroke();
+    // Compact label pill
+    const tag = hit ? '⚠ 踩箱不计时' : '📦 箱子禁区';
+    const tagW = clamp(bw * 0.92, 68, 96);
+    const tagX = clamp(bx + bw * 0.5, tagW * 0.5 + 4, w - tagW * 0.5 - 4);
+    const tagY = clamp(by + Math.min(bh * 0.5, 16), 14, h - 14);
+    fillPanel(ctx, tagX - tagW * 0.5, tagY - 10, tagW, 20, 10, 'rgba(24, 14, 6, 0.88)', hit ? '#ff6b35' : '#ff9f43', 1.2);
+    drawText(ctx, tag, tagX, tagY, 10.5, hit ? '#ffd2be' : '#ffe1b5', 'center', 750);
+    if (g.editFrame) {
+      const activeType = g.dragHandle?.type;
+      const bCorners = [
+        ['box_tl', bx, by],
+        ['box_tr', bx + bw, by],
+        ['box_bl', bx, by + bh],
+        ['box_br', bx + bw, by + bh]
+      ];
+      for (const [bKey, cx, cy] of bCorners) {
+        const isDrag = activeType === bKey;
+        ctx.fillStyle = isDrag ? '#ffffff' : '#ff9f43';
+        ctx.strokeStyle = '#1b0e04';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, isDrag ? 10 : 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   // Live tracked grip & foot clearance overlays
   if (ev.leftGrip) {
     const gx = ev.leftGrip.x * w, gy = ev.leftGrip.y * h;
@@ -1144,7 +1325,7 @@ function drawDoorframeOverlay(ctx, w, h, g) {
     const fy = ev.lowestFootPt.y * h;
     const floorAtFoot = ev.lowestFootFloorY * h;
     const tickW = clamp(avgW * 0.22, 22, 60);
-    ctx.strokeStyle = ev.feetOffGround ? '#34f5a5' : '#ff7b7b';
+    ctx.strokeStyle = ev.onBox ? '#ff9f43' : ev.feetOffGround ? '#34f5a5' : '#ff7b7b';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.moveTo(fx - tickW, fy);
@@ -1210,6 +1391,7 @@ function getHudSnapshot() {
   return {
     state: g.state,
     editFrame: g.editFrame,
+    boxEnabled: Boolean(activeBox(g)?.enabled),
     demoHanging: g.demoHanging,
     demoPullUp: g.demoPullUp,
     totalMs: liveTotalMs,
@@ -1218,6 +1400,7 @@ function getHudSnapshot() {
     inFrame: Boolean(g.lastEval?.inFrame),
     handsOnBar: Boolean(g.lastEval?.handsOnBar),
     feetOffGround: Boolean(g.lastEval?.feetOffGround),
+    onBox: Boolean(g.lastEval?.onBox),
     flashText
   };
 }
@@ -1248,6 +1431,7 @@ export const hangGame = {
   getHudSnapshot,
   finishSession,
   toggleEditFrame,
+  toggleBoxZone,
   resetFrame,
   getHistory: getHangHistory,
   deleteHistoryEntry: deleteHangHistory,
@@ -1270,6 +1454,7 @@ export const hangGame = {
       currentLapMs: game.currentLapMs,
       totalMs: game.completedTotalMs + (game.state === 'hanging' ? game.currentLapMs : 0),
       frame: cloneQuad(activeFrame(game)),
+      boxZone: cloneBox(activeBox(game)),
       lastEval: {...game.lastEval}
     };
   }
