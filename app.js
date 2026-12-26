@@ -1,7 +1,7 @@
 import {MotionTracker} from './tracker.js?v=16';
 import {balloonGame, balloonPalette} from './arcade.js?v=3';
 import {runnerGame} from './runner.js?v=9';
-import {mountGameOptions} from './game-options.js?v=24';
+import {mountGameOptions} from './game-options.js?v=25';
 import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=16';
 import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=16';
 import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs, computeFreestyleStageLayout} from './freestyle.js?v=22';
@@ -11,7 +11,7 @@ import {smallMagicGame} from './small-magic.js?v=4';
 import {fishingGame} from './fishing.js?v=4';
 import {swingGame} from './swing.js?v=18';
 import {dodgeXGame} from './dodgex.js?v=3';
-import {hangGame, getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=4';
+import {hangGame, getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=5';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 import {createGestureController} from './gesture-cursor.js?v=4';
 import {drawFestiveSnow, drawPlayerSantaHats, clearSantaHatTracks, mountLobbySnow} from './festive.js?v=1';
@@ -327,9 +327,9 @@ function syncHangHud() {
   const lapStr = '本圈 ' + formatHangClock(snap.currentLapMs);
   if (nodes.lap.textContent !== lapStr) nodes.lap.textContent = lapStr;
   const statusStr = snap.editFrame
-    ? '拖动 4 角贴合黑门框 · 可开启「箱子」橙框防踩箱计时'
+    ? '拖动 4 角贴合门框 · 开启「箱面」橙线贴合箱顶表面'
     : snap.onBox && snap.state !== 'hanging'
-      ? '检测到踩在箱子上 · 脚离开箱子即开始计时'
+      ? '脚踩在箱子表面 · 脚高于或低于箱面即开始计时'
       : snap.state === 'hanging'
         ? ('计时中 · 第 ' + (snap.laps.length + 1) + ' 圈（松手落地后记分圈）')
         : snap.state === 'paused'
@@ -928,7 +928,7 @@ function buildControls() {
     if (st?.editFrame) {
       root.append(button('✓ 锁定', () => input('editFrame', 0), true));
       const boxOn = Boolean(st?.boxZone?.enabled);
-      const boxBtn = button(boxOn ? '📦 箱子:开' : '📦 箱子:关', () => input('toggleBox', 0));
+      const boxBtn = button(boxOn ? '📦 箱面:开' : '📦 箱面:关', () => input('toggleBox', 0));
       if (boxOn) boxBtn.className = 'hang-box-btn';
       root.append(boxBtn);
       root.append(button('↺ 重置', () => input('resetFrame', 0)));
