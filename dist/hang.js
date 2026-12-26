@@ -9,7 +9,7 @@ const FRAME_STORAGE_KEY = 'motion-arcade-hang-frame-v1';
 const HISTORY_STORAGE_KEY = 'motion-arcade-hang-history-v1';
 const MAX_HISTORY = 10;
 const START_DEBOUNCE_MS = 240;
-const STOP_DEBOUNCE_MS = 350;
+const STOP_DEBOUNCE_MS = 450;
 const MIN_LAP_MS = 200;
 
 const DEFAULT_FRAMES = {
@@ -164,12 +164,16 @@ function pickGripPoint(hand, wrist) {
 
 // Pure detector: verifies a person is inside the black doorframe, both hands grip the top bar,
 // and the lowest detected foot landmark is lifted clearly above the floor line.
-export function evaluateHangPose(player, frame, sensitivity = 'normal') {
+// When isHanging is true, supports full pull-ups (拉上: shoulders/head rising to or above the bar)
+// without ever splitting the lap until the player actually releases the bar / lands on the floor.
+export function evaluateHangPose(player, frame, sensitivity = 'normal', isHanging = false) {
   const preset = SENSITIVITY_PRESETS[sensitivity] || SENSITIVITY_PRESETS.normal;
   const fw = Math.max(0.15, frame.right - frame.left);
   const fh = Math.max(0.25, frame.bottom - frame.top);
   const barBandPx = preset.barBand * fh;
+  const activeBarBandPx = isHanging ? barBandPx * 1.55 : barBandPx;
   const liftLineY = frame.bottom - preset.liftMargin * fh;
+  const activeLiftLineY = isHanging ? (frame.bottom - preset.liftMargin * 0.68 * fh) : liftLineY;
   const minX = frame.left - preset.xPad * fw;
   const maxX = frame.right + preset.xPad * fw;
 
@@ -199,24 +203,17 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal') {
     : (player.center && Number.isFinite(player.center.y) ? player.center.y : null);
   if (torsoX == null || torsoY == null) return empty;
 
-  const inFrame = torsoX >= minX && torsoX <= maxX && torsoY >= frame.top - 0.08 * fh && torsoY <= frame.bottom + 0.08 * fh;
+  // Allow torso/shoulders to rise high above frame.top during pull-ups (拉上)
+  const inFrame = torsoX >= minX && torsoX <= maxX && torsoY >= frame.top - 0.18 * fh && torsoY <= frame.bottom + 0.08 * fh;
 
   const leftGrip = pickGripPoint(player.leftHand, player.leftWrist);
   const rightGrip = pickGripPoint(player.rightHand, player.rightWrist);
   const shoulders = [player.leftShoulder, player.rightShoulder].filter(pt => goodPt(pt, 0.32));
   const shoulderY = shoulders.length ? shoulders.reduce((s, p) => s + p.y, 0) / shoulders.length : null;
+  const hips = [player.leftHip, player.rightHip].filter(pt => goodPt(pt, 0.32));
+  const hipY = hips.length ? hips.reduce((s, p) => s + p.y, 0) / hips.length : null;
 
-  const checkHand = grip => {
-    if (!grip) return false;
-    const xOk = grip.x >= minX && grip.x <= maxX;
-    const yNearBar = Math.abs(grip.y - frame.top) <= barBandPx;
-    const aboveShoulder = shoulderY == null || grip.y < shoulderY - 0.03 * fh;
-    return xOk && yNearBar && aboveShoulder;
-  };
-  const leftOnBar = checkHand(leftGrip);
-  const rightOnBar = checkHand(rightGrip);
-  const handsOnBar = inFrame && leftOnBar && rightOnBar;
-
+  // Foot height evaluation (evaluated first so pull-up occlusion grace knows feet are genuinely airborne)
   const footCandidates = [
     player.leftAnkle, player.rightAnkle,
     player.leftHeel, player.rightHeel,
@@ -228,18 +225,44 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal') {
   let feetOffGround = false;
   if (footCandidates.length > 0) {
     lowestFootY = Math.max(...footCandidates.map(pt => pt.y));
-    feetOffGround = lowestFootY < liftLineY;
+    feetOffGround = lowestFootY < activeLiftLineY;
   } else {
-    // Fallback when legs are bent tightly behind knees (e.g., tucked hang)
+    // Fallback when legs are bent tightly behind knees (e.g., tucked hang / high pull-up)
     const knees = [player.leftKnee, player.rightKnee].filter(pt => goodPt(pt, 0.35));
     if (knees.length === 2) {
       const lowestKneeY = Math.max(knees[0].y, knees[1].y);
       if (lowestKneeY < frame.bottom - 0.25 * fh) {
         lowestFootY = lowestKneeY + 0.12 * fh;
-        feetOffGround = lowestFootY < liftLineY;
+        feetOffGround = lowestFootY < activeLiftLineY;
       }
     }
   }
+
+  // Hand grip check: do NOT require grip.y < shoulderY so bent-arm hangs & pull-ups (拉上) stay valid!
+  const checkHand = grip => {
+    if (!grip) return false;
+    const xOk = grip.x >= minX && grip.x <= maxX;
+    const yNearBar = Math.abs(grip.y - frame.top) <= activeBarBandPx;
+    const aboveHips = hipY == null || grip.y < hipY - 0.10 * fh;
+    return xOk && yNearBar && aboveHips;
+  };
+  let leftOnBar = checkHand(leftGrip);
+  let rightOnBar = checkHand(rightGrip);
+
+  // Pull-up occlusion grace: while already hanging, if the climber pulls their chin/chest right up to the bar
+  // with feet high off the ground, a briefly occluded wrist behind the chin/bar must NOT break the lap!
+  const highAirborne = feetOffGround && lowestFootY != null && lowestFootY < frame.bottom - preset.liftMargin * 1.35 * fh;
+  const shouldersNearBar = shoulderY != null && shoulderY <= frame.top + 0.30 * fh;
+  const handDroppedLow = grip => Boolean(grip && grip.y > frame.top + activeBarBandPx * 1.15);
+  const pullUpSustained = isHanging && inFrame && highAirborne && shouldersNearBar &&
+    !handDroppedLow(leftGrip) && !handDroppedLow(rightGrip);
+
+  if (pullUpSustained) {
+    if (!leftOnBar && !handDroppedLow(leftGrip)) leftOnBar = true;
+    if (!rightOnBar && !handDroppedLow(rightGrip)) rightOnBar = true;
+  }
+
+  const handsOnBar = inFrame && leftOnBar && rightOnBar;
 
   return {
     hasPerson: true,
@@ -260,12 +283,13 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal') {
 
 let game = null;
 
-function buildDemoPose(frame, hangProgress, elapsed) {
+function buildDemoPose(frame, hangProgress, pullUpProgress, elapsed) {
   const cx = (frame.left + frame.right) * 0.5;
   const fw = frame.right - frame.left;
   const fh = frame.bottom - frame.top;
   const sway = Math.sin(elapsed * 2.1) * fw * 0.015 * hangProgress;
-  const lift = hangProgress * fh * 0.085; // clearly rises above floor when hanging
+  const pullLift = hangProgress * pullUpProgress * fh * 0.17; // pulls chin/shoulders up to bar!
+  const lift = hangProgress * fh * 0.085 + pullLift;
   const footY = frame.bottom - 0.006 * fh - lift;
   const kneeY = footY - fh * (0.21 + 0.01 * hangProgress);
   const hipY = kneeY - fh * 0.21;
@@ -283,6 +307,9 @@ function buildDemoPose(frame, hangProgress, elapsed) {
   const rightHand = pt(cx + handSpan + sway * 0.3, handRaiseY);
   const leftWrist = pt(leftHand.x, handRaiseY + fh * 0.018);
   const rightWrist = pt(rightHand.x, handRaiseY + fh * 0.018);
+  const elbowFlare = fw * 0.09 * pullUpProgress * hangProgress;
+  const leftElbow = pt((cx - shoulderSpan + leftHand.x) * 0.5 - elbowFlare, Math.max(shoulderY + fh * 0.04, (shoulderY + handRaiseY) * 0.5 + fh * 0.06 * pullUpProgress));
+  const rightElbow = pt((cx + shoulderSpan + rightHand.x) * 0.5 + elbowFlare, Math.max(shoulderY + fh * 0.04, (shoulderY + handRaiseY) * 0.5 + fh * 0.06 * pullUpProgress));
   const leftAnkle = pt(cx - footSpan + sway, footY - fh * 0.016);
   const rightAnkle = pt(cx + footSpan + sway, footY - fh * 0.016);
   const leftHeel = pt(cx - footSpan + sway, footY);
@@ -297,8 +324,7 @@ function buildDemoPose(frame, hangProgress, elapsed) {
     nose: pt(cx + sway * 0.4, noseY),
     leftShoulder: pt(cx - shoulderSpan + sway * 0.5, shoulderY),
     rightShoulder: pt(cx + shoulderSpan + sway * 0.5, shoulderY),
-    leftElbow: pt((cx - shoulderSpan + leftHand.x) * 0.5, (shoulderY + handRaiseY) * 0.5),
-    rightElbow: pt((cx + shoulderSpan + rightHand.x) * 0.5, (shoulderY + handRaiseY) * 0.5),
+    leftElbow, rightElbow,
     leftWrist, rightWrist, leftHand, rightHand,
     leftHip: pt(cx - hipSpan + sway * 0.7, hipY),
     rightHip: pt(cx + hipSpan + sway * 0.7, hipY),
@@ -323,11 +349,12 @@ function getRoi() {
   if (!game) return null;
   const f = activeFrame(game);
   const padX = 0.08;
-  const padY = 0.09;
+  const padTop = 0.14;    // Extra room above top bar for climber's head during pull-ups (拉上)
+  const padBottom = 0.09;
   const x = clamp(f.left - padX, 0, 0.88);
-  const y = clamp(f.top - padY, 0, 0.88);
+  const y = clamp(f.top - padTop, 0, 0.86);
   const x2 = clamp(f.right + padX, x + 0.12, 1);
-  const y2 = clamp(f.bottom + padY, y + 0.12, 1);
+  const y2 = clamp(f.bottom + padBottom, y + 0.14, 1);
   return {x, y, w: x2 - x, h: y2 - y};
 }
 
@@ -344,20 +371,22 @@ function start(options = {}) {
     elapsed: 0,
     paused: false,
     state: 'ready', // 'ready' | 'hanging' | 'paused'
-    laps: [],       // [{lap: 1, ms: 18420}, ...]
+    laps: [],       // Completed laps ONLY (committed when player releases & lands!)
     completedTotalMs: 0,
     currentLapMs: 0,
     startHoldMs: 0,
     stopHoldMs: 0,
     lastTenSecMark: 0,
-    lastEval: evaluateHangPose(null, frames[initialOrientation], options.hangSensitivity || 'normal'),
+    lastEval: evaluateHangPose(null, frames[initialOrientation], options.hangSensitivity || 'normal', false),
     lastPlayer: null,
     flashAt: -9,
     flashText: '',
     flashColor: '#34f5a5',
     // Demo mode state
     demoHanging: false,
+    demoPullUp: false,
     demoProgress: 0,
+    demoPullProgress: 0,
     onSfx: options.onSfx,
     onFinish: options.onFinish,
     onUiChange: options.onUiChange
@@ -416,16 +445,20 @@ function update(frame) {
       )[0];
     }
   } else {
-    // Demo mode smooth jump-up / drop-down interpolation
+    // Demo mode smooth jump-up / pull-up / drop-down interpolation
     const target = g.demoHanging ? 1 : 0;
     const rate = dt * 6.5;
     if (g.demoProgress < target) g.demoProgress = Math.min(target, g.demoProgress + rate);
     else if (g.demoProgress > target) g.demoProgress = Math.max(target, g.demoProgress - rate);
-    candidate = buildDemoPose(door, g.demoProgress, g.elapsed);
+    const pullTarget = (g.demoHanging && g.demoPullUp) ? 1 : 0;
+    const pullRate = dt * 4.5;
+    if (g.demoPullProgress < pullTarget) g.demoPullProgress = Math.min(pullTarget, g.demoPullProgress + pullRate);
+    else if (g.demoPullProgress > pullTarget) g.demoPullProgress = Math.max(pullTarget, g.demoPullProgress - pullRate);
+    candidate = buildDemoPose(door, g.demoProgress, g.demoPullProgress, g.elapsed);
   }
 
   g.lastPlayer = candidate;
-  const ev = evaluateHangPose(candidate, door, g.sensitivity);
+  const ev = evaluateHangPose(candidate, door, g.sensitivity, g.state === 'hanging');
   g.lastEval = ev;
 
   // Pause sensor transitions while actively dragging the doorframe handles
@@ -458,7 +491,7 @@ function update(frame) {
         g.stopHoldMs = 0;
         g.lastTenSecMark = 0;
         g.flashAt = g.elapsed;
-        g.flashText = `第 ${g.laps.length + 1} 圈开始计时！`;
+        g.flashText = g.laps.length === 0 ? '开始计时！松手落地前持续累计' : `第 ${g.laps.length + 1} 圈开始计时！`;
         g.flashColor = '#34f5a5';
         g.onSfx?.('clear', 0);
         g.onUiChange?.();
@@ -513,12 +546,18 @@ function action(_playerId, name) {
   if (!game) return;
   if (name === 'toggleHang') {
     game.demoHanging = !game.demoHanging;
+    if (!game.demoHanging) game.demoPullUp = false;
+    game.onUiChange?.();
+  } else if (name === 'togglePullUp') {
+    if (!game.demoHanging) game.demoHanging = true;
+    game.demoPullUp = !game.demoPullUp;
     game.onUiChange?.();
   } else if (name === 'hangOn') {
     game.demoHanging = true;
     game.onUiChange?.();
   } else if (name === 'hangOff') {
     game.demoHanging = false;
+    game.demoPullUp = false;
     game.onUiChange?.();
   } else if (name === 'editFrame') {
     toggleEditFrame();
@@ -880,13 +919,13 @@ function drawDoorframeOverlay(ctx, w, h, g) {
     }
   }
 
-  // Edit mode drag handles & clear instructions
+  // Edit mode drag handles right on the 4 edges (never blocking the center of the black doorframe)
   if (g.editFrame) {
     const handles = [
-      {x: (left + right) * 0.5, y: top, col: '#ffd166', tag: '▲ 上横杠（双手抓握线）', dy: -20},
-      {x: (left + right) * 0.5, y: bottom, col: '#34f5a5', tag: '▼ 地面线（脚离地基线）', dy: 20},
-      {x: left, y: (top + bottom) * 0.5, col: '#53b1ff', tag: '左柱', dy: 0},
-      {x: right, y: (top + bottom) * 0.5, col: '#53b1ff', tag: '右柱', dy: 0}
+      {x: (left + right) * 0.5, y: top, col: '#ffd166', tag: '▲ 上横杠', dy: -18},
+      {x: (left + right) * 0.5, y: bottom, col: '#34f5a5', tag: '▼ 地面线', dy: 18},
+      {x: left, y: (top + bottom) * 0.5, col: '#53b1ff', tag: '', dy: 0},
+      {x: right, y: (top + bottom) * 0.5, col: '#53b1ff', tag: '', dy: 0}
     ];
     for (const hd of handles) {
       ctx.fillStyle = hd.col;
@@ -896,141 +935,36 @@ function drawDoorframeOverlay(ctx, w, h, g) {
       ctx.arc(hd.x, hd.y, 11, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      if (hd.dy !== 0) {
-        const tw = clamp(w * 0.44, 150, 210);
-        fillPanel(ctx, hd.x - tw * 0.5, hd.y + hd.dy - 12, tw, 24, 12, 'rgba(8, 14, 26, 0.90)', hd.col, 1.4);
-        drawText(ctx, hd.tag, hd.x, hd.y + hd.dy, 12, '#ffffff', 'center', 750, false, tw - 12);
+      if (hd.tag) {
+        const tw = 96;
+        const ty = clamp(hd.y + hd.dy, 14, h - 14);
+        fillPanel(ctx, hd.x - tw * 0.5, ty - 11, tw, 22, 11, 'rgba(8, 14, 26, 0.88)', hd.col, 1.3);
+        drawText(ctx, hd.tag, hd.x, ty, 11.5, '#ffffff', 'center', 750, false, tw - 10);
       }
     }
-    const hintW = Math.min(w - 24, 340);
-    fillPanel(ctx, (w - hintW) * 0.5, (top + bottom) * 0.5 - 20, hintW, 40, 12, 'rgba(8, 16, 30, 0.92)', '#53b1ff', 1.8);
-    drawText(ctx, '拖动四边贴合黑色门框 · 完成后点「锁定门框」', w * 0.5, (top + bottom) * 0.5, 13, '#e6f4ff', 'center', 750, false, hintW - 18);
   }
 }
 
-function drawStopwatchHud(ctx, w, h, g) {
-  const portrait = h > w;
-  const pad = clamp(Math.min(w, h) * 0.022, 8, 16);
-  const liveTotalMs = g.completedTotalMs + (g.state === 'hanging' ? g.currentLapMs : 0);
+function getHudSnapshot() {
+  const g = game;
+  if (!g) return null;
   const liveLapMs = g.state === 'hanging' ? g.currentLapMs : 0;
-  const ev = g.lastEval;
-
-  // 1) Main Stopwatch Card (top-left in landscape, compact top bar in portrait)
-  const cardW = portrait ? Math.min(w - pad * 2, 360) : clamp(w * 0.275, 224, 296);
-  const cardH = portrait ? 104 : 148;
-  const cardX = portrait ? (w - cardW) * 0.5 : pad;
-  const cardY = pad;
-  const borderCol = g.state === 'hanging' ? '#34f5a5' : g.state === 'paused' ? '#ffd166' : 'rgba(130, 185, 255, 0.55)';
-  fillPanel(ctx, cardX, cardY, cardW, cardH, 16, 'rgba(8, 13, 24, 0.86)', borderCol, 2);
-
-  // Status dot & label
-  const statusDotCol = g.state === 'hanging' ? '#34f5a5' : g.state === 'paused' ? '#ffd166' : '#8aa2c0';
-  const statusText = g.editFrame
-    ? '门框校准中（已暂停侦测）'
-    : g.state === 'hanging'
-      ? `计时中 · 第 ${g.laps.length + 1} 圈`
-      : g.state === 'paused'
-        ? `已暂停 · 共 ${g.laps.length} 圈（上杠继续）`
-        : '待机 · 抓上杠并脚离地开始';
-  ctx.fillStyle = statusDotCol;
-  ctx.beginPath();
-  ctx.arc(cardX + 16, cardY + 18, 4.5, 0, Math.PI * 2);
-  ctx.fill();
-  drawText(ctx, statusText, cardX + 27, cardY + 18, portrait ? 11.5 : 12.5, statusDotCol, 'left', 750, false, cardW - 38);
-
-  // Big cumulative stopwatch digits
-  const timeColor = g.state === 'hanging' ? '#7dffca' : '#ffffff';
-  const timeSize = portrait ? clamp(cardW * 0.115, 28, 36) : clamp(cardW * 0.165, 34, 44);
-  drawText(ctx, formatHangClock(liveTotalMs), cardX + cardW * 0.5, cardY + (portrait ? 50 : 62), timeSize, timeColor, 'center', 800, true);
-
-  // Current lap (0-based!) & 3 live condition pills
-  if (portrait) {
-    drawText(ctx, `本圈 ${formatHangClock(liveLapMs)}`, cardX + 14, cardY + 84, 12.5, '#aee0ff', 'left', 750, true);
-    const pills = [
-      {ok: ev.inFrame, txt: '框内'},
-      {ok: ev.handsOnBar, txt: '抓杠'},
-      {ok: ev.feetOffGround, txt: '离地'}
-    ];
-    let px = cardX + cardW - 12;
-    for (let i = pills.length - 1; i >= 0; i--) {
-      const p = pills[i];
-      const pw = 46;
-      px -= pw;
-      fillPanel(ctx, px, cardY + 73, pw, 22, 11, p.ok ? 'rgba(52, 245, 165, 0.22)' : 'rgba(255,255,255,0.08)', p.ok ? '#34f5a5' : 'rgba(255,255,255,0.22)', 1);
-      drawText(ctx, (p.ok ? '✓' : '·') + p.txt, px + pw * 0.5, cardY + 84, 10.5, p.ok ? '#8dffce' : '#9eb0c8', 'center', 700);
-      px -= 5;
-    }
-  } else {
-    fillPanel(ctx, cardX + 12, cardY + 90, cardW - 24, 24, 8, 'rgba(255,255,255,0.07)', 'rgba(255,255,255,0.12)', 1);
-    drawText(ctx, `第 ${g.laps.length + (g.state === 'hanging' ? 1 : 0) || 1} 圈（从0计）`, cardX + 22, cardY + 102, 11.5, '#b6cee6', 'left', 700);
-    drawText(ctx, formatHangClock(liveLapMs), cardX + cardW - 22, cardY + 102, 13.5, g.state === 'hanging' ? '#7dffca' : '#d5e4f5', 'right', 800, true);
-
-    const pills = [
-      {ok: ev.inFrame, txt: '门框内'},
-      {ok: ev.handsOnBar, txt: '双手抓杠'},
-      {ok: ev.feetOffGround, txt: '双脚离地'}
-    ];
-    const gap = 6;
-    const pw = (cardW - 24 - gap * 2) / 3;
-    pills.forEach((p, idx) => {
-      const bx = cardX + 12 + idx * (pw + gap);
-      fillPanel(ctx, bx, cardY + 120, pw, 20, 10, p.ok ? 'rgba(52, 245, 165, 0.22)' : 'rgba(255,255,255,0.07)', p.ok ? '#34f5a5' : 'rgba(255,255,255,0.20)', 1);
-      drawText(ctx, (p.ok ? '✓ ' : '') + p.txt, bx + pw * 0.5, cardY + 130, 10.5, p.ok ? '#8dffce' : '#9eb0c8', 'center', 700);
-    });
-  }
-
-  // 2) Live Lap List Panel (top-right in landscape, bottom-right compact chip in portrait)
-  const maxShow = portrait ? 4 : 7;
-  const rows = g.laps.slice(-maxShow);
-  const lapPanelW = portrait ? Math.min(182, w * 0.46) : clamp(w * 0.25, 204, 272);
-  const rowH = 22;
-  const headerH = 28;
-  const footerH = 26;
-  const bodyRows = Math.max(1, rows.length + (g.state === 'hanging' ? 1 : 0));
-  const lapPanelH = headerH + bodyRows * rowH + footerH + 8;
-  const lapPanelX = w - lapPanelW - pad;
-  const lapPanelY = portrait ? Math.max(cardY + cardH + 8, h - lapPanelH - pad) : pad;
-
-  fillPanel(ctx, lapPanelX, lapPanelY, lapPanelW, lapPanelH, 14, 'rgba(8, 13, 24, 0.82)', 'rgba(255, 255, 255, 0.18)', 1.4);
-  drawText(ctx, `分圈记录（每圈从0计）`, lapPanelX + 12, lapPanelY + 15, 11.5, '#b9d4f2', 'left', 750, false, lapPanelW - 24);
-
-  let ry = lapPanelY + headerH + rowH * 0.5;
-  if (rows.length === 0 && g.state !== 'hanging') {
-    drawText(ctx, '暂无分圈 · 上杠自动记录', lapPanelX + lapPanelW * 0.5, ry, 11.5, 'rgba(255,255,255,0.52)', 'center', 600, false, lapPanelW - 18);
-  } else {
-    for (const item of rows) {
-      drawText(ctx, `第 ${item.lap} 圈`, lapPanelX + 12, ry, 12, '#e2eefc', 'left', 700);
-      drawText(ctx, formatHangClock(item.ms), lapPanelX + lapPanelW - 12, ry, 12.5, '#ffd166', 'right', 800, true);
-      ry += rowH;
-    }
-    if (g.state === 'hanging') {
-      drawText(ctx, `第 ${g.laps.length + 1} 圈 ●`, lapPanelX + 12, ry, 12, '#7dffca', 'left', 750);
-      drawText(ctx, formatHangClock(liveLapMs), lapPanelX + lapPanelW - 12, ry, 12.5, '#7dffca', 'right', 800, true);
-    }
-  }
-  const footY = lapPanelY + lapPanelH - footerH * 0.5 - 3;
-  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(lapPanelX + 10, lapPanelY + lapPanelH - footerH - 2);
-  ctx.lineTo(lapPanelX + lapPanelW - 10, lapPanelY + lapPanelH - footerH - 2);
-  ctx.stroke();
-  drawText(ctx, `总成绩（${g.laps.length} 圈）`, lapPanelX + 12, footY, 11.5, '#ffffff', 'left', 800);
-  drawText(ctx, formatHangClock(liveTotalMs), lapPanelX + lapPanelW - 12, footY, 13, '#34f5a5', 'right', 800, true);
-
-  // 3) Transient toast banner on lap start / lap complete
+  const liveTotalMs = g.completedTotalMs + liveLapMs;
   const flashAge = g.elapsed - g.flashAt;
-  if (flashAge >= 0 && flashAge < 1.8 && g.flashText) {
-    const alpha = flashAge < 0.16 ? flashAge / 0.16 : clamp(1 - (flashAge - 1.1) / 0.7, 0, 1);
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    const bw = Math.min(w - 32, 290);
-    const bx = (w - bw) * 0.5;
-    const by = portrait ? cardY + cardH + 14 : h - 54;
-    fillPanel(ctx, bx, by, bw, 34, 17, 'rgba(8, 15, 28, 0.92)', g.flashColor, 1.8);
-    drawText(ctx, g.flashText, w * 0.5, by + 17, 13.5, g.flashColor, 'center', 800, false, bw - 20);
-    ctx.restore();
-  }
+  const flashText = (flashAge >= 0 && flashAge < 2.2) ? g.flashText : '';
+  return {
+    state: g.state,
+    editFrame: g.editFrame,
+    demoHanging: g.demoHanging,
+    demoPullUp: g.demoPullUp,
+    totalMs: liveTotalMs,
+    currentLapMs: liveLapMs,
+    laps: g.laps,
+    inFrame: Boolean(g.lastEval?.inFrame),
+    handsOnBar: Boolean(g.lastEval?.handsOnBar),
+    feetOffGround: Boolean(g.lastEval?.feetOffGround),
+    flashText
+  };
 }
 
 function draw(ctx, {w, h, cameraVisible = false}) {
@@ -1041,8 +975,8 @@ function draw(ctx, {w, h, cameraVisible = false}) {
   if (!cameraVisible) {
     drawDemoGym(ctx, w, h, activeFrame(g), g.lastPlayer);
   }
+  // Keep camera & black doorframe 100% clear: stopwatch & lap HUD live outside the video in #hang-hud!
   drawDoorframeOverlay(ctx, w, h, g);
-  drawStopwatchHud(ctx, w, h, g);
   ctx.restore();
 }
 
@@ -1056,6 +990,7 @@ export const hangGame = {
   action,
   pointer,
   getRoi,
+  getHudSnapshot,
   finishSession,
   toggleEditFrame,
   resetFrame,
@@ -1074,6 +1009,7 @@ export const hangGame = {
       state: game.state,
       editFrame: game.editFrame,
       demoHanging: game.demoHanging,
+      demoPullUp: game.demoPullUp,
       laps: game.laps.map(l => ({...l})),
       completedTotalMs: game.completedTotalMs,
       currentLapMs: game.currentLapMs,

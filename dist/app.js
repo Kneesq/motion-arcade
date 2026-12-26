@@ -1,7 +1,7 @@
 import {MotionTracker} from './tracker.js?v=16';
 import {balloonGame, balloonPalette} from './arcade.js?v=3';
 import {runnerGame} from './runner.js?v=9';
-import {mountGameOptions} from './game-options.js?v=21';
+import {mountGameOptions} from './game-options.js?v=22';
 import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=16';
 import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=16';
 import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs, computeFreestyleStageLayout} from './freestyle.js?v=22';
@@ -11,7 +11,7 @@ import {smallMagicGame} from './small-magic.js?v=4';
 import {fishingGame} from './fishing.js?v=4';
 import {swingGame} from './swing.js?v=18';
 import {dodgeXGame} from './dodgex.js?v=3';
-import {hangGame, getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=1';
+import {hangGame, getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=2';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 import {createGestureController} from './gesture-cursor.js?v=4';
 import {drawFestiveSnow, drawPlayerSantaHats, clearSantaHatTracks, mountLobbySnow} from './festive.js?v=1';
@@ -278,6 +278,90 @@ function overlay(title,description,buttons = [],celebrateBadge = '') {
   $('intermission').hidden = false;
 }
 const lobbySnow = mountLobbySnow($('lobby'));
+let hangHudNodes = null;
+let hangHudRenderedLaps = -1;
+function ensureHangHud() {
+  const root = $('hang-hud');
+  if (!root) return null;
+  if (hangHudNodes) return hangHudNodes;
+  root.innerHTML =
+    '<div class="hang-hud-top">' +
+      '<div class="hang-hud-left">' +
+        '<span class="hang-hud-total" data-hh="total">00:00.00</span>' +
+        '<span class="hang-hud-lap" data-hh="lap">本圈 00:00.00</span>' +
+        '<span class="hang-hud-status"><i class="hang-hud-dot"></i><span data-hh="status">待机 · 抓上杠并脚离地开始</span></span>' +
+      '</div>' +
+      '<div class="hang-hud-sensors">' +
+        '<span class="hang-sensor-pill" data-hh="frame">框内</span>' +
+        '<span class="hang-sensor-pill" data-hh="hands">抓杠</span>' +
+        '<span class="hang-sensor-pill" data-hh="feet">离地</span>' +
+      '</div>' +
+    '</div>' +
+    '<div class="hang-hud-laps">' +
+      '<span class="hang-hud-laps-label" data-hh="lapLabel">已记分圈 (0)：</span>' +
+      '<span class="hang-hud-chips" data-hh="chips"></span>' +
+      '<span class="hang-hud-flash" data-hh="flash"></span>' +
+    '</div>';
+  hangHudNodes = {
+    root,
+    total: root.querySelector('[data-hh="total"]'),
+    lap: root.querySelector('[data-hh="lap"]'),
+    status: root.querySelector('[data-hh="status"]'),
+    frame: root.querySelector('[data-hh="frame"]'),
+    hands: root.querySelector('[data-hh="hands"]'),
+    feet: root.querySelector('[data-hh="feet"]'),
+    lapLabel: root.querySelector('[data-hh="lapLabel"]'),
+    chips: root.querySelector('[data-hh="chips"]'),
+    flash: root.querySelector('[data-hh="flash"]')
+  };
+  return hangHudNodes;
+}
+function syncHangHud() {
+  const nodes = ensureHangHud();
+  if (!nodes) return;
+  const snap = hangGame.getHudSnapshot?.();
+  if (!snap) return;
+  if (nodes.root.dataset.state !== snap.state) nodes.root.dataset.state = snap.state;
+  const totalStr = formatHangClock(snap.totalMs);
+  if (nodes.total.textContent !== totalStr) nodes.total.textContent = totalStr;
+  const lapStr = '本圈 ' + formatHangClock(snap.currentLapMs);
+  if (nodes.lap.textContent !== lapStr) nodes.lap.textContent = lapStr;
+  const statusStr = snap.editFrame
+    ? '拖动四边贴合黑门框 · 完成后点「锁定门框」'
+    : snap.state === 'hanging'
+      ? ('计时中 · 第 ' + (snap.laps.length + 1) + ' 圈（松手落地后记分圈）')
+      : snap.state === 'paused'
+        ? ('已暂停 · 下一位抓杠离地计第 ' + (snap.laps.length + 1) + ' 圈')
+        : '待机 · 双手抓上杠并脚离地开始';
+  if (nodes.status.textContent !== statusStr) nodes.status.textContent = statusStr;
+
+  nodes.frame.classList.toggle('ok', snap.inFrame);
+  nodes.frame.textContent = (snap.inFrame ? '✓ ' : '') + '框内';
+  nodes.hands.classList.toggle('ok', snap.handsOnBar);
+  nodes.hands.textContent = (snap.handsOnBar ? '✓ ' : '') + '抓杠';
+  nodes.feet.classList.toggle('ok', snap.feetOffGround);
+  nodes.feet.textContent = (snap.feetOffGround ? '✓ ' : '') + '离地';
+
+  if (hangHudRenderedLaps !== snap.laps.length) {
+    hangHudRenderedLaps = snap.laps.length;
+    nodes.lapLabel.textContent = '已记分圈 (' + snap.laps.length + ')：';
+    nodes.chips.replaceChildren();
+    if (snap.laps.length === 0) {
+      const hint = document.createElement('span');
+      hint.className = 'hang-hud-laps-label';
+      hint.textContent = '松手落地后记录第 1 圈';
+      nodes.chips.append(hint);
+    } else {
+      for (const item of snap.laps) {
+        const chip = document.createElement('span');
+        chip.className = 'hang-hud-chip';
+        chip.textContent = '第' + item.lap + '圈 ' + formatHangClock(item.ms);
+        nodes.chips.append(chip);
+      }
+    }
+  }
+  if (nodes.flash.textContent !== snap.flashText) nodes.flash.textContent = snap.flashText;
+}
 function closeRound() {
   stopCelebration();
   clearSantaHatTracks();
@@ -287,6 +371,9 @@ function closeRound() {
   camera.hidden = true;
   revision++; cancelAnimationFrame(raf); raf = 0; tracker.stop(); game.stop();
   gameAudio.stop();
+  const hh = $('hang-hud');
+  if (hh) hh.hidden = true;
+  hangHudRenderedLaps = -1;
   fitCamera(); $('camera-count').hidden = true; stage.classList.remove('calibrating');
   $('controls').hidden = true; $('intermission').hidden = true;
   lastTime = 0; elapsed = 0; readySince = 0;
@@ -435,8 +522,15 @@ async function startRound(token) {
     if (revision !== token) return;
     phase = 'playing'; lastTime = 0; elapsed = 0; $('pause').disabled = false;
     $('intermission').hidden = true;
+    const hh = $('hang-hud');
+    if (hh) {
+      hh.hidden = game !== hangGame;
+      hangHudRenderedLaps = -1;
+      if (game === hangGame) syncHangHud();
+    }
     buildControls();
     $('controls').hidden = (mode !== 'demo' && game !== hangGame) || (game === balloonGame && prefs.players === 1);
+    fitCamera();
     if (document.hidden || panel.open) pause('游戏已暂停');
     else {
       if (gameAudio.enabled) {
@@ -759,6 +853,7 @@ function tick(now) {
   const frame = {w,h,dt,time:elapsed,players,hands,cameraEl:mode === 'camera' ? camera : null,cameraVisible:mode === 'camera'};
   game.update(frame);
   if (phase !== 'playing') return;
+  if (game === hangGame) syncHangHud();
   if (w && h) {
     ctx.setTransform(dpr,0,0,dpr,0,0);
     if (frame.cameraVisible && !isHandGame) ctx.clearRect(0,0,w,h);
@@ -831,6 +926,11 @@ function buildControls() {
       const hangBtn = button(st?.demoHanging ? '🦶 松手落地（暂停）' : '💪 抓杠悬垂（开始）', () => input('toggleHang', 0));
       if (st?.demoHanging) hangBtn.className = 'hang-btn-active';
       root.append(hangBtn);
+      if (st?.demoHanging) {
+        const pullBtn = button(st?.demoPullUp ? '⬇ 下放回悬垂' : '⬆ 模拟拉上（不切分圈）', () => input('togglePullUp', 0));
+        if (st?.demoPullUp) pullBtn.className = 'hang-btn-active';
+        root.append(pullBtn);
+      }
     }
     const editBtn = button(st?.editFrame ? '✓ 锁定门框' : '📐 调整门框', () => input('editFrame', 0), Boolean(st?.editFrame));
     root.append(editBtn);

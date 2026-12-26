@@ -890,15 +890,39 @@ check('hangGame detects black doorframe grip + feet off ground, tracks 0-based l
     const roi = hangMod.hangGame.getRoi();
     assert.ok(roi && roi.w > 0.2 && roi.h > 0.4, 'getRoi() must return valid doorframe crop');
 
-    // Lap 1: hang for 2.0s (40 frames * 0.05s)
-    for (let i = 0; i < 40; i++) {
+    // Verify hang.js keeps canvas free of stopwatch HUD overlays (external #hang-hud sits outside camera/doorframe)
+    const hangSrc = fs.readFileSync(path.join(distDir, 'hang.js'), 'utf8');
+    assert.ok(!hangSrc.includes('function drawStopwatchHud('), 'hang.js must NOT draw stopwatch HUD over the black doorframe');
+    assert.equal(typeof hangMod.hangGame.getHudSnapshot, 'function', 'hangGame must export getHudSnapshot for external HUD bar');
+
+    // Pull-up pose (拉上): shoulders rise up right to the top bar, chin rises above bar, feet even higher off ground!
+    const pullUpPose = {
+      ...hangingPose,
+      center: mk(0.48, 0.28),
+      nose: mk(0.48, 0.08),
+      leftShoulder: mk(0.40, 0.15), rightShoulder: mk(0.56, 0.15),
+      leftHip: mk(0.42, 0.39), rightHip: mk(0.54, 0.39),
+      leftHand: mk(0.38, 0.14), rightHand: mk(0.58, 0.14),
+      leftWrist: mk(0.38, 0.16), rightWrist: mk(0.58, 0.16),
+      leftAnkle: mk(0.44, 0.66), rightAnkle: mk(0.52, 0.66),
+      leftHeel: mk(0.44, 0.67), rightHeel: mk(0.52, 0.67),
+      leftToe: mk(0.44, 0.67), rightToe: mk(0.52, 0.67)
+    };
+    assert.equal(hangMod.evaluateHangPose(pullUpPose, door, 'normal', true).valid, true, 'Pull-up (拉上) must stay valid without breaking lap');
+
+    // Lap 1: dead hang 1.5s + pull-up (拉上) 1.5s = 3.0s continuous SINGLE lap (0 completed laps while still hanging!)
+    for (let i = 0; i < 30; i++) {
       hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [hangingPose]});
     }
+    for (let i = 0; i < 30; i++) {
+      hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [pullUpPose]});
+    }
     let st = hangMod.hangGame._stateForTest;
-    assert.equal(st.state, 'hanging');
-    assert.ok(st.currentLapMs >= 1800 && st.currentLapMs <= 2100, `Expected ~2000ms lap 1, got ${st.currentLapMs}`);
+    assert.equal(st.state, 'hanging', 'Pulling up must NOT pause the stopwatch');
+    assert.equal(st.laps.length, 0, 'Pulling up must NOT create or commit a lap before releasing and landing');
+    assert.ok(st.currentLapMs >= 2800 && st.currentLapMs <= 3150, `Expected ~3000ms continuous Lap 1 across hang+pullup, got ${st.currentLapMs}`);
 
-    // Drop down for 1.0s (20 frames * 0.05s) -> stopwatch pauses and commits Lap 1
+    // Player 1 lets go & lands on the floor for 1.0s -> stopwatch pauses and commits Lap 1
     for (let i = 0; i < 20; i++) {
       hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [handsOffPose]});
     }
@@ -909,14 +933,14 @@ check('hangGame detects black doorframe grip + feet off ground, tracks 0-based l
     const lap1Ms = st.laps[0].ms;
     assert.equal(st.totalMs, lap1Ms, 'Total stopwatch must stay paused at Lap 1 duration');
 
-    // Lap 2: next person climbs up and hangs for 3.0s -> current lap starts from 0, total resumes from lap1Ms
-    for (let i = 0; i < 60; i++) {
+    // Next player enters, grips bar, lifts feet off ground for 2.5s -> Lap 2 starts from 0, total resumes from lap1Ms
+    for (let i = 0; i < 50; i++) {
       hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [hangingPose]});
     }
     st = hangMod.hangGame._stateForTest;
     assert.equal(st.state, 'hanging');
-    assert.ok(st.currentLapMs >= 2800 && st.currentLapMs <= 3100, `Lap 2 must count independently from 0 (~3000ms), got ${st.currentLapMs}`);
-    assert.ok(st.totalMs > lap1Ms + 2700, 'Total stopwatch must resume accumulating from Lap 1');
+    assert.ok(st.currentLapMs >= 2300 && st.currentLapMs <= 2650, `Lap 2 must count independently from 0 (~2500ms), got ${st.currentLapMs}`);
+    assert.ok(st.totalMs > lap1Ms + 2200, 'Total stopwatch must resume accumulating from Lap 1');
 
     // Press Finish while still hanging -> commits Lap 2, exact sum, persists to history
     hangMod.hangGame.finishSession();
