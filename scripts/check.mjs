@@ -105,7 +105,8 @@ const gameImports = [
   ['smallMagicGame', 'small-magic.js'],
   ['fishingGame', 'fishing.js'],
   ['swingGame', 'swing.js'],
-  ['dodgeXGame', 'dodgex.js']
+  ['dodgeXGame', 'dodgex.js'],
+  ['hangGame', 'hang.js']
 ];
 for (const [exportName, file] of gameImports) {
   const mod = await import(pathToFileURL(path.join(distDir, file)).href);
@@ -819,6 +820,128 @@ check('freestyle hides camera body/arm skeleton lines, draws hand snowflakes & f
   assert.ok(hat.hatW >= 60 && hat.hatW <= 300, 'Santa hat width must scale proportionally');
   assert.equal(typeof festiveMod.drawFestiveSnow, 'function');
   assert.equal(typeof festiveMod.mountLobbySnow, 'function');
+});
+
+const hangMod = await import(pathToFileURL(path.join(distDir, 'hang.js')).href);
+check('hangGame detects black doorframe grip + feet off ground, tracks 0-based laps + total, and stores 5+ history sessions', () => {
+  const prevStorage = globalThis.localStorage;
+  const memStore = new Map();
+  globalThis.localStorage = {
+    getItem: k => (memStore.has(k) ? memStore.get(k) : null),
+    setItem: (k, v) => { memStore.set(k, String(v)); },
+    removeItem: k => { memStore.delete(k); }
+  };
+  try {
+    const door = {left: 0.21, right: 0.75, top: 0.14, bottom: 0.89};
+    const mk = (x, y) => ({x, y, score: 0.95});
+    const hangingPose = {
+      id: 0, center: mk(0.48, 0.44),
+      leftShoulder: mk(0.40, 0.30), rightShoulder: mk(0.56, 0.30),
+      leftHip: mk(0.42, 0.54), rightHip: mk(0.54, 0.54),
+      leftHand: mk(0.38, 0.13), rightHand: mk(0.58, 0.13),
+      leftWrist: mk(0.38, 0.15), rightWrist: mk(0.58, 0.15),
+      leftAnkle: mk(0.44, 0.81), rightAnkle: mk(0.52, 0.81),
+      leftHeel: mk(0.44, 0.82), rightHeel: mk(0.52, 0.82),
+      leftToe: mk(0.44, 0.82), rightToe: mk(0.52, 0.82)
+    };
+    const evValid = hangMod.evaluateHangPose(hangingPose, door, 'normal');
+    assert.equal(evValid.valid, true, 'Climber gripping top bar with feet off ground inside doorframe must be valid');
+
+    // Standing on floor with hands on bar -> feet NOT off ground
+    const standingPose = {
+      ...hangingPose,
+      leftAnkle: mk(0.44, 0.87), rightAnkle: mk(0.52, 0.87),
+      leftHeel: mk(0.44, 0.89), rightHeel: mk(0.52, 0.89),
+      leftToe: mk(0.44, 0.89), rightToe: mk(0.52, 0.89)
+    };
+    const evGrounded = hangMod.evaluateHangPose(standingPose, door, 'normal');
+    assert.equal(evGrounded.handsOnBar, true);
+    assert.equal(evGrounded.feetOffGround, false);
+    assert.equal(evGrounded.valid, false, 'Hands on bar with feet on ground must NOT trigger stopwatch');
+
+    // Bystander outside right side of black doorframe -> ignored
+    const bystanderPose = {
+      ...hangingPose,
+      center: mk(0.89, 0.44),
+      leftShoulder: mk(0.85, 0.30), rightShoulder: mk(0.93, 0.30),
+      leftHip: mk(0.86, 0.54), rightHip: mk(0.92, 0.54),
+      leftHand: mk(0.84, 0.13), rightHand: mk(0.94, 0.13),
+      leftWrist: mk(0.84, 0.15), rightWrist: mk(0.94, 0.15)
+    };
+    const evOutside = hangMod.evaluateHangPose(bystanderPose, door, 'normal');
+    assert.equal(evOutside.inFrame, false);
+    assert.equal(evOutside.valid, false, 'Bystander outside black doorframe must be ignored');
+
+    // Hands dropped -> invalid
+    const handsOffPose = {
+      ...hangingPose,
+      leftHand: mk(0.40, 0.50), rightHand: mk(0.56, 0.50),
+      leftWrist: mk(0.40, 0.48), rightWrist: mk(0.56, 0.48)
+    };
+    assert.equal(hangMod.evaluateHangPose(handsOffPose, door, 'normal').valid, false);
+
+    // Full 2-lap stopwatch test (Lap 1 ~2.0s -> pause -> Lap 2 ~3.0s -> finishSession)
+    let finishedDetails = null;
+    hangMod.hangGame.start({
+      mode: 'camera',
+      hangSensitivity: 'normal',
+      onFinish: (_scores, details) => { finishedDetails = details; }
+    });
+    const roi = hangMod.hangGame.getRoi();
+    assert.ok(roi && roi.w > 0.2 && roi.h > 0.4, 'getRoi() must return valid doorframe crop');
+
+    // Lap 1: hang for 2.0s (40 frames * 0.05s)
+    for (let i = 0; i < 40; i++) {
+      hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [hangingPose]});
+    }
+    let st = hangMod.hangGame._stateForTest;
+    assert.equal(st.state, 'hanging');
+    assert.ok(st.currentLapMs >= 1800 && st.currentLapMs <= 2100, `Expected ~2000ms lap 1, got ${st.currentLapMs}`);
+
+    // Drop down for 1.0s (20 frames * 0.05s) -> stopwatch pauses and commits Lap 1
+    for (let i = 0; i < 20; i++) {
+      hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [handsOffPose]});
+    }
+    st = hangMod.hangGame._stateForTest;
+    assert.equal(st.state, 'paused');
+    assert.equal(st.laps.length, 1);
+    assert.equal(st.currentLapMs, 0, 'Current lap must reset to 0 after pausing');
+    const lap1Ms = st.laps[0].ms;
+    assert.equal(st.totalMs, lap1Ms, 'Total stopwatch must stay paused at Lap 1 duration');
+
+    // Lap 2: next person climbs up and hangs for 3.0s -> current lap starts from 0, total resumes from lap1Ms
+    for (let i = 0; i < 60; i++) {
+      hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [hangingPose]});
+    }
+    st = hangMod.hangGame._stateForTest;
+    assert.equal(st.state, 'hanging');
+    assert.ok(st.currentLapMs >= 2800 && st.currentLapMs <= 3100, `Lap 2 must count independently from 0 (~3000ms), got ${st.currentLapMs}`);
+    assert.ok(st.totalMs > lap1Ms + 2700, 'Total stopwatch must resume accumulating from Lap 1');
+
+    // Press Finish while still hanging -> commits Lap 2, exact sum, persists to history
+    hangMod.hangGame.finishSession();
+    assert.ok(finishedDetails && finishedDetails.hang === true);
+    assert.equal(finishedDetails.laps.length, 2);
+    const lapSum = finishedDetails.laps.reduce((s, l) => s + l.ms, 0);
+    assert.equal(finishedDetails.totalMs, lapSum, 'Total must equal exact sum of all 0-based laps');
+    assert.equal(hangMod.formatHangClock(65430), '01:05.43');
+
+    // Save 5 more sessions (6 total) -> history keeps >= 5 sessions with all laps intact
+    for (let k = 0; k < 5; k++) {
+      hangMod.saveHangSession({
+        ts: Date.now() + (k + 1) * 1000,
+        laps: [{lap: 1, ms: 10000 + k * 500}, {lap: 2, ms: 15000 + k * 300}]
+      });
+    }
+    const history = hangMod.getHangHistory();
+    assert.ok(history.length >= 6, `History must persist at least 5 sessions (got ${history.length})`);
+    assert.equal(history[0].laps.length, 2);
+    assert.equal(history[0].totalMs, history[0].laps[0].ms + history[0].laps[1].ms);
+    hangMod.hangGame.stop();
+  } finally {
+    if (prevStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = prevStorage;
+  }
 });
 
 console.log(`\nAll ${passed} checks passed.`);

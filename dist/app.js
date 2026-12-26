@@ -1,7 +1,7 @@
-import {MotionTracker} from './tracker.js?v=15';
+import {MotionTracker} from './tracker.js?v=16';
 import {balloonGame, balloonPalette} from './arcade.js?v=3';
 import {runnerGame} from './runner.js?v=9';
-import {mountGameOptions} from './game-options.js?v=20';
+import {mountGameOptions} from './game-options.js?v=21';
 import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=16';
 import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=16';
 import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs, computeFreestyleStageLayout} from './freestyle.js?v=22';
@@ -11,8 +11,9 @@ import {smallMagicGame} from './small-magic.js?v=4';
 import {fishingGame} from './fishing.js?v=4';
 import {swingGame} from './swing.js?v=18';
 import {dodgeXGame} from './dodgex.js?v=3';
+import {hangGame, getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=1';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
-import {createGestureController} from './gesture-cursor.js?v=3';
+import {createGestureController} from './gesture-cursor.js?v=4';
 import {drawFestiveSnow, drawPlayerSantaHats, clearSantaHatTracks, mountLobbySnow} from './festive.js?v=1';
 
 const $ = id => document.getElementById(id);
@@ -27,9 +28,10 @@ const games = [
   {id:'smallmagic', title:'奇幻魔法', en:'SMALL MAGIC', tag:'五指施法', detail:'实时识别 5 支手指与手掌骨骼！在油画风阳光魔法草原中，用单指、双指、握拳举高/下压、张掌与弹指释放 6 大炫酷魔法，还可按 R 重置草原或挑战烈日巨人 Boss！', short:'精准识别 5 支手指骨骼！油画风阳光草原五指施法与烈日巨人 Boss 战。', meta:'五指追踪', playersLabel:'1–2 手', game:smallMagicGame, art:'assets/small-magic.svg?v=2'},
   {id:'fishing', title:'钓鱼大赛', en:'FISHING RUSH', tag:'抢竿竞速', detail:'每局 3-2-1 倒数开钓！盯紧水面浮球，一旦下沉立刻往上拉竿，谁先拉起就能展示大龙虾、大红蟹、珍珠扇贝、黄金锦鲤等随机海鲜战利品并收入口袋！', short:'3-2-1 倒数开钓！浮球下沉抢先拉竿，随机钓起大鱼与海鲜战利品装入口袋。', meta:'反应抢竿', playersLabel:'1–4 人', game:fishingGame, art:'assets/fishing.svg'},
   {id:'swing', title:'高空穿梭', en:'SKY SWING', tag:'蛛丝荡跃', detail:'支持单人与双人同屏（双人跌落后自动复活继续冲刺）！除高楼、森林、峡谷、云上外，全新接入 4 大 Vision PCG 实时 3D 地形世界及 5000m / 7000m / 9000m 终点站！', short:'8 大高空 3D 场景（含 4 大 Vision PCG 3D 世界），5000/7000/9000m 终点站，双人自动复活！', meta:'举手射绳', playersLabel:'1–2 人', game:swingGame, art:'assets/swing.svg'},
-  {id:'dodgex', title:'躲避红叉', en:'DODGE THE X', tag:'抓拍躲避', detail:'相机开启后倒数 3-2-1，屏幕随机弹出 3 个危险红叉并倒数 5 秒！时间到立刻咔嚓拍照定格，照片里被红叉遮到的人即刻输掉游戏！', short:'3-2-1 后随机出现 3 个红叉，5 秒内闪避并抓拍定格，被 X 遮到就输！', meta:'拍照判定', playersLabel:'1–4 人', game:dodgeXGame, art:'assets/dodgex.svg'}
+  {id:'dodgex', title:'躲避红叉', en:'DODGE THE X', tag:'抓拍躲避', detail:'相机开启后倒数 3-2-1，屏幕随机弹出 3 个危险红叉并倒数 5 秒！时间到立刻咔嚓拍照定格，照片里被红叉遮到的人即刻输掉游戏！', short:'3-2-1 后随机出现 3 个红叉，5 秒内闪避并抓拍定格，被 X 遮到就输！', meta:'拍照判定', playersLabel:'1–4 人', game:dodgeXGame, art:'assets/dodgex.svg'},
+  {id:'hang', title:'悬垂计时', en:'DEAD HANG', tag:'黑门秒表', detail:'以黑色门框为检测边界！双手抓上杠且双脚离地自动开始计时，下来松手暂停并记录独立分圈（从0秒计），再上杠继续累加；按结束统计各圈与总成绩，永久保存至少 5 次历史记录！', short:'黑门框自动秒表：抓杠离地计时、落地暂停记分圈，永久保存历史记录！', meta:'黑门秒表', playersLabel:'接力计时', game:hangGame, art:'assets/hang.svg'}
 ];
-const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动',cast:'施放法术',drop:'收招',trace:'魔杖描线',skip:'换一个图案',next:'切换法术',growth:'重置草原',pull:'向上拉竿！',webleft:'🕸 左手射绳',webboth:'⚡ 双手齐发',webright:'🕸 右手射绳'};
+const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动',cast:'施放法术',drop:'收招',trace:'魔杖描线',skip:'换一个图案',next:'切换法术',growth:'重置草原',pull:'向上拉竿！',webleft:'🕸 左手射绳',webboth:'⚡ 双手齐发',webright:'🕸 右手射绳',toggleHang:'💪 抓杠悬垂'};
 const palette = ['#d5f75a','#ffb094','#9adfff','#dabaff'];
 const prefs = {players:1,points:2,camera:'user',rearMirror:'mirror'};
 try {
@@ -150,7 +152,7 @@ const gestureControl = createGestureController({
       hint.textContent = '🖐 移动手掌选择游戏 · ✊ 握拳确定';
       hint.classList.add('active');
     } else {
-      hint.textContent = '10 款体感游戏 · 点击任意游戏立即开玩';
+      hint.textContent = games.length + ' 款体感游戏 · 点击任意游戏立即开玩';
       hint.classList.remove('active');
     }
   }
@@ -188,12 +190,13 @@ function renderPrefs() {
   const isFishing = games[chosen].id === 'fishing';
   const isSwing = games[chosen].id === 'swing';
   const isDodgeX = games[chosen].id === 'dodgex';
+  const isHang = games[chosen].id === 'hang';
   gameOptions.render(games[chosen].id, prefs.players);
   const opts = gameOptions.values();
   const playersField = $('players-field');
-  if (playersField) playersField.hidden = isDuel || isSmallMagic || isSwing;
+  if (playersField) playersField.hidden = isDuel || isSmallMagic || isSwing || isHang;
   const pointsField = $('points-field');
-  if (pointsField) pointsField.hidden = isDuel || isAdventure || isSmallMagic || isFishing || isSwing || isDodgeX;
+  if (pointsField) pointsField.hidden = isDuel || isAdventure || isSmallMagic || isFishing || isSwing || isDodgeX || isHang;
   const rearField = $('rear-mirror-field');
   if (rearField) rearField.hidden = prefs.camera === 'user';
   document.querySelectorAll('[data-opt]').forEach(group => {
@@ -224,7 +227,7 @@ function openSetup(index) {
     if (!freestyleMounted) { mountFreestyleEditor($('freestyle-editor')); freestyleMounted = true; }
     else refreshFreestyleSongs();
   }
-  if (g.id === 'balloon' || g.id === 'runner' || g.id === 'duel' || g.id === 'adventure' || g.id === 'smallmagic' || g.id === 'fishing' || g.id === 'swing' || g.id === 'dodgex') {
+  if (g.id === 'balloon' || g.id === 'runner' || g.id === 'duel' || g.id === 'adventure' || g.id === 'smallmagic' || g.id === 'fishing' || g.id === 'swing' || g.id === 'dodgex' || g.id === 'hang') {
     gameOptions.refreshCloudSongs();
   }
   $('chosen-game').innerHTML = '<img alt="" src="' + img(g) + '"><span>' + g.title + '<small>' + g.en + '</small></span>';
@@ -238,12 +241,14 @@ function openSetup(index) {
         ? (opts.duelMode === 'pvp' ? 2 : 1)
         : g.id === 'swing'
           ? (opts.swingMode === 'coop' ? 2 : 1)
-          : prefs.players;
+          : g.id === 'hang'
+            ? 1
+            : prefs.players;
       tracker.preload('pose', targetPlayers);
     }
   }
 }
-const guide = '<p class="intro">把手机放稳，让镜头同时看到所有玩家。横屏游玩时，左右移动的空间更大。</p><section class="info-block"><h3>手势操控模式（免碰屏幕）</h3><p>点击右上角「手势操控」开启相机手势光标：张开手掌即可移动虚拟小手光标选取 10 款游戏与设置项，握紧拳头即可确认点击！进入游戏时自动交还镜头，结束后自动恢复手势光标。</p></section><section class="info-block"><h3>选择人数和镜头</h3><p>可选 1 至 4 人、前置或后置镜头。面向镜头并肩站好，保持双手、双脚可见，站直片刻完成定位。</p></section><section class="info-block"><h3>选择侦测点</h3><p>双手模式用左右手玩游戏，四点模式加入两只脚。跑酷会同时参考身体中心，识别跳跃、下蹲和侧移。</p></section><section class="info-block"><h3>开始游玩</h3><p>大厅一屏展示全部 10 款体感游戏，无需下滑。包含气球爆破、节拍舞台、冒险跑酷、自由热舞、魔法对决、魔法冒险、奇幻魔法、钓鱼大赛、高空穿梭与躲避红叉。</p></section><section class="info-block"><h3>相机权限</h3><p>用 Safari 或 Chrome 打开 HTTPS 游戏网址，并在浏览器提示时允许相机。画面在手机本机分析，返回大厅后镜头会关闭。</p></section>';
+const guide = '<p class="intro">把手机放稳，让镜头同时看到所有玩家。横屏游玩时，左右移动的空间更大。</p><section class="info-block"><h3>手势操控模式（免碰屏幕）</h3><p>点击右上角「手势操控」开启相机手势光标：张开手掌即可移动虚拟小手光标选取 11 款游戏与设置项，握紧拳头即可确认点击！进入游戏时自动交还镜头，结束后自动恢复手势光标。</p></section><section class="info-block"><h3>选择人数和镜头</h3><p>可选 1 至 4 人、前置或后置镜头。面向镜头并肩站好，保持双手、双脚可见，站直片刻完成定位。</p></section><section class="info-block"><h3>选择侦测点</h3><p>双手模式用左右手玩游戏，四点模式加入两只脚。跑酷会同时参考身体中心，识别跳跃、下蹲和侧移。</p></section><section class="info-block"><h3>开始游玩</h3><p>大厅一屏展示全部 11 款体感游戏，无需下滑。包含气球爆破、节拍舞台、冒险跑酷、自由热舞、魔法对决、魔法冒险、奇幻魔法、钓鱼大赛、高空穿梭、躲避红叉与悬垂计时。</p></section><section class="info-block"><h3>相机权限</h3><p>用 Safari 或 Chrome 打开 HTTPS 游戏网址，并在浏览器提示时允许相机。画面在手机本机分析，返回大厅后镜头会关闭。</p></section>';
 const cast = '<p class="intro">手机负责识别动作，电视同步显示整场游戏。先让手机和电视连接同一个 Wi-Fi。</p><section class="info-block"><h3>投屏声音一键修复</h3><p>如果先打开游戏再开启投屏导致电视没声音，点下方按钮立即重新把音频通道切到电视并播放测试音。</p><button type="button" class="primary" id="test-cast-audio" style="margin-top:8px">🔊 测试 / 重置投屏声音</button></section><section class="info-block"><h3>iPhone · AirPlay</h3><p>打开控制中心，点「屏幕镜像」，选择 Apple TV 或支持 AirPlay 的电视，再回到游戏横屏游玩。</p><a href="https://support.apple.com/zh-cn/102661" target="_blank" rel="noopener">Apple 屏幕镜像说明</a></section><section class="info-block"><h3>Android · Google Cast</h3><p>打开 Google Home，长按支持 Google Cast 的电视或 Chromecast，选择投放屏幕。若系统询问分享范围，选择整个屏幕或正在玩的浏览器，再回到 Chrome。</p><a href="https://support.google.com/googlecast/answer/6059461?hl=zh-Hans" target="_blank" rel="noopener">Google 投屏说明</a></section>';
 document.querySelectorAll('[data-dialog]').forEach(b => b.onclick = () => {
   if (phase === 'playing') pause('游戏已暂停');
@@ -306,11 +311,14 @@ function requiredPlayers() {
   if (game === duelGame) return roundOptions?.duelMode === 'pvp' ? 2 : 1;
   if (game === smallMagicGame && roundOptions?.smallMagicMode === 'boss') return 1;
   if (game === swingGame) return roundOptions?.swingMode === 'coop' ? 2 : 1;
+  if (game === hangGame) return 1;
   return prefs.players;
 }
 function ready(players) { return players.length === requiredPlayers() && players.every(p => p.calibrated); }
 function cameraCount(players) {
-  const label = '入镜 ' + players.length + ' / ' + requiredPlayers() + ' 人';
+  const label = game === hangGame
+    ? (players.length ? '黑门框内已识别' : '黑门框待机监测')
+    : ('入镜 ' + players.length + ' / ' + requiredPlayers() + ' 人');
   if ($('camera-count').textContent !== label) $('camera-count').textContent = label;
 }
 async function begin(requestMode) {
@@ -342,9 +350,19 @@ async function begin(requestMode) {
   try {
     const useMirror = prefs.camera === 'user' ? true : prefs.rearMirror === 'mirror';
     const handMode = game === smallMagicGame;
-    await tracker.start({...prefs, players: handMode ? 2 : requiredPlayers(), mirror: useMirror, trackerMode: handMode ? 'hand' : 'pose', onStatus:message => {
-      if (token === revision && phase === 'loading') $('inter-desc').textContent = message;
-    },onError:error => { if (token === revision) fail(error); }});
+    const isHang = game === hangGame;
+    await tracker.start({
+      ...prefs,
+      players: handMode ? 2 : requiredPlayers(),
+      points: isHang ? 4 : prefs.points,
+      mirror: useMirror,
+      trackerMode: handMode ? 'hand' : 'pose',
+      getRoi: isHang ? () => hangGame.getRoi() : null,
+      onStatus: message => {
+        if (token === revision && phase === 'loading') $('inter-desc').textContent = message;
+      },
+      onError: error => { if (token === revision) fail(error); }
+    });
     if (revision !== token) return;
     if (gameAudio.enabled) {
       enablePlaybackAudioSession(true);
@@ -352,8 +370,8 @@ async function begin(requestMode) {
       if (game === danceGame || game === freestyleGame) game.unlockAudio();
     }
     fitCamera();
-    if (handMode) {
-      // Small Magic shows the live 5-finger camera PiP directly inside the meadow stage!
+    if (handMode || isHang) {
+      // Small Magic & Dead Hang start immediately without waiting for a player to stand still in frame
       await startRound(token);
       return;
     }
@@ -412,11 +430,13 @@ async function startRound(token) {
     await game.start({...prefs,...roundOptions,players:requiredPlayers(),mode,soundEnabled:gameAudio.enabled,
       onStatus:message => { if (revision === token && phase === 'starting') $('inter-desc').textContent = message; },
       onSfx:(name,id) => { if (revision === token) gameAudio.play(name,id); },
+      onUiChange:() => { if (revision === token && game === hangGame) buildControls(); },
       onFinish:(scores,details) => { if (revision === token) finish(scores,details); }});
     if (revision !== token) return;
     phase = 'playing'; lastTime = 0; elapsed = 0; $('pause').disabled = false;
     $('intermission').hidden = true;
-    $('controls').hidden = mode !== 'demo' || (game === balloonGame && prefs.players === 1);
+    buildControls();
+    $('controls').hidden = (mode !== 'demo' && game !== hangGame) || (game === balloonGame && prefs.players === 1);
     if (document.hidden || panel.open) pause('游戏已暂停');
     else {
       if (gameAudio.enabled) {
@@ -505,6 +525,12 @@ function finish(scores,details) {
       result = '共撑过 ' + details.survivedRounds + ' 局抓拍（第 ' + details.rounds + ' 局被 X 遮到）';
     }
   }
+  if (details?.hang) {
+    title = details.laps.length > 0 ? '⏱ 悬垂计时完成！' : '⏱ 悬垂计时已结束';
+    result = details.laps.length > 0
+      ? ('共完成 ' + details.laps.length + ' 圈 · 总成绩 ' + formatHangClock(details.totalMs) + '（已永久保存）')
+      : '本场尚未记录到有效悬垂分圈';
+  }
   const victory = details?.completed !== false && !(details?.duel && details.duelMode === 'cpu' && details.winner === 1);
   let celebrateBadge = '🎉 恭喜完成！';
   if (details?.duel) {
@@ -517,6 +543,8 @@ function finish(scores,details) {
     celebrateBadge = details.reachedFinish ? '🏁 恭喜抵达终点站！' : '🏙 再跃高空！';
   } else if (details?.dodgeX) {
     celebrateBadge = details.multiplayer && details.winner != null ? '📸 闪避大师获胜！' : '🚨 被红叉抓拍啦！';
+  } else if (details?.hang) {
+    celebrateBadge = details.laps.length > 0 ? ('⏱ 总成绩 ' + formatHangClock(details.totalMs)) : '💪 抓稳上杠再试！';
   } else if (details?.smallMagic) {
     celebrateBadge = details.mode === 'boss'
       ? (details.completed ? '☀ 恭喜讨伐烈日巨人！' : '✨ 再战海伯利安！')
@@ -534,38 +562,142 @@ function finish(scores,details) {
     enablePlaybackAudioSession();
     gameAudio.play('finish');
   }
-  scores.forEach((s,id) => {
-    const row = document.createElement('div'); row.className = 'score-row';
-    if (details?.duel) {
-      const fighterName = id === 0 ? '玩家 1' : (details.duelMode === 'cpu' ? '电脑法师' : '玩家 2');
-      row.innerHTML = '<b>' + fighterName + '</b><span>' + Number(s) + ' HP</span>';
-    } else {
-      row.innerHTML = '<b>玩家 ' + (id + 1) + '</b><span>' + Number(s) + ' 分</span>';
+  if (details?.hang) {
+    const scoresRoot = $('scores');
+    const summaryWrap = document.createElement('div');
+    summaryWrap.className = 'hang-summary';
+    if (details.laps.length > 0) {
+      const heading = document.createElement('div');
+      heading.className = 'hang-section-title';
+      heading.textContent = '本场分圈成绩（每圈从 00:00.00 起算）';
+      summaryWrap.append(heading);
+
+      const lapList = document.createElement('div');
+      lapList.className = 'hang-lap-list';
+      for (const lap of details.laps) {
+        const row = document.createElement('div');
+        row.className = 'score-row hang-lap-row';
+        row.innerHTML = '<b>第 ' + lap.lap + ' 圈</b><span class="hang-mono">' + formatHangClock(lap.ms) + '</span>';
+        lapList.append(row);
+      }
+      const totalRow = document.createElement('div');
+      totalRow.className = 'score-row hang-total-row';
+      totalRow.innerHTML = '<b>总成绩（共 ' + details.laps.length + ' 圈相加）</b><span class="hang-mono">' + formatHangClock(details.totalMs) + '</span>';
+      lapList.append(totalRow);
+      summaryWrap.append(lapList);
     }
-    const stats = details?.stats?.[id];
-    const grade = details?.grades?.[id];
-    const caught = details?.catches?.[id];
-    const heroStat = details?.heroStats?.[id];
-    if (stats) {
-      const items = document.createElement('small');
-      items.textContent = '金币 ' + stats.coins + ' · ' + (details.starLabel || '星星') + ' ' + stats.stars;
-      row.append(items);
-    } else if (grade) {
-      const items = document.createElement('small');
-      items.textContent = '评级 ' + grade.grade + ' · 最高 ' + grade.maxCombo + ' 连击 · 舞动 ' + grade.moves + ' 次';
-      row.append(items);
-    } else if (details?.fishing && caught != null) {
-      const items = document.createElement('small');
-      items.textContent = '🐟 钓起 ' + caught + ' 条鱼';
-      row.append(items);
-    } else if (details?.swing && heroStat) {
-      const items = document.createElement('small');
-      items.textContent = (heroStat.survived && details.reachedFinish ? '🏁 抵达终点 · ' : '') + '射绳 ' + heroStat.swings + ' 次 · 光环 ' + heroStat.rings + ' · 最高 ' + heroStat.peakAlt + 'm';
-      row.append(items);
-    }
-    $('scores').append(row);
-  });
+    const histTitle = document.createElement('div');
+    histTitle.className = 'hang-section-title';
+    histTitle.textContent = '历史记录（最近保存，保留最近 10 次）';
+    summaryWrap.append(histTitle);
+    const histBox = document.createElement('div');
+    histBox.className = 'hang-history-box';
+    renderHangHistoryInto(histBox);
+    summaryWrap.append(histBox);
+    scoresRoot.append(summaryWrap);
+  } else {
+    scores.forEach((s,id) => {
+      const row = document.createElement('div'); row.className = 'score-row';
+      if (details?.duel) {
+        const fighterName = id === 0 ? '玩家 1' : (details.duelMode === 'cpu' ? '电脑法师' : '玩家 2');
+        row.innerHTML = '<b>' + fighterName + '</b><span>' + Number(s) + ' HP</span>';
+      } else {
+        row.innerHTML = '<b>玩家 ' + (id + 1) + '</b><span>' + Number(s) + ' 分</span>';
+      }
+      const stats = details?.stats?.[id];
+      const grade = details?.grades?.[id];
+      const caught = details?.catches?.[id];
+      const heroStat = details?.heroStats?.[id];
+      if (stats) {
+        const items = document.createElement('small');
+        items.textContent = '金币 ' + stats.coins + ' · ' + (details.starLabel || '星星') + ' ' + stats.stars;
+        row.append(items);
+      } else if (grade) {
+        const items = document.createElement('small');
+        items.textContent = '评级 ' + grade.grade + ' · 最高 ' + grade.maxCombo + ' 连击 · 舞动 ' + grade.moves + ' 次';
+        row.append(items);
+      } else if (details?.fishing && caught != null) {
+        const items = document.createElement('small');
+        items.textContent = '🐟 钓起 ' + caught + ' 条鱼';
+        row.append(items);
+      } else if (details?.swing && heroStat) {
+        const items = document.createElement('small');
+        items.textContent = (heroStat.survived && details.reachedFinish ? '🏁 抵达终点 · ' : '') + '射绳 ' + heroStat.swings + ' 次 · 光环 ' + heroStat.rings + ' · 最高 ' + heroStat.peakAlt + 'm';
+        row.append(items);
+      }
+      $('scores').append(row);
+    });
+  }
   gestureControl.resumeAfterGame();
+}
+function renderHangHistoryInto(container, onChange = null) {
+  container.replaceChildren();
+  const records = getHangHistory();
+  if (!records.length) {
+    const empty = document.createElement('p');
+    empty.className = 'hang-history-empty';
+    empty.textContent = '暂无历史记录。每次点击「结束并保存」会自动存入（至少保留 5 次，最多 10 次）。';
+    container.append(empty);
+    return;
+  }
+  records.forEach((rec, idx) => {
+    const card = document.createElement('div');
+    card.className = 'hang-history-card';
+    const head = document.createElement('div');
+    head.className = 'hang-history-head';
+    const title = document.createElement('strong');
+    title.textContent = '#' + (idx + 1) + ' · ' + rec.endedAt;
+    const right = document.createElement('div');
+    right.className = 'hang-history-right';
+    const total = document.createElement('span');
+    total.className = 'hang-history-total';
+    total.textContent = '总计 ' + formatHangClock(rec.totalMs) + '（' + rec.laps.length + ' 圈）';
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'hang-history-del';
+    del.textContent = '删除';
+    let armed = false;
+    del.onclick = () => {
+      if (!armed) {
+        armed = true;
+        del.textContent = '确定删除';
+        del.classList.add('armed');
+        return;
+      }
+      deleteHangHistory(rec.id);
+      renderHangHistoryInto(container, onChange);
+      onChange?.();
+    };
+    right.append(total, del);
+    head.append(title, right);
+
+    const lapsWrap = document.createElement('div');
+    lapsWrap.className = 'hang-history-laps';
+    for (const l of rec.laps) {
+      const chip = document.createElement('span');
+      chip.className = 'hang-lap-chip';
+      chip.textContent = '第' + l.lap + '圈 ' + formatHangClock(l.ms);
+      lapsWrap.append(chip);
+    }
+    card.append(head, lapsWrap);
+    container.append(card);
+  });
+}
+function openHangHistoryModal() {
+  const box = document.createElement('div');
+  box.className = 'hang-history-modal';
+  const intro = document.createElement('p');
+  intro.className = 'intro';
+  intro.textContent = '每次点击「结束并保存」后会自动永久记住（最多保留最近 10 次），每圈成绩均从 00:00.00 起算，总成绩为各圈相加之和。';
+  const list = document.createElement('div');
+  list.className = 'hang-history-box';
+  renderHangHistoryInto(list, () => {
+    if (game === hangGame && phase === 'playing') buildControls();
+  });
+  box.append(intro, list);
+  $('info-content').replaceChildren(box);
+  showPanel('悬垂历史记录');
+  panel.scrollTop = 0;
 }
 function markers(players,w,h) {
   const limbs = prefs.points === 4 ? ['leftHand','rightHand','leftFoot','rightFoot'] : ['leftHand','rightHand'];
@@ -659,7 +791,7 @@ function pause(title,description = '准备好后继续本局。') {
 }
 async function resume() {
   if (phase !== 'paused') return;
-  if (mode === 'camera' && game !== smallMagicGame && !ready(tracker.getPlayers())) {
+  if (mode === 'camera' && game !== smallMagicGame && game !== hangGame && !ready(tracker.getPlayers())) {
     cameraCount(tracker.getPlayers()); $('inter-desc').textContent = '请让所有玩家入镜，站稳后再点继续。'; return;
   }
   const token = revision; phase = 'resuming';
@@ -691,6 +823,29 @@ $('fullscreen').onclick = async () => {
 };
 function buildControls() {
   const root = $('controls'); root.replaceChildren(); root.hidden = true;
+  if (game === hangGame) {
+    root.classList.remove('split-controls');
+    const st = hangGame._stateForTest;
+    const histCount = getHangHistory().length;
+    if (mode === 'demo') {
+      const hangBtn = button(st?.demoHanging ? '🦶 松手落地（暂停）' : '💪 抓杠悬垂（开始）', () => input('toggleHang', 0));
+      if (st?.demoHanging) hangBtn.className = 'hang-btn-active';
+      root.append(hangBtn);
+    }
+    const editBtn = button(st?.editFrame ? '✓ 锁定门框' : '📐 调整门框', () => input('editFrame', 0), Boolean(st?.editFrame));
+    root.append(editBtn);
+    if (st?.editFrame) {
+      root.append(button('↺ 恢复默认', () => input('resetFrame', 0)));
+    }
+    root.append(button('📜 历史记录' + (histCount ? ' (' + histCount + ')' : ''), () => openHangHistoryModal()));
+    const finishBtn = button('🏁 结束并保存', () => {
+      if (phase === 'playing') hangGame.finishSession();
+    });
+    finishBtn.className = 'hang-finish-btn';
+    root.append(finishBtn);
+    if (phase === 'playing') root.hidden = false;
+    return;
+  }
   const race = twoRunnerViews();
   const duelPvp = game === duelGame && roundOptions?.duelMode === 'pvp';
   const advTwo = game === adventureGame && prefs.players === 2;
@@ -723,14 +878,18 @@ function buildControls() {
   for (const a of names) root.append(button(actions[a],() => input(a)));
 }
 function input(a, player = demoPlayer) {
-  if (phase === 'playing' && (mode === 'demo' || game === smallMagicGame)) game.action?.(player,a);
+  if (phase === 'playing' && (mode === 'demo' || game === smallMagicGame || game === hangGame)) game.action?.(player,a);
 }
 canvas.addEventListener('pointerdown',e => {
   if (phase !== 'playing') return;
-  if (mode !== 'demo' && game !== smallMagicGame) return;
+  if (mode !== 'demo' && game !== smallMagicGame && game !== hangGame) return;
   const r = canvas.getBoundingClientRect();
   if (!r.width || !r.height) return;
-  if (game === balloonGame) game.tap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer);
+  if (game === hangGame) {
+    canvas.setPointerCapture?.(e.pointerId);
+    game.pointer?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,0,true,false);
+  }
+  else if (game === balloonGame) game.tap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer);
   else if (game === danceGame) input('hit');
   else if (game === freestyleGame) game.pointer?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer,true);
   else if (game === duelGame) game.tap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer);
@@ -741,7 +900,15 @@ canvas.addEventListener('pointerdown',e => {
   else if (game === dodgeXGame) game.tap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer);
 });
 canvas.addEventListener('pointermove',e => {
-  if (phase !== 'playing' || mode !== 'demo') return;
+  if (phase !== 'playing') return;
+  if (game === hangGame) {
+    if (e.buttons === 0 && e.pointerType === 'mouse') return;
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    game.pointer?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,0,false,false);
+    return;
+  }
+  if (mode !== 'demo') return;
   if (game !== freestyleGame && game !== adventureGame && game !== smallMagicGame && game !== dodgeXGame) return;
   if ((game === adventureGame || game === dodgeXGame) && e.buttons === 0 && e.pointerType === 'mouse') return;
   const r = canvas.getBoundingClientRect();
@@ -749,14 +916,17 @@ canvas.addEventListener('pointermove',e => {
   game.pointer?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer,false,false);
 });
 canvas.addEventListener('pointerup',e => {
-  if (phase !== 'playing' || game !== smallMagicGame) return;
-  if (mode !== 'demo' && !e.isPrimary) return;
+  if (phase !== 'playing' || (game !== smallMagicGame && game !== hangGame)) return;
+  if (mode !== 'demo' && game !== hangGame && !e.isPrimary) return;
   const r = canvas.getBoundingClientRect();
   if (!r.width || !r.height) return;
   game.pointer?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer,false,true);
 });
 window.addEventListener('keydown',e => {
   if (phase !== 'playing' || panel.open || e.repeat || e.target.tagName === 'SELECT') return;
+  if (mode === 'demo' && game === hangGame) {
+    if (e.key === ' ' || e.key === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); input('toggleHang', 0); return; }
+  }
   if (mode === 'demo' && twoRunnerViews()) {
     const p1 = {KeyA:'left',KeyW:'jump',KeyS:'duck',KeyD:'right'}[e.code];
     const p2 = {ArrowLeft:'left',ArrowUp:'jump',ArrowDown:'duck',ArrowRight:'right'}[e.key];

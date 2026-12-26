@@ -432,11 +432,18 @@ function measure(landmarks, mirror, points, region = {x: 0, y: 0, w: 1, h: 1}) {
     }
     return pinky.score >= visible ? pinky : wrist;
   };
+  const fullFeet = points === 4;
+  const leftAnkle = fullFeet ? point(27) : blank();
+  const rightAnkle = fullFeet ? point(28) : blank();
   return {
     leftHand: handTip(15, 19, 17), rightHand: handTip(16, 20, 18),
     leftWrist: point(15), rightWrist: point(16),
     leftElbow: point(13), rightElbow: point(14),
-    leftFoot: points === 4 ? point(27) : blank(), rightFoot: points === 4 ? point(28) : blank(),
+    leftKnee: fullFeet ? point(25) : blank(), rightKnee: fullFeet ? point(26) : blank(),
+    leftAnkle, rightAnkle,
+    leftHeel: fullFeet ? point(29) : blank(), rightHeel: fullFeet ? point(30) : blank(),
+    leftToe: fullFeet ? point(31) : blank(), rightToe: fullFeet ? point(32) : blank(),
+    leftFoot: leftAnkle, rightFoot: rightAnkle,
     nose, leftShoulder, rightShoulder, leftHip, rightHip, center, height, width
   };
 }
@@ -730,7 +737,7 @@ export class MotionTracker {
     return preloadTracker(trackerMode, players);
   }
 
-  async start({camera = 'user', mirror: mirrorOption, players = 1, points = 2, trackerMode = 'pose', onStatus = () => {}, onError = () => {}} = {}) {
+  async start({camera = 'user', mirror: mirrorOption, players = 1, points = 2, trackerMode = 'pose', getRoi = null, onStatus = () => {}, onError = () => {}} = {}) {
     this.stop();
     const session = this.session;
     const active = () => this.session === session;
@@ -870,6 +877,36 @@ export class MotionTracker {
       const detector = detectorEntry.detector;
       this.detector = detector;
       const scanGroup = (!handOnly && count > 1) ? groupScanner(detector, video, count, mirror, pointCount) : null;
+      let roiCanvas = null, roiCtx = null;
+      const detectPoseWithRoi = now => {
+        const roi = typeof getRoi === 'function' ? getRoi() : null;
+        if (roi && roi.w > 0.08 && roi.h > 0.08 && (roi.w < 0.96 || roi.h < 0.96)) {
+          const rx = clamp(roi.x, 0, 0.92);
+          const ry = clamp(roi.y, 0, 0.92);
+          const rw = clamp(roi.w, 0.08, 1 - rx);
+          const rh = clamp(roi.h, 0.08, 1 - ry);
+          const srcX = clamp(mirror ? 1 - (rx + rw) : rx, 0, 1 - rw);
+          const srcRegion = {x: srcX, y: ry, w: rw, h: rh};
+          const sw = Math.max(32, Math.round(srcRegion.w * video.videoWidth));
+          const sh = Math.max(32, Math.round(srcRegion.h * video.videoHeight));
+          const scale = Math.min(1, 512 / Math.max(sw, sh));
+          const cw = Math.max(32, Math.round(sw * scale));
+          const ch = Math.max(32, Math.round(sh * scale));
+          if (!roiCanvas) {
+            roiCanvas = document.createElement('canvas');
+            roiCtx = roiCanvas.getContext('2d', {alpha: false});
+          }
+          if (roiCanvas.width !== cw) roiCanvas.width = cw;
+          if (roiCanvas.height !== ch) roiCanvas.height = ch;
+          roiCtx.drawImage(video, Math.round(srcRegion.x * video.videoWidth), Math.round(srcRegion.y * video.videoHeight), sw, sh, 0, 0, cw, ch);
+          return detector.detectForVideo(roiCanvas, nextTimestamp(detectorEntry, now)).landmarks
+            .map(p => measure(p, mirror, pointCount, srcRegion))
+            .filter(Boolean);
+        }
+        return detector.detectForVideo(video, nextTimestamp(detectorEntry, now)).landmarks
+          .map(p => measure(p, mirror, pointCount))
+          .filter(Boolean);
+      };
       let previousVideoTime = -1, previousRun = -Infinity, previousCount = -1;
       const minIntervalMs = handOnly ? 33 : 50;
       const frame = now => {
@@ -896,8 +933,7 @@ export class MotionTracker {
                 onStatus(previousCount ? `已识别 ${previousCount} 只手` : '请将手掌伸到镜头前！');
               }
             } else {
-              const poses = scanGroup ? scanGroup(now) :
-                detector.detectForVideo(video, nextTimestamp(detectorEntry, now)).landmarks.map(p => measure(p, mirror, pointCount)).filter(Boolean);
+              const poses = scanGroup ? scanGroup(now) : detectPoseWithRoi(now);
               this.update(poses, count, now);
               if (this.players.length !== previousCount) {
                 previousCount = this.players.length;

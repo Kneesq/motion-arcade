@@ -2,6 +2,7 @@ import {balloonPalette} from './arcade.js?v=3';
 import {gameAudio, nurserySongList} from './sound.js?v=16';
 import {listSongs, onLibraryChange, onTrimChange} from './song-library.js?v=8';
 import {mountSongListUI} from './song-list-ui.js?v=8';
+import {getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=1';
 
 const storageKey = 'motion-arcade-game-options-v1';
 const paletteKeys = balloonPalette.map(color => color.key);
@@ -30,6 +31,7 @@ function loadPreferences() {
   const swingMode = saved?.swingMode === 'coop' ? 'coop' : 'solo';
   const swingEnv = ['city', 'forest', 'canyon', 'clouds', 'vpcg_valley', 'vpcg_dark', 'vpcg_frost', 'vpcg_lava'].includes(saved?.swingEnv) ? saved.swingEnv : 'city';
   const swingDistance = ['5000', '7000', '9000'].includes(String(saved?.swingDistance)) ? String(saved.swingDistance) : '5000';
+  const hangSensitivity = ['relaxed', 'normal', 'strict'].includes(saved?.hangSensitivity) ? saved.hangSensitivity : 'normal';
   return {
     skin,
     colorChallenge: saved?.colorChallenge === true,
@@ -43,6 +45,7 @@ function loadPreferences() {
     swingMode,
     swingEnv,
     swingDistance,
+    hangSensitivity,
     bgm
   };
 }
@@ -161,6 +164,18 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
         <button type="button" data-choice="9000">9000m</button>
       </div>
     </fieldset>
+    <fieldset data-setting="hangSensitivity">
+      <legend>离地判定灵敏度</legend>
+      <div class="segments">
+        <button type="button" data-choice="relaxed">宽松（微离地即计时）</button>
+        <button type="button" data-choice="normal">标准（推荐）</button>
+        <button type="button" data-choice="strict">严格（明显悬空）</button>
+      </div>
+    </fieldset>
+    <fieldset class="go-hang-history" hidden>
+      <legend>历史记录（最近保存，含各分圈）</legend>
+      <div class="go-hang-history-list"></div>
+    </fieldset>
     <fieldset data-setting="bgm">
       <legend>背景音乐</legend>
       <div class="segments go-bgm-modes">
@@ -185,6 +200,8 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
 
   const assignments = root.querySelector('.go-assignments');
   const grid = root.querySelector('.go-player-grid');
+  const hangHistoryWrap = root.querySelector('.go-hang-history');
+  const hangHistoryList = root.querySelector('.go-hang-history-list');
   const cloudWrap = root.querySelector('.go-cloud-wrap');
   const cloudGrid = root.querySelector('.go-cloud-grid');
   const cloudNotice = root.querySelector('.go-cloud-notice');
@@ -269,6 +286,60 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
     render(activeGame, count);
   }
 
+  function renderHangHistoryPreview() {
+    if (!hangHistoryList) return;
+    const records = getHangHistory();
+    hangHistoryList.replaceChildren();
+    if (!records.length) {
+      const empty = document.createElement('p');
+      empty.className = 'go-help';
+      empty.textContent = '暂无历史记录。每次点击「结束并保存」后会自动永久记住（保留最近 10 次，含全部独立分圈）。';
+      hangHistoryList.append(empty);
+      return;
+    }
+    records.forEach((rec, idx) => {
+      const card = document.createElement('div');
+      card.className = 'hang-history-card';
+      const head = document.createElement('div');
+      head.className = 'hang-history-head';
+      const title = document.createElement('strong');
+      title.textContent = `#${idx + 1} · ${rec.endedAt}`;
+      const right = document.createElement('div');
+      right.className = 'hang-history-right';
+      const total = document.createElement('span');
+      total.className = 'hang-history-total';
+      total.textContent = `总计 ${formatHangClock(rec.totalMs)}（${rec.laps.length} 圈）`;
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'hang-history-del';
+      del.textContent = '删除';
+      let armed = false;
+      del.onclick = () => {
+        if (!armed) {
+          armed = true;
+          del.textContent = '确定删除';
+          del.classList.add('armed');
+          return;
+        }
+        deleteHangHistory(rec.id);
+        renderHangHistoryPreview();
+      };
+      right.append(total, del);
+      head.append(title, right);
+
+      const lapsWrap = document.createElement('div');
+      lapsWrap.className = 'hang-history-laps';
+      for (const l of rec.laps) {
+        const chip = document.createElement('span');
+        chip.className = 'hang-lap-chip';
+        chip.textContent = `第${l.lap}圈 ${formatHangClock(l.ms)}`;
+        lapsWrap.append(chip);
+      }
+      card.append(head, lapsWrap);
+      hangHistoryList.append(card);
+    });
+  }
+
   function values() {
     const balloon = activeGame === 'balloon';
     const challenge = balloon && count >= 2 && preferences.colorChallenge;
@@ -285,6 +356,7 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
       swingMode: preferences.swingMode,
       swingEnv: preferences.swingEnv,
       swingDistance: Number(preferences.swingDistance) || 5000,
+      hangSensitivity: preferences.hangSensitivity,
       bgm: preferences.bgm
     };
   }
@@ -300,8 +372,9 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
     const fishing = gameId === 'fishing';
     const swing = gameId === 'swing';
     const dodgex = gameId === 'dodgex';
+    const hang = gameId === 'hang';
     const pairedRun = runner && count === 2;
-    root.hidden = !balloon && !runner && !duel && !adventure && !smallMagic && !fishing && !swing && !dodgex;
+    root.hidden = !balloon && !runner && !duel && !adventure && !smallMagic && !fishing && !swing && !dodgex && !hang;
     root.querySelector('[data-setting=skin]').hidden = !balloon;
     root.querySelector('[data-setting=colorChallenge]').hidden = !balloon || count < 2;
     root.querySelector('[data-setting=runnerEnv]').hidden = !runner;
@@ -313,7 +386,10 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
     root.querySelector('[data-setting=swingMode]').hidden = !swing;
     root.querySelector('[data-setting=swingEnv]').hidden = !swing;
     root.querySelector('[data-setting=swingDistance]').hidden = !swing;
-    root.querySelector('[data-setting=bgm]').hidden = !balloon && !runner && !duel && !adventure && !smallMagic && !fishing && !swing && !dodgex;
+    root.querySelector('[data-setting=hangSensitivity]').hidden = !hang;
+    if (hangHistoryWrap) hangHistoryWrap.hidden = !hang;
+    if (hang) renderHangHistoryPreview();
+    root.querySelector('[data-setting=bgm]').hidden = !balloon && !runner && !duel && !adventure && !smallMagic && !fishing && !swing && !dodgex && !hang;
     assignments.hidden = !values().colorChallenge;
     for (const group of root.querySelectorAll('[data-setting]')) {
       const selected = String(preferences[group.dataset.setting]);
