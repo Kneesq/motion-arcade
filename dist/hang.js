@@ -8,8 +8,9 @@
 const FRAME_STORAGE_KEY = 'motion-arcade-hang-frame-v1';
 const HISTORY_STORAGE_KEY = 'motion-arcade-hang-history-v1';
 const MAX_HISTORY = 10;
-const START_DEBOUNCE_MS = 240;
+const START_DEBOUNCE_MS = 50;
 const STOP_DEBOUNCE_MS = 450;
+const BOX_STOP_DEBOUNCE_MS = 1000;
 const MIN_LAP_MS = 200;
 
 const DEFAULT_FRAMES = {
@@ -571,6 +572,8 @@ function start(options = {}) {
     currentLapMs: 0,
     startHoldMs: 0,
     stopHoldMs: 0,
+    boxStayMs: 0,
+    wasOnBox: false,
     lastTenSecMark: 0,
     lastEval: evaluateHangPose(null, frames[initialOrientation], options.hangSensitivity || 'normal', false, boxes[initialOrientation]),
     lastPlayer: null,
@@ -601,10 +604,12 @@ function resume() {
 }
 
 function commitActiveLap(g, deductStopHold = true) {
-  const rawMs = deductStopHold ? Math.max(0, g.currentLapMs - g.stopHoldMs) : g.currentLapMs;
+  const dwellMs = Math.max(g.stopHoldMs, g.boxStayMs);
+  const rawMs = deductStopHold ? Math.max(0, g.currentLapMs - dwellMs) : g.currentLapMs;
   const roundedMs = Math.round(rawMs / 10) * 10;
   g.currentLapMs = 0;
   g.stopHoldMs = 0;
+  g.boxStayMs = 0;
   g.startHoldMs = 0;
   g.lastTenSecMark = 0;
   if (roundedMs >= MIN_LAP_MS) {
@@ -669,22 +674,39 @@ function update(frame) {
     }
     if (ev.valid) {
       g.stopHoldMs = 0;
+      g.boxStayMs = 0;
+    } else if (ev.onBox && ev.inFrame) {
+      // Feet inside box surface exclusion zone: only stop timing after staying > 1.0s!
+      g.stopHoldMs = 0;
+      g.boxStayMs += dtMs;
+      if (g.boxStayMs > BOX_STOP_DEBOUNCE_MS) {
+        commitActiveLap(g, true);
+        g.state = g.laps.length > 0 ? 'paused' : 'ready';
+        g.wasOnBox = true;
+        g.onUiChange?.();
+      }
     } else {
+      g.boxStayMs = 0;
       g.stopHoldMs += dtMs;
       if (g.stopHoldMs >= STOP_DEBOUNCE_MS) {
         commitActiveLap(g, true);
         g.state = g.laps.length > 0 ? 'paused' : 'ready';
+        g.wasOnBox = false;
         g.onUiChange?.();
       }
     }
   } else {
     if (ev.valid) {
       g.startHoldMs += dtMs;
-      if (g.startHoldMs >= START_DEBOUNCE_MS) {
+      // Stepping off the box surface starts timing immediately (0ms delay)!
+      const neededStartMs = g.wasOnBox ? 0 : START_DEBOUNCE_MS;
+      if (g.startHoldMs >= neededStartMs) {
         g.state = 'hanging';
         g.currentLapMs = g.startHoldMs;
         g.startHoldMs = 0;
         g.stopHoldMs = 0;
+        g.boxStayMs = 0;
+        g.wasOnBox = false;
         g.lastTenSecMark = 0;
         g.flashAt = g.elapsed;
         g.flashText = g.laps.length === 0 ? '开始计时！松手落地前持续累计' : `第 ${g.laps.length + 1} 圈开始计时！`;
@@ -694,6 +716,8 @@ function update(frame) {
       }
     } else {
       g.startHoldMs = Math.max(0, g.startHoldMs - dtMs * 1.5);
+      if (ev.onBox && ev.handsOnBar) g.wasOnBox = true;
+      else if (!ev.handsOnBar) g.wasOnBox = false;
     }
   }
 }
@@ -1298,8 +1322,11 @@ function drawDoorframeOverlay(ctx, w, h, g) {
     ctx.lineTo(p2.x, p2.y);
     ctx.stroke();
     // Compact label pill right above/below center of the surface line
-    const tag = hit ? '⚠ 踩箱表面' : '📦 箱子表面';
-    const tagW = 76;
+    const dwelling = g.state === 'hanging' && g.boxStayMs > 0;
+    const tag = dwelling
+      ? `⚠ 禁区 ${(g.boxStayMs / 1000).toFixed(1)}s/1.0s`
+      : (hit ? '⚠ 踩箱表面' : '📦 箱子表面');
+    const tagW = dwelling ? 112 : 76;
     const tagX = clamp((p1.x + p2.x) * 0.5, tagW * 0.5 + 4, w - tagW * 0.5 - 4);
     const tagY = clamp((p1.y + p2.y) * 0.5 - bandUp - 13, 14, h - 14);
     fillPanel(ctx, tagX - tagW * 0.5, tagY - 10, tagW, 20, 10, 'rgba(24, 14, 6, 0.90)', hit ? '#ff6b35' : '#ff9f43', 1.2);
@@ -1433,6 +1460,7 @@ function getHudSnapshot() {
     handsOnBar: Boolean(g.lastEval?.handsOnBar),
     feetOffGround: Boolean(g.lastEval?.feetOffGround),
     onBox: Boolean(g.lastEval?.onBox),
+    boxStayMs: g.boxStayMs,
     flashText
   };
 }
@@ -1484,6 +1512,7 @@ export const hangGame = {
       laps: game.laps.map(l => ({...l})),
       completedTotalMs: game.completedTotalMs,
       currentLapMs: game.currentLapMs,
+      boxStayMs: game.boxStayMs,
       totalMs: game.completedTotalMs + (game.state === 'hanging' ? game.currentLapMs : 0),
       frame: cloneQuad(activeFrame(game)),
       boxZone: cloneBox(activeBox(game)),

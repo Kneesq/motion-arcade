@@ -991,6 +991,51 @@ check('hangGame detects black doorframe grip + feet off ground, tracks 0-based l
     hangMod.hangGame.resetFrame();
     hangMod.hangGame.toggleEditFrame();
 
+    // Verify instant start when leaving box surface + stopping ONLY after staying in box surface > 1.0s!
+    hangMod.hangGame.start({
+      mode: 'camera',
+      hangSensitivity: 'normal'
+    });
+    hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: []});
+    hangMod.hangGame.toggleBoxZone();
+    // Standing on box surface for 0.5s -> stays 'ready', must NOT start
+    for (let i = 0; i < 10; i++) {
+      hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [standingOnBoxPose]});
+    }
+    assert.equal(hangMod.hangGame._stateForTest.state, 'ready', 'Standing on box surface must keep stopwatch ready');
+    // Immediately leave box surface (1 frame = 0.05s) -> starts INSTANTLY!
+    hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [hangingPose]});
+    assert.equal(hangMod.hangGame._stateForTest.state, 'hanging', 'Leaving box surface must start stopwatch immediately');
+    // Hang cleanly for 1.0s
+    for (let i = 0; i < 20; i++) {
+      hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [hangingPose]});
+    }
+    // Briefly pass through box surface for 0.80s (16 frames <= 1.0s) -> must NOT stop!
+    for (let i = 0; i < 16; i++) {
+      hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [standingOnBoxPose]});
+    }
+    assert.equal(hangMod.hangGame._stateForTest.state, 'hanging', 'Passing through box surface for <= 1.0s must NOT stop stopwatch');
+    assert.equal(hangMod.hangGame._stateForTest.laps.length, 0);
+    // Leave box surface again -> boxStayMs resets cleanly to 0
+    hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [hangingPose]});
+    assert.equal(hangMod.hangGame._stateForTest.boxStayMs, 0, 'Leaving box surface before 1.0s must reset boxStayMs');
+    // Now stay in box surface for 1.05s (21 frames > 1.0s) -> MUST stop and commit Lap 1!
+    for (let i = 0; i < 21; i++) {
+      hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [standingOnBoxPose]});
+    }
+    assert.equal(hangMod.hangGame._stateForTest.state, 'paused', 'Staying in box surface > 1.0s must pause stopwatch');
+    assert.equal(hangMod.hangGame._stateForTest.laps.length, 1, 'Stopping after > 1.0s in box surface must commit Lap 1');
+    hangMod.hangGame.toggleBoxZone();
+    hangMod.hangGame.stop();
+
+    // Restart clean session for full 2-lap stopwatch test (Lap 1 ~3.0s -> pause -> Lap 2 ~2.5s -> finishSession)
+    hangMod.hangGame.start({
+      mode: 'camera',
+      hangSensitivity: 'normal',
+      onFinish: (_scores, details) => { finishedDetails = details; }
+    });
+    hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: []});
+
     // Lap 1: dead hang 1.0s + pull-up (拉上) 1.0s + single-hand hang (单手) 1.0s = 3.0s continuous SINGLE lap!
     for (let i = 0; i < 20; i++) {
       hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [hangingPose]});
