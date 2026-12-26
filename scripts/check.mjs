@@ -935,25 +935,37 @@ check('hangGame detects black doorframe grip + feet off ground, tracks 0-based l
     };
     assert.equal(hangMod.evaluateHangPose(skewedHangPose, skewedQuad, 'normal', false).valid, true, 'Slanted 4-corner perspective quad must validate slanted hands & feet');
 
-    // Box exclusion zone (箱子禁区): standing on a wooden plyo box must NOT trigger stopwatch,
-    // while stepping off the box (feet below box top or off to the side) starts normally!
-    const plyoBox = {enabled: true, x: 0.45, y: 0.66, w: 0.22, h: 0.10};
+    // Box surface line (📦 箱子表面): standing ON the box surface must NOT trigger stopwatch,
+    // while feet HIGHER than the surface OR LOWER than the surface (still above floor) BOTH start timing!
+    const boxSurface = {enabled: true, x1: 0.44, y1: 0.71, x2: 0.66, y2: 0.71};
     const standingOnBoxPose = {
       ...hangingPose,
-      leftAnkle: mk(0.49, 0.70), rightAnkle: mk(0.57, 0.70),
-      leftHeel: mk(0.49, 0.72), rightHeel: mk(0.57, 0.72),
-      leftToe: mk(0.49, 0.72), rightToe: mk(0.57, 0.72)
+      leftAnkle: mk(0.49, 0.68), rightAnkle: mk(0.57, 0.68),
+      leftHeel: mk(0.49, 0.71), rightHeel: mk(0.57, 0.71),
+      leftToe: mk(0.49, 0.71), rightToe: mk(0.57, 0.71)
     };
-    const evOnBox = hangMod.evaluateHangPose(standingOnBoxPose, door, 'normal', false, plyoBox);
-    assert.equal(evOnBox.onBox, true, 'Feet standing on enabled boxZone must flag onBox=true');
-    assert.equal(evOnBox.feetOffGround, false, 'Feet standing on box must NOT count as feetOffGround');
-    assert.equal(evOnBox.valid, false, 'Standing on plyo box must NOT start stopwatch');
-    // Climber steps off box and hangs freely below box top (y=0.81..0.82 > box bottom 0.76, still above floor 0.89)
-    const evOffBox = hangMod.evaluateHangPose(hangingPose, door, 'normal', false, plyoBox);
-    assert.equal(evOffBox.onBox, false, 'Hanging feet below/outside boxZone must NOT trigger onBox');
-    assert.equal(evOffBox.valid, true, 'Genuine dead hang outside boxZone must start stopwatch');
+    const evOnBox = hangMod.evaluateHangPose(standingOnBoxPose, door, 'normal', false, boxSurface);
+    assert.equal(evOnBox.onBox, true, 'Feet resting ON box surface line must flag onBox=true');
+    assert.equal(evOnBox.feetOffGround, false, 'Feet resting ON box surface must NOT count as feetOffGround');
+    assert.equal(evOnBox.valid, false, 'Standing on box surface must NOT start stopwatch');
 
-    // Independent 4-corner free drag test (dragging TL does NOT move TR, BL, or BR!) + box toggle test
+    // Case A: feet tucked/lifted HIGHER than the box surface (y=0.62 < 0.71 - band) -> valid!
+    const aboveBoxPose = {
+      ...hangingPose,
+      leftAnkle: mk(0.49, 0.60), rightAnkle: mk(0.57, 0.60),
+      leftHeel: mk(0.49, 0.62), rightHeel: mk(0.57, 0.62),
+      leftToe: mk(0.49, 0.62), rightToe: mk(0.57, 0.62)
+    };
+    const evAboveBox = hangMod.evaluateHangPose(aboveBoxPose, door, 'normal', false, boxSurface);
+    assert.equal(evAboveBox.onBox, false, 'Feet lifted HIGHER than box surface must clear onBox');
+    assert.equal(evAboveBox.valid, true, 'Feet HIGHER than box surface must start stopwatch');
+
+    // Case B: climber steps off box and hangs LOWER than the box surface (y=0.82 > 0.71 + band, above floor 0.89) -> valid!
+    const evBelowBox = hangMod.evaluateHangPose(hangingPose, door, 'normal', false, boxSurface);
+    assert.equal(evBelowBox.onBox, false, 'Hanging feet LOWER than box surface must clear onBox');
+    assert.equal(evBelowBox.valid, true, 'Hanging feet LOWER than box surface (above floor) must start stopwatch');
+
+    // Independent 4-corner free drag test (dragging TL does NOT move TR, BL, or BR!) + box surface toggle & endpoint drag
     hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: []});
     hangMod.hangGame.toggleEditFrame();
     const before = hangMod.hangGame._stateForTest.frame;
@@ -966,9 +978,16 @@ check('hangGame detects black doorframe grip + feet off ground, tracks 0-based l
     assert.equal(after.tr.y, before.tr.y, 'Moving TL must NOT force top edge to stay parallel');
     assert.equal(after.bl.x, before.bl.x, 'Moving TL must NOT force left post to stay parallel');
     assert.equal(after.br.y, before.br.y, 'Moving TL must NOT move BR');
-    assert.equal(hangMod.hangGame.toggleBoxZone(), true, 'toggleBoxZone must enable box exclusion zone');
-    assert.equal(hangMod.hangGame._stateForTest.boxZone.enabled, true);
-    assert.equal(hangMod.hangGame.toggleBoxZone(), false, 'toggleBoxZone must disable box exclusion zone');
+    assert.equal(hangMod.hangGame.toggleBoxZone(), true, 'toggleBoxZone must enable box surface line');
+    const bBefore = hangMod.hangGame._stateForTest.boxZone;
+    assert.equal(bBefore.enabled, true);
+    hangMod.hangGame.pointer(bBefore.x2, bBefore.y2, 0, true, false);
+    hangMod.hangGame.pointer(0.72, 0.67, 0, false, false);
+    hangMod.hangGame.pointer(0.72, 0.67, 0, false, true);
+    const bAfter = hangMod.hangGame._stateForTest.boxZone;
+    assert.ok(Math.abs(bAfter.x2 - 0.72) < 0.005 && Math.abs(bAfter.y2 - 0.67) < 0.005, 'Right endpoint of box surface line must drag freely');
+    assert.equal(bAfter.y1, bBefore.y1, 'Moving right box surface endpoint allows slanted surface');
+    assert.equal(hangMod.hangGame.toggleBoxZone(), false, 'toggleBoxZone must disable box surface line');
     hangMod.hangGame.resetFrame();
     hangMod.hangGame.toggleEditFrame();
 

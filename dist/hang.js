@@ -28,8 +28,8 @@ const DEFAULT_FRAMES = {
 };
 
 const DEFAULT_BOXES = {
-  portrait: {enabled: false, x: 0.46, y: 0.66, w: 0.24, h: 0.14},
-  landscape: {enabled: false, x: 0.48, y: 0.66, w: 0.18, h: 0.15}
+  portrait: {enabled: false, x1: 0.44, y1: 0.71, x2: 0.68, y2: 0.71},
+  landscape: {enabled: false, x1: 0.46, y1: 0.71, x2: 0.64, y2: 0.71}
 };
 
 const SENSITIVITY_PRESETS = {
@@ -50,20 +50,27 @@ function cloneQuad(q) {
 }
 
 function cloneBox(b) {
-  return {enabled: Boolean(b.enabled), x: b.x, y: b.y, w: b.w, h: b.h};
+  return {enabled: Boolean(b.enabled), x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2};
 }
 
 export function normalizeBox(raw, orientation = 'portrait') {
   const fb = DEFAULT_BOXES[orientation] || DEFAULT_BOXES.portrait;
-  if (!raw || !Number.isFinite(raw.x) || !Number.isFinite(raw.y) || !Number.isFinite(raw.w) || !Number.isFinite(raw.h)) {
-    return cloneBox(fb);
+  const minW = 0.08;
+  if (raw && Number.isFinite(raw.x1) && Number.isFinite(raw.y1) && Number.isFinite(raw.x2) && Number.isFinite(raw.y2)) {
+    const x1 = clamp(raw.x1, 0.02, 0.90);
+    const x2 = clamp(raw.x2, x1 + minW, 0.98);
+    const y1 = clamp(raw.y1, 0.20, 0.96);
+    const y2 = clamp(raw.y2, 0.20, 0.96);
+    return {enabled: Boolean(raw.enabled), x1, y1, x2, y2};
   }
-  const minW = 0.08, minH = 0.05;
-  const w = clamp(raw.w, minW, 0.85);
-  const h = clamp(raw.h, minH, 0.65);
-  const x = clamp(raw.x, 0.02, 0.98 - w);
-  const y = clamp(raw.y, 0.15, 0.98 - h);
-  return {enabled: Boolean(raw.enabled), x, y, w, h};
+  // Backward compatibility: migrate previous rectangle {x, y, w, h} to its top surface line
+  if (raw && Number.isFinite(raw.x) && Number.isFinite(raw.y) && Number.isFinite(raw.w)) {
+    const x1 = clamp(raw.x, 0.02, 0.90);
+    const x2 = clamp(raw.x + raw.w, x1 + minW, 0.98);
+    const y = clamp(raw.y, 0.20, 0.96);
+    return {enabled: Boolean(raw.enabled), x1, y1: y, x2, y2: y};
+  }
+  return cloneBox(fb);
 }
 
 function clampQuad(q) {
@@ -364,17 +371,32 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal', isHangin
     }
   }
 
-  // Optional box exclusion zone (箱子禁区): if enabled and ANY foot sits inside/on the marked box,
-  // treat feet as supported by the box (onBox = true) so stepping on a plyo box does NOT start timing!
+  // Optional box surface line (📦 箱子表面): blocks false stopwatch start ONLY when a foot sole rests
+  // right on the marked box top surface. As soon as BOTH feet rise ABOVE or drop BELOW the surface
+  // (or move horizontally off the box), onBox becomes false and timing starts!
+  const pickFootSole = (heel, toe, ankle, foot) => {
+    const lowPts = [heel, toe].filter(pt => goodPt(pt, 0.30));
+    if (lowPts.length) return lowPts.reduce((a, b) => (b.y > a.y ? b : a));
+    const fbPts = [ankle, foot].filter(pt => goodPt(pt, 0.30));
+    if (fbPts.length) return fbPts.reduce((a, b) => (b.y > a.y ? b : a));
+    return null;
+  };
   let onBox = false;
   if (boxZone && boxZone.enabled) {
-    const bx1 = boxZone.x - 0.012;
-    const bx2 = boxZone.x + boxZone.w + 0.012;
-    const by1 = boxZone.y - 0.022;
-    const by2 = boxZone.y + boxZone.h + 0.012;
-    const ptsToCheck = footCandidates.length > 0 ? footCandidates : (lowestFootPt ? [lowestFootPt] : []);
+    const b = normalizeBox(boxZone);
+    const soles = [
+      pickFootSole(player.leftHeel, player.leftToe, player.leftAnkle, player.leftFoot),
+      pickFootSole(player.rightHeel, player.rightToe, player.rightAnkle, player.rightFoot)
+    ].filter(Boolean);
+    const ptsToCheck = soles.length > 0 ? soles : (lowestFootPt ? [lowestFootPt] : []);
     for (const pt of ptsToCheck) {
-      if (pt.x >= bx1 && pt.x <= bx2 && pt.y >= by1 && pt.y <= by2) {
+      if (pt.x < b.x1 - 0.015 || pt.x > b.x2 + 0.015) continue;
+      const u = clamp((pt.x - b.x1) / Math.max(1e-4, b.x2 - b.x1), 0, 1);
+      const surfY = b.y1 + (b.y2 - b.y1) * u;
+      const localH = m.heightAt(pt.x);
+      const bandAbove = 0.032 * localH;
+      const bandBelow = 0.024 * localH;
+      if (pt.y >= surfY - bandAbove && pt.y <= surfY + bandBelow) {
         onBox = true;
         break;
       }
@@ -712,7 +734,7 @@ function toggleBoxZone() {
   box.enabled = !box.enabled;
   saveCalibration(game.frames, game.boxes);
   game.flashAt = game.elapsed;
-  game.flashText = box.enabled ? '已开启箱子禁区：拖动橙框框住箱子顶部' : '已关闭箱子禁区';
+  game.flashText = box.enabled ? '已开启箱面线' : '已关闭箱面线';
   game.flashColor = '#ff9f43';
   game.onUiChange?.();
   return box.enabled;
@@ -779,7 +801,7 @@ function pointInQuad(px, py, q) {
 }
 
 function pickDragHandle(nx, ny, q, box) {
-  // 1) Highest priority: closest corner among doorframe 4 corners and (if enabled) box 4 corners
+  // 1) Highest priority: closest endpoint among doorframe 4 corners and (if enabled) box surface 2 endpoints
   const candidates = [
     {key: 'tl', x: q.tl.x, y: q.tl.y, maxDist: 0.088},
     {key: 'tr', x: q.tr.x, y: q.tr.y, maxDist: 0.088},
@@ -788,10 +810,8 @@ function pickDragHandle(nx, ny, q, box) {
   ];
   if (box && box.enabled) {
     candidates.push(
-      {key: 'box_tl', x: box.x, y: box.y, maxDist: 0.075},
-      {key: 'box_tr', x: box.x + box.w, y: box.y, maxDist: 0.075},
-      {key: 'box_bl', x: box.x, y: box.y + box.h, maxDist: 0.075},
-      {key: 'box_br', x: box.x + box.w, y: box.y + box.h, maxDist: 0.075}
+      {key: 'box_l', x: box.x1, y: box.y1, maxDist: 0.080},
+      {key: 'box_r', x: box.x2, y: box.y2, maxDist: 0.080}
     );
   }
   let bestCorner = null;
@@ -805,8 +825,8 @@ function pickDragHandle(nx, ny, q, box) {
   }
   if (bestCorner) return bestCorner;
 
-  // 2) Box interior drags the orange box zone before doorframe edges/interior
-  if (box && box.enabled && nx >= box.x && nx <= box.x + box.w && ny >= box.y && ny <= box.y + box.h) {
+  // 2) Box surface line segment drags the whole surface line cleanly before doorframe edges/interior
+  if (box && box.enabled && distToSegment(nx, ny, box.x1, box.y1, box.x2, box.y2) <= 0.052) {
     return 'box_move';
   }
 
@@ -866,38 +886,26 @@ function pointer(nx, ny, _playerId = 0, down = false, up = false) {
     const o = h.orig;
     const ob = h.origBox;
     const minW = 0.12, minH = 0.18;
-    const bMinW = 0.08, bMinH = 0.05;
+    const bMinW = 0.08;
     const dx = nx - h.startX;
     const dy = ny - h.startY;
 
-    // Box exclusion zone handles (4 corners + move)
-    if (h.type === 'box_tl') {
-      const right = ob.x + ob.w, bottom = ob.y + ob.h;
-      const nx1 = clamp(nx, 0.02, right - bMinW);
-      const ny1 = clamp(ny, 0.15, bottom - bMinH);
-      box.x = nx1; box.y = ny1; box.w = right - nx1; box.h = bottom - ny1;
+    // Box surface line handles (left endpoint, right endpoint, or whole surface move)
+    if (h.type === 'box_l') {
+      box.x1 = clamp(nx, 0.02, box.x2 - bMinW);
+      box.y1 = clamp(ny, 0.20, 0.96);
       return;
-    } else if (h.type === 'box_tr') {
-      const left = ob.x, bottom = ob.y + ob.h;
-      const nx2 = clamp(nx, left + bMinW, 0.98);
-      const ny1 = clamp(ny, 0.15, bottom - bMinH);
-      box.y = ny1; box.w = nx2 - left; box.h = bottom - ny1;
-      return;
-    } else if (h.type === 'box_bl') {
-      const right = ob.x + ob.w, top = ob.y;
-      const nx1 = clamp(nx, 0.02, right - bMinW);
-      const ny2 = clamp(ny, top + bMinH, 0.98);
-      box.x = nx1; box.w = right - nx1; box.h = ny2 - top;
-      return;
-    } else if (h.type === 'box_br') {
-      const left = ob.x, top = ob.y;
-      const nx2 = clamp(nx, left + bMinW, 0.98);
-      const ny2 = clamp(ny, top + bMinH, 0.98);
-      box.w = nx2 - left; box.h = ny2 - top;
+    } else if (h.type === 'box_r') {
+      box.x2 = clamp(nx, box.x1 + bMinW, 0.98);
+      box.y2 = clamp(ny, 0.20, 0.96);
       return;
     } else if (h.type === 'box_move') {
-      box.x = clamp(ob.x + dx, 0.02, 0.98 - ob.w);
-      box.y = clamp(ob.y + dy, 0.15, 0.98 - ob.h);
+      const mdx = clamp(dx, 0.02 - ob.x1, 0.98 - ob.x2);
+      const mdy = clamp(dy, Math.max(0.20 - ob.y1, 0.20 - ob.y2), Math.min(0.96 - ob.y1, 0.96 - ob.y2));
+      box.x1 = ob.x1 + mdx;
+      box.y1 = ob.y1 + mdy;
+      box.x2 = ob.x2 + mdx;
+      box.y2 = ob.y2 + mdy;
       return;
     }
 
@@ -1252,50 +1260,74 @@ function drawDoorframeOverlay(ctx, w, h, g) {
   drawCornerBracket(ctx, br, bl, tr, cornerLen);
   ctx.stroke();
 
-  // Optional Box Exclusion Zone (📦 箱子禁区): blocks false stopwatch start when feet stand on plyo box
+  // Optional Box Surface Line (📦 箱子表面): thin surface band along p1->p2; feet above or below start timing!
   const box = activeBox(g);
   if (box && box.enabled) {
-    const bx = box.x * w, by = box.y * h, bw = box.w * w, bh = box.h * h;
+    const p1 = {x: box.x1 * w, y: box.y1 * h};
+    const p2 = {x: box.x2 * w, y: box.y2 * h};
+    const bandUp = 0.032 * avgH;
+    const bandDn = 0.024 * avgH;
     const hit = Boolean(ev.onBox);
     ctx.save();
-    ctx.fillStyle = hit ? 'rgba(255, 118, 46, 0.34)' : 'rgba(255, 159, 67, 0.20)';
-    ctx.fillRect(bx, by, bw, bh);
-    ctx.setLineDash([7, 5]);
-    ctx.strokeStyle = hit ? '#ff6b35' : '#ff9f43';
-    ctx.lineWidth = hit ? 3 : 2.2;
-    ctx.strokeRect(bx, by, bw, bh);
-    ctx.setLineDash([]);
-    // Top standing edge highlight
-    ctx.strokeStyle = hit ? '#ff5938' : '#ffc168';
-    ctx.lineWidth = 3.5;
+    // Thin translucent exclusion band hugging the box top surface
+    ctx.fillStyle = hit ? 'rgba(255, 107, 53, 0.34)' : 'rgba(255, 159, 67, 0.22)';
     ctx.beginPath();
-    ctx.moveTo(bx, by);
-    ctx.lineTo(bx + bw, by);
+    ctx.moveTo(p1.x, Math.max(0, p1.y - bandUp));
+    ctx.lineTo(p2.x, Math.max(0, p2.y - bandUp));
+    ctx.lineTo(p2.x, Math.min(h, p2.y + bandDn));
+    ctx.lineTo(p1.x, Math.min(h, p1.y + bandDn));
+    ctx.closePath();
+    ctx.fill();
+    // Subtle dashed upper & lower clearance edges (feet higher or lower than these start timing)
+    ctx.setLineDash([5, 5]);
+    ctx.strokeStyle = hit ? 'rgba(255, 125, 75, 0.90)' : 'rgba(255, 193, 104, 0.65)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(p1.x, Math.max(0, p1.y - bandUp));
+    ctx.lineTo(p2.x, Math.max(0, p2.y - bandUp));
+    ctx.moveTo(p1.x, Math.min(h, p1.y + bandDn));
+    ctx.lineTo(p2.x, Math.min(h, p2.y + bandDn));
     ctx.stroke();
-    // Compact label pill
-    const tag = hit ? '⚠ 踩箱不计时' : '📦 箱子禁区';
-    const tagW = clamp(bw * 0.92, 68, 96);
-    const tagX = clamp(bx + bw * 0.5, tagW * 0.5 + 4, w - tagW * 0.5 - 4);
-    const tagY = clamp(by + Math.min(bh * 0.5, 16), 14, h - 14);
-    fillPanel(ctx, tagX - tagW * 0.5, tagY - 10, tagW, 20, 10, 'rgba(24, 14, 6, 0.88)', hit ? '#ff6b35' : '#ff9f43', 1.2);
+    ctx.setLineDash([]);
+    // Crisp solid main box surface line
+    ctx.strokeStyle = hit ? '#ff5938' : '#ff9f43';
+    ctx.lineWidth = hit ? 4.5 : 3.8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+    // Compact label pill right above/below center of the surface line
+    const tag = hit ? '⚠ 踩箱表面' : '📦 箱子表面';
+    const tagW = 76;
+    const tagX = clamp((p1.x + p2.x) * 0.5, tagW * 0.5 + 4, w - tagW * 0.5 - 4);
+    const tagY = clamp((p1.y + p2.y) * 0.5 - bandUp - 13, 14, h - 14);
+    fillPanel(ctx, tagX - tagW * 0.5, tagY - 10, tagW, 20, 10, 'rgba(24, 14, 6, 0.90)', hit ? '#ff6b35' : '#ff9f43', 1.2);
     drawText(ctx, tag, tagX, tagY, 10.5, hit ? '#ffd2be' : '#ffe1b5', 'center', 750);
     if (g.editFrame) {
       const activeType = g.dragHandle?.type;
-      const bCorners = [
-        ['box_tl', bx, by],
-        ['box_tr', bx + bw, by],
-        ['box_bl', bx, by + bh],
-        ['box_br', bx + bw, by + bh]
+      const bEnds = [
+        {key: 'box_l', pt: p1, tag: '箱左'},
+        {key: 'box_r', pt: p2, tag: '箱右'}
       ];
-      for (const [bKey, cx, cy] of bCorners) {
-        const isDrag = activeType === bKey;
+      for (const end of bEnds) {
+        const isDrag = activeType === end.key;
+        ctx.fillStyle = isDrag ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 159, 67, 0.32)';
+        ctx.beginPath();
+        ctx.arc(end.pt.x, end.pt.y, isDrag ? 18 : 14, 0, Math.PI * 2);
+        ctx.fill();
         ctx.fillStyle = isDrag ? '#ffffff' : '#ff9f43';
         ctx.strokeStyle = '#1b0e04';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.arc(cx, cy, isDrag ? 10 : 8, 0, Math.PI * 2);
+        ctx.arc(end.pt.x, end.pt.y, isDrag ? 11 : 9, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+        const lw = 38;
+        const lx = clamp(end.pt.x, lw * 0.5 + 4, w - lw * 0.5 - 4);
+        const ly = clamp(end.pt.y + 20, 14, h - 14);
+        fillPanel(ctx, lx - lw * 0.5, ly - 9, lw, 18, 9, 'rgba(24, 14, 6, 0.90)', '#ff9f43', 1.2);
+        drawText(ctx, end.tag, lx, ly, 10, '#ffe1b5', 'center', 750);
       }
     }
     ctx.restore();
