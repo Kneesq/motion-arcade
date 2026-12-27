@@ -991,40 +991,65 @@ check('hangGame detects black doorframe grip + feet off ground, tracks 0-based l
     hangMod.hangGame.resetFrame();
     hangMod.hangGame.toggleEditFrame();
 
-    // Verify instant start when leaving box surface + stopping ONLY after staying in box surface > 1.0s!
+    // Verify all 5 Dead Hang rules (default 1.5s box-dwell stop, Method 2A box-reach, Method 2B box-jump,
+    // brief mid-hang swing across box surface, >1.5s box stay stop, and fast 0.45s hands-off stop):
     hangMod.hangGame.start({
       mode: 'camera',
       hangSensitivity: 'normal'
     });
+    assert.equal(hangMod.hangGame._stateForTest.boxStopMs, 1500, 'Default box-dwell stop duration must be 1500ms (1.5s)');
     hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: []});
     hangMod.hangGame.toggleBoxZone();
-    // Standing on box surface for 0.5s -> stays 'ready', must NOT start
+
+    // Method 2A (standing on box with hands on bar -> stays ready; 1 frame leaving box -> instant start!)
     for (let i = 0; i < 10; i++) {
       hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [standingOnBoxPose]});
     }
     assert.equal(hangMod.hangGame._stateForTest.state, 'ready', 'Standing on box surface must keep stopwatch ready');
-    // Immediately leave box surface (1 frame = 0.05s) -> starts INSTANTLY!
     hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [hangingPose]});
-    assert.equal(hangMod.hangGame._stateForTest.state, 'hanging', 'Leaving box surface must start stopwatch immediately');
+    assert.equal(hangMod.hangGame._stateForTest.state, 'hanging', 'Method 2A: leaving box surface must start stopwatch immediately');
+
     // Hang cleanly for 1.0s
     for (let i = 0; i < 20; i++) {
       hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [hangingPose]});
     }
-    // Briefly pass through box surface for 0.80s (16 frames <= 1.0s) -> must NOT stop!
-    for (let i = 0; i < 16; i++) {
+    // Brief swing across box surface for 1.2s (24 frames <= 1.5s) while hands stay on bar -> must NOT stop!
+    for (let i = 0; i < 24; i++) {
       hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [standingOnBoxPose]});
     }
-    assert.equal(hangMod.hangGame._stateForTest.state, 'hanging', 'Passing through box surface for <= 1.0s must NOT stop stopwatch');
+    assert.equal(hangMod.hangGame._stateForTest.state, 'hanging', 'Swinging across box surface <= 1.5s while holding bar must NOT stop stopwatch');
     assert.equal(hangMod.hangGame._stateForTest.laps.length, 0);
-    // Leave box surface again -> boxStayMs resets cleanly to 0
+    // Feet leave box surface -> boxStayMs resets to 0
     hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [hangingPose]});
-    assert.equal(hangMod.hangGame._stateForTest.boxStayMs, 0, 'Leaving box surface before 1.0s must reset boxStayMs');
-    // Now stay in box surface for 1.05s (21 frames > 1.0s) -> MUST stop and commit Lap 1!
-    for (let i = 0; i < 21; i++) {
+    assert.equal(hangMod.hangGame._stateForTest.boxStayMs, 0, 'Leaving box surface before 1.5s must reset boxStayMs');
+
+    // Stay on box surface > 1.5s (31 frames = 1.55s) with hands on bar -> MUST stop & commit Lap 1!
+    for (let i = 0; i < 31; i++) {
       hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [standingOnBoxPose]});
     }
-    assert.equal(hangMod.hangGame._stateForTest.state, 'paused', 'Staying in box surface > 1.0s must pause stopwatch');
-    assert.equal(hangMod.hangGame._stateForTest.laps.length, 1, 'Stopping after > 1.0s in box surface must commit Lap 1');
+    assert.equal(hangMod.hangGame._stateForTest.state, 'paused', 'Staying on box surface > 1.5s must pause stopwatch');
+    assert.equal(hangMod.hangGame._stateForTest.laps.length, 1, 'Stopping after > 1.5s on box must commit Lap 1');
+
+    // Method 2B (short climber stands on box hands down -> jumps UP off box -> grabs bar with feet above box -> instant start!)
+    const boxStandHandsDown = {
+      ...standingOnBoxPose,
+      leftHand: mk(0.40, 0.50), rightHand: mk(0.56, 0.50),
+      leftWrist: mk(0.40, 0.48), rightWrist: mk(0.56, 0.48)
+    };
+    for (let i = 0; i < 6; i++) {
+      hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [boxStandHandsDown]});
+    }
+    hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [aboveBoxPose]});
+    assert.equal(hangMod.hangGame._stateForTest.state, 'hanging', 'Method 2B: jumping off box to grab bar (feet above box) must start immediately');
+    for (let i = 0; i < 12; i++) {
+      hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [aboveBoxPose]});
+    }
+    // Step back onto box AND release BOTH hands -> fast 0.45s stop (10 frames = 0.50s), NOT waiting 1.5s!
+    for (let i = 0; i < 10; i++) {
+      hangMod.hangGame.update({w: 720, h: 1280, dt: 0.05, cameraVisible: true, players: [boxStandHandsDown]});
+    }
+    assert.equal(hangMod.hangGame._stateForTest.state, 'paused', 'Releasing both hands while standing on box must stop briskly (0.45s)');
+    assert.equal(hangMod.hangGame._stateForTest.laps.length, 2, 'Hands-off stop on box must commit Lap 2');
     hangMod.hangGame.toggleBoxZone();
     hangMod.hangGame.stop();
 

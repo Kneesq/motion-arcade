@@ -10,7 +10,7 @@ const HISTORY_STORAGE_KEY = 'motion-arcade-hang-history-v1';
 const MAX_HISTORY = 10;
 const START_DEBOUNCE_MS = 50;
 const STOP_DEBOUNCE_MS = 450;
-const BOX_STOP_DEBOUNCE_MS = 1000;
+const DEFAULT_BOX_STOP_MS = 1500;
 const MIN_LAP_MS = 200;
 
 const DEFAULT_FRAMES = {
@@ -283,6 +283,7 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal', isHangin
     hasPerson: false,
     inFrame: false,
     handsOnBar: false,
+    feetAboveFloor: false,
     feetOffGround: false,
     onBox: false,
     valid: false,
@@ -338,7 +339,7 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal', isHangin
   let lowestFootY = null;
   let lowestFootFloorY = null;
   let minClearanceNorm = -Infinity;
-  let feetOffGround = false;
+  let feetAboveFloor = false;
 
   if (footCandidates.length > 0) {
     let worstClearance = Infinity;
@@ -354,7 +355,7 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal', isHangin
       }
     }
     minClearanceNorm = worstClearance;
-    feetOffGround = minClearanceNorm > liftMarginFactor;
+    feetAboveFloor = minClearanceNorm > liftMarginFactor;
   } else {
     // Fallback when legs are bent tightly behind knees (e.g., tucked hang / high pull-up)
     const knees = [player.leftKnee, player.rightKnee].filter(pt => goodPt(pt, 0.35));
@@ -367,7 +368,7 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal', isHangin
         lowestFootY = lowestFootPt.y;
         lowestFootFloorY = fy;
         minClearanceNorm = (fy - lowestFootY) / localH;
-        feetOffGround = minClearanceNorm > liftMarginFactor;
+        feetAboveFloor = minClearanceNorm > liftMarginFactor;
       }
     }
   }
@@ -402,8 +403,8 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal', isHangin
         break;
       }
     }
-    if (onBox) feetOffGround = false;
   }
+  const feetOffGround = feetAboveFloor && !onBox;
 
   // Hand grip check against the slanted top bar tl->tr
   const checkHand = grip => {
@@ -421,8 +422,9 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal', isHangin
   let rightOnBar = checkHand(rightGrip);
 
   // Pull-up occlusion grace: while already hanging, if the climber pulls their chin/chest right up to the bar
-  // with feet high off the floor, a briefly occluded wrist behind the chin/bar must NOT break the lap!
-  const highAirborne = feetOffGround && minClearanceNorm > preset.liftMargin * 1.35;
+  // with feet high above the real floor (even if feet briefly pass the box surface!), a briefly occluded wrist
+  // behind the chin/bar must NOT break the lap!
+  const highAirborne = feetAboveFloor && minClearanceNorm > preset.liftMargin * 1.35;
   const shouldersNearBar = shoulderY != null && shoulderY <= torsoBarY + 0.30 * torsoH;
   const handDroppedLow = grip => Boolean(grip && grip.y > m.barYAt(grip.x) + preset.barBand * 1.78 * m.heightAt(grip.x));
   const pullUpSustained = isHanging && inFrame && highAirborne && shouldersNearBar &&
@@ -442,6 +444,7 @@ export function evaluateHangPose(player, frame, sensitivity = 'normal', isHangin
     hasPerson: true,
     inFrame,
     handsOnBar,
+    feetAboveFloor,
     feetOffGround,
     onBox,
     valid: inFrame && handsOnBar && feetOffGround,
@@ -556,9 +559,14 @@ function getRoi() {
 function start(options = {}) {
   const {frames, boxes} = loadSavedCalibration();
   const initialOrientation = (typeof window !== 'undefined' && window.innerHeight > window.innerWidth) ? 'portrait' : 'landscape';
+  const reqBoxStopSec = Number(options.hangBoxStopSec);
+  const boxStopMs = (Number.isFinite(reqBoxStopSec) && reqBoxStopSec >= 0.5 && reqBoxStopSec <= 5)
+    ? Math.round(reqBoxStopSec * 1000)
+    : DEFAULT_BOX_STOP_MS;
   game = {
     mode: options.mode || 'camera',
     sensitivity: SENSITIVITY_PRESETS[options.hangSensitivity] ? options.hangSensitivity : 'normal',
+    boxStopMs,
     frames,
     boxes,
     orientation: initialOrientation,
@@ -573,7 +581,7 @@ function start(options = {}) {
     startHoldMs: 0,
     stopHoldMs: 0,
     boxStayMs: 0,
-    wasOnBox: false,
+    recentOnBoxUntil: -9,
     lastTenSecMark: 0,
     lastEval: evaluateHangPose(null, frames[initialOrientation], options.hangSensitivity || 'normal', false, boxes[initialOrientation]),
     lastPlayer: null,
@@ -675,38 +683,41 @@ function update(frame) {
     if (ev.valid) {
       g.stopHoldMs = 0;
       g.boxStayMs = 0;
-    } else if (ev.onBox && ev.inFrame) {
-      // Feet inside box surface exclusion zone: only stop timing after staying > 1.0s!
+    } else if (ev.inFrame && ev.handsOnBar && ev.onBox) {
+      // Hands still gripping the bar while feet swing across or rest on the box surface:
+      // ignore brief swings (< boxStopMs); only stop timing after staying on the box > boxStopMs!
       g.stopHoldMs = 0;
       g.boxStayMs += dtMs;
-      if (g.boxStayMs > BOX_STOP_DEBOUNCE_MS) {
+      if (g.boxStayMs > g.boxStopMs) {
         commitActiveLap(g, true);
         g.state = g.laps.length > 0 ? 'paused' : 'ready';
-        g.wasOnBox = true;
+        g.recentOnBoxUntil = g.elapsed + 0.85;
         g.onUiChange?.();
       }
     } else {
+      // Both hands released the bar, or feet landed on the real floor, or player left the doorframe -> fast stop!
       g.boxStayMs = 0;
       g.stopHoldMs += dtMs;
       if (g.stopHoldMs >= STOP_DEBOUNCE_MS) {
         commitActiveLap(g, true);
         g.state = g.laps.length > 0 ? 'paused' : 'ready';
-        g.wasOnBox = false;
+        if (ev.onBox) g.recentOnBoxUntil = g.elapsed + 0.85;
         g.onUiChange?.();
       }
     }
   } else {
     if (ev.valid) {
       g.startHoldMs += dtMs;
-      // Stepping off the box surface starts timing immediately (0ms delay)!
-      const neededStartMs = g.wasOnBox ? 0 : START_DEBOUNCE_MS;
+      // Method 2 (stepped/jumped off box surface) -> 0ms instant start; Method 1 (jumped from floor) -> 50ms debounce
+      const fromBox = g.elapsed <= g.recentOnBoxUntil;
+      const neededStartMs = fromBox ? 0 : START_DEBOUNCE_MS;
       if (g.startHoldMs >= neededStartMs) {
         g.state = 'hanging';
         g.currentLapMs = g.startHoldMs;
         g.startHoldMs = 0;
         g.stopHoldMs = 0;
         g.boxStayMs = 0;
-        g.wasOnBox = false;
+        g.recentOnBoxUntil = -9;
         g.lastTenSecMark = 0;
         g.flashAt = g.elapsed;
         g.flashText = g.laps.length === 0 ? '开始计时！松手落地前持续累计' : `第 ${g.laps.length + 1} 圈开始计时！`;
@@ -716,8 +727,8 @@ function update(frame) {
       }
     } else {
       g.startHoldMs = Math.max(0, g.startHoldMs - dtMs * 1.5);
-      if (ev.onBox && ev.handsOnBar) g.wasOnBox = true;
-      else if (!ev.handsOnBar) g.wasOnBox = false;
+      // Remember recent box stance (works for BOTH reaching bar from box AND jumping off box to grab bar!)
+      if (ev.onBox && ev.inFrame) g.recentOnBoxUntil = g.elapsed + 0.85;
     }
   }
 }
@@ -1323,10 +1334,11 @@ function drawDoorframeOverlay(ctx, w, h, g) {
     ctx.stroke();
     // Compact label pill right above/below center of the surface line
     const dwelling = g.state === 'hanging' && g.boxStayMs > 0;
+    const stopSecStr = (g.boxStopMs / 1000).toFixed(1);
     const tag = dwelling
-      ? `⚠ 禁区 ${(g.boxStayMs / 1000).toFixed(1)}s/1.0s`
+      ? `⚠ 箱面 ${(g.boxStayMs / 1000).toFixed(1)}s/${stopSecStr}s`
       : (hit ? '⚠ 踩箱表面' : '📦 箱子表面');
-    const tagW = dwelling ? 112 : 76;
+    const tagW = dwelling ? 116 : 76;
     const tagX = clamp((p1.x + p2.x) * 0.5, tagW * 0.5 + 4, w - tagW * 0.5 - 4);
     const tagY = clamp((p1.y + p2.y) * 0.5 - bandUp - 13, 14, h - 14);
     fillPanel(ctx, tagX - tagW * 0.5, tagY - 10, tagW, 20, 10, 'rgba(24, 14, 6, 0.90)', hit ? '#ff6b35' : '#ff9f43', 1.2);
@@ -1461,6 +1473,7 @@ function getHudSnapshot() {
     feetOffGround: Boolean(g.lastEval?.feetOffGround),
     onBox: Boolean(g.lastEval?.onBox),
     boxStayMs: g.boxStayMs,
+    boxStopMs: g.boxStopMs,
     flashText
   };
 }
@@ -1513,6 +1526,7 @@ export const hangGame = {
       completedTotalMs: game.completedTotalMs,
       currentLapMs: game.currentLapMs,
       boxStayMs: game.boxStayMs,
+      boxStopMs: game.boxStopMs,
       totalMs: game.completedTotalMs + (game.state === 'hanging' ? game.currentLapMs : 0),
       frame: cloneQuad(activeFrame(game)),
       boxZone: cloneBox(activeBox(game)),
