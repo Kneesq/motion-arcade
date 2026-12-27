@@ -770,7 +770,7 @@ function finish(scores,details) {
   } else if (details?.mode === 'versus' && details?.winner != null) {
     celebrateBadge = '🎉 恭喜获胜！';
   }
-  overlay(title,result,[button('再玩一局',() => begin(mode),true),button('返回大厅',lobby)],celebrateBadge);
+  overlay(title,result,[button('再玩一局',() => begin(mode),true),button('游戏设置',setupAgain)],celebrateBadge);
   startCelebration($('celebration-fx'), {victory});
   if (gameAudio.enabled) {
     enablePlaybackAudioSession();
