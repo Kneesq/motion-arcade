@@ -9,7 +9,7 @@ import {duelGame} from './duel.js?v=4';
 import {adventureGame} from './adventure.js?v=3';
 import {smallMagicGame} from './small-magic.js?v=4';
 import {fishingGame} from './fishing.js?v=4';
-import {swingGame} from './swing.js?v=19';
+import {swingGame} from './swing.js?v=20';
 import {dodgeXGame} from './dodgex.js?v=3';
 import {hangGame, getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=7';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
@@ -613,7 +613,7 @@ async function begin(requestMode) {
         ctx.clearRect(0, 0, w, h);
         if (game === runnerGame) drawTriadOverlay(players, w, h);
         drawPlayerSantaHats(ctx, players, {x: 0, y: 0, w, h}, t / 1000);
-        drawFestiveSnow(ctx, w, h, calDt);
+        if (game !== swingGame) drawFestiveSnow(ctx, w, h, calDt);
       }
       if (ready(players) && !document.hidden && !panel.open) {
         readySince ||= t;

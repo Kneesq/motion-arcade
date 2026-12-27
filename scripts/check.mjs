@@ -1171,4 +1171,42 @@ await check('live camera pinch-to-zoom maps iPhone multi-lens 0.5x-3x, aligns di
   assert.ok(html.includes('id="camera-zoom-bar"') && html.includes('id="camera-zoom-toggle"'), 'Stage must include in-screen zoom bar and toggle');
 });
 
+const swingHeroMod = await import(pathToFileURL(path.join(distDir, 'swing-hero.js')).href);
+check('Sky Swing dusk lighting, glass reflections, speed lines, zero-snow exclusion & THREE.Bone Skeleton 1:7.5 hero proportions', () => {
+  const swing3dSrc = fs.readFileSync(path.join(distDir, 'swing-3d.js'), 'utf8');
+  const swingTexSrc = fs.readFileSync(path.join(distDir, 'swing-textures.js'), 'utf8');
+  const swingHeroSrc = fs.readFileSync(path.join(distDir, 'swing-hero.js'), 'utf8');
+  const swingSrc = fs.readFileSync(path.join(distDir, 'swing.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(distDir, 'app.js'), 'utf8');
+
+  // 1. Dusk lighting, glass clearcoat+metalnessMap reflections, 3D speed-line ribbons & DPR <= 1.5
+  assert.ok(swingTexSrc.includes('metalnessMap:'), 'building texture set must provide per-pane metalnessMap');
+  assert.ok(swing3dSrc.includes('metalnessMap: set.metalnessMap') && swing3dSrc.includes('clearcoat: set.glass'), 'buildingMats must use MeshPhysicalMaterial clearcoat + metalnessMap');
+  assert.ok(swing3dSrc.includes('speedLineInst') && swing3dSrc.includes('speedLineMat'), 'swing-3d.js must render 3D peripheral speed-line ribbons');
+  assert.ok(swing3dSrc.includes('this.maxDpr = isMobile ? 1.25 : 1.5'), 'swing-3d.js must cap pixel ratio <= 1.5');
+  assert.ok(swingSrc.includes('function drawSpeedLines('), 'swing.js must render 2D peripheral speed lines');
+
+  // 2. Strict exclusion of snow / snowflakes in Sky Swing code (gameplay + calibration)
+  const stripComments = s => s.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '');
+  for (const [name, src] of [['swing-3d.js', swing3dSrc], ['swing-textures.js', swingTexSrc], ['swing-hero.js', swingHeroSrc], ['swing.js', swingSrc]]) {
+    assert.ok(!/\bsnow(?:flake|field|fall)?\b/i.test(stripComments(src)), `${name} must not contain any snow/snowflake code`);
+  }
+  const snowCalls = appSrc.match(/drawFestiveSnow\(/g) || [];
+  const guardedSnowCalls = appSrc.match(/if\s*\(\s*game\s*!==\s*swingGame\s*\)\s*drawFestiveSnow\(/g) || [];
+  assert.equal(guardedSnowCalls.length, snowCalls.length, 'every drawFestiveSnow() call in app.js must exclude swingGame');
+
+  // 3. Three.js Skeleton / Bone & 1:7.5 Hero Proportions + zero negative scale + forward elbow flexion
+  const P = swingHeroMod.HERO_RIG_PROPORTIONS;
+  assert.ok(P && typeof P === 'object', 'swing-hero.js must export HERO_RIG_PROPORTIONS');
+  const headRatio = P.totalHeight / P.headHeight;
+  const legRatio = (P.thighLen + P.calfLen + P.bootHeight) / P.totalHeight;
+  const armReach = P.upperArmLen + P.forearmLen + P.handLen;
+  assert.ok(headRatio >= 7.2 && headRatio <= 7.8, `expected ~1:7.5 head ratio, got ${headRatio.toFixed(2)}`);
+  assert.ok(legRatio >= 0.48 && legRatio <= 0.54, `expected balanced leg ratio (48-54%), got ${(legRatio * 100).toFixed(1)}%`);
+  assert.ok(armReach >= 1.30 && armReach <= 1.48, `expected anatomical arm reach (1.30-1.48), got ${armReach.toFixed(3)}`);
+  assert.ok(swingHeroSrc.includes('new THREE.Bone()') && swingHeroSrc.includes('new THREE.Skeleton(bones)'), 'hero rig must use THREE.Bone & THREE.Skeleton');
+  assert.ok(!swingHeroSrc.includes('.scale.x = -1'), 'hero rig must use winding-safe mirrored geometry instead of negative scale.x = -1');
+  assert.ok(swingHeroSrc.includes('const freeElbX = -(') && swingHeroSrc.includes('const webElbX = -('), 'elbows must flex forward (-X) instead of hyperextending backward');
+});
+
 console.log(`\nAll ${passed} checks passed.`);
