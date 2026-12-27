@@ -451,13 +451,16 @@ function measure(landmarks, mirror, points, region = {x: 0, y: 0, w: 1, h: 1}) {
 // A wide shot can shrink four people below the detector's input resolution.
 // Try successively closer views until everyone is found, then reuse that layout.
 // IMAGE mode keeps inference independent when adjacent crops enter the detector.
-function groupScanner(detector, video, count, mirror, points) {
+function groupScanner(detector, video, count, mirror, points, getDigitalZoom = () => 1) {
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('2d', {alpha: false});
   const layouts = count === 2 ? [[1, 1], [2, 1], [1, 2]] : [[1, 1], [2, 1], [count, 1], [2, 2]];
   let layout = 0, nextTry = 0;
   return now => {
     const [columns, rows] = layouts[layout];
+    const dz = Math.max(1, Number(getDigitalZoom()) || 1);
+    const viewW = 1 / dz, viewH = 1 / dz;
+    const viewX = (1 - viewW) * 0.5, viewY = (1 - viewH) * 0.5;
     const poses = [];
     for (let row = 0; row < rows; row++) {
       for (let column = 0; column < columns; column++) {
@@ -466,13 +469,14 @@ function groupScanner(detector, video, count, mirror, points) {
         const w = Math.min(1, (column + 1.24) / columns) - x;
         const h = Math.min(1, (row + 1.20) / rows) - y;
         let image = video;
-        if (columns * rows > 1) {
-          const sw = w * video.videoWidth, sh = h * video.videoHeight;
+        if (columns * rows > 1 || dz > 1.005) {
+          const vx = viewX + x * viewW, vy = viewY + y * viewH;
+          const sw = w * viewW * video.videoWidth, sh = h * viewH * video.videoHeight;
           const ratio = Math.min(1, 480 / Math.max(sw, sh));
           const cw = Math.max(1, Math.round(sw * ratio)), ch = Math.max(1, Math.round(sh * ratio));
           if (canvas.width !== cw) canvas.width = cw;
           if (canvas.height !== ch) canvas.height = ch;
-          context.drawImage(video, x * video.videoWidth, y * video.videoHeight, sw, sh, 0, 0, cw, ch);
+          context.drawImage(video, vx * video.videoWidth, vy * video.videoHeight, sw, sh, 0, 0, cw, ch);
           image = canvas;
         }
         for (const landmarks of detector.detect(image).landmarks) {
@@ -672,41 +676,122 @@ function updateTrack(t, p, now) {
   };
 }
 
-function findUltraWideDevice(devices = []) {
+function findRearLenses(devices = []) {
   const inputs = devices.filter(d => d && d.kind === 'videoinput' && d.deviceId && d.label);
   const rear = inputs.filter(d => !/front|user|前置|自拍|face\s*time|truedepth/i.test(d.label));
-  // Priority 1: Dedicated 0.5x Ultra-Wide lens (never match plain "Wide-Angle" / "广角" / "廣角" which is Apple's 1x lens!)
-  const ultra = rear.find(d => /ultra[\s-]*wide|超广角|超廣角|0\.5\s*x|0\.5倍/i.test(d.label));
+  // Virtual multi-lens camera (iPhone Triple / Dual Wide): single stream spans 0.5x -> 1x -> 3x+ seamlessly!
+  const multi = rear.find(d => /triple[\s-]*camera|dual[\s-]*wide|三摄|三攝|三镜头|三鏡頭|双广角|雙廣角|multi/i.test(d.label)) || null;
+  // Dedicated 0.5x Ultra-Wide lens (never match plain "Wide-Angle" / "广角" which is Apple's 1x lens!)
+  const ultra = rear.find(d => /ultra[\s-]*wide|超广角|超廣角|0\.5\s*x|0\.5倍/i.test(d.label)) || null;
+  // Standard 1x rear wide lens (avoid ultra-wide and telephoto)
+  const wide = rear.find(d => d !== multi && d !== ultra && !/telephoto|长焦|長焦|macro|微距|depth|lidar/i.test(d.label)) || null;
+  return {multi, ultra, wide, rear};
+}
+
+function findUltraWideDevice(devices = []) {
+  const {ultra, multi} = findRearLenses(devices);
   if (ultra) return {device: ultra, kind: 'ultra'};
-  // Priority 2: Virtual multi-lens camera (Triple / Dual Wide) whose min zoom switches to the physical 0.5x lens
-  const multi = rear.find(d => /triple[\s-]*camera|dual[\s-]*wide|三摄|三攝|三镜头|三鏡頭|双广角|雙廣角|multi/i.test(d.label));
   if (multi) return {device: multi, kind: 'multi'};
   return null;
 }
 
-async function applyUltraWideZoom(track) {
-  const caps = track?.getCapabilities?.();
+export function computeZoomProfile({caps = null, settings = null, lensKind = 'standard', hasSeparateUltra = false} = {}) {
+  const z = caps?.zoom;
+  const hasHwZoom = Boolean(z && Number.isFinite(z.min) && Number.isFinite(z.max) && z.max > z.min + 0.01);
+  if (hasHwZoom) {
+    let oneXHw;
+    if (lensKind === 'multi') {
+      // On iOS Triple/Dual Wide, min=1.0 is true 0.5x while initial zoom=2.0 is 1.0x;
+      // on other platforms min=0.5 is 0.5x and initial zoom=1.0 is 1.0x.
+      oneXHw = z.min <= 0.65
+        ? 1.0
+        : (Number.isFinite(settings?.zoom) && settings.zoom >= z.min * 1.45 ? settings.zoom : z.min * 2.0);
+    } else if (lensKind === 'ultra') {
+      oneXHw = z.min * 2.0;
+    } else {
+      oneXHw = z.min <= 0.65 ? 1.0 : z.min;
+    }
+    const hwMinLogical = Math.max(0.5, Math.round((z.min / oneXHw) * 20) / 20);
+    const hwMaxLogical = Math.max(hwMinLogical, z.max / oneXHw);
+    const minLogical = hasSeparateUltra ? Math.min(0.5, hwMinLogical) : hwMinLogical;
+    const maxLogical = Math.max(3.0, Math.min(5.0, hwMaxLogical));
+    return {
+      minLogical,
+      maxLogical,
+      hwMin: z.min,
+      hwMax: z.max,
+      hwMinLogical,
+      hwMaxLogical,
+      oneXHw,
+      hasHwZoom: true,
+      hasUltraWide: minLogical <= 0.65
+    };
+  }
+  const minLogical = lensKind === 'ultra' ? 0.5 : (hasSeparateUltra ? 0.5 : 1.0);
+  return {
+    minLogical,
+    maxLogical: 3.0,
+    hwMin: 1,
+    hwMax: 1,
+    hwMinLogical: lensKind === 'ultra' ? 0.5 : 1.0,
+    hwMaxLogical: lensKind === 'ultra' ? 0.5 : 1.0,
+    oneXHw: 1,
+    hasHwZoom: false,
+    hasUltraWide: minLogical <= 0.65
+  };
+}
+
+export function composeZoomAndRoi(roi = null, digitalZoom = 1, mirror = false) {
+  const hasRoi = Boolean(roi && roi.w > 0.08 && roi.h > 0.08 && (roi.w < 0.96 || roi.h < 0.96));
+  const rx = hasRoi ? clamp(roi.x, 0, 0.92) : 0;
+  const ry = hasRoi ? clamp(roi.y, 0, 0.92) : 0;
+  const rw = hasRoi ? clamp(roi.w, 0.08, 1 - rx) : 1;
+  const rh = hasRoi ? clamp(roi.h, 0.08, 1 - ry) : 1;
+  const unmirroredRoi = {
+    x: clamp(mirror ? 1 - (rx + rw) : rx, 0, 1 - rw),
+    y: ry,
+    w: rw,
+    h: rh
+  };
+  const dz = Math.max(1, Number(digitalZoom) || 1);
+  const viewW = 1 / dz;
+  const viewH = 1 / dz;
+  const viewX = (1 - viewW) * 0.5;
+  const viewY = (1 - viewH) * 0.5;
+  const videoCrop = {
+    x: clamp(viewX + unmirroredRoi.x * viewW, 0, 0.99),
+    y: clamp(viewY + unmirroredRoi.y * viewH, 0, 0.99),
+    w: clamp(unmirroredRoi.w * viewW, 0.01, 1),
+    h: clamp(unmirroredRoi.h * viewH, 0.01, 1)
+  };
+  return {
+    needsCrop: hasRoi || dz > 1.005,
+    unmirroredRoi,
+    videoCrop
+  };
+}
+
+async function applyTrackZoomValue(track, targetHw) {
+  if (!track) return false;
+  const caps = track.getCapabilities?.();
   if (!caps?.zoom || !Number.isFinite(caps.zoom.min)) return false;
-  // Always zoom ALL the way out to hardware min zoom:
-  // - On iOS virtual Back/Triple/Dual Wide cameras, default zoom is 1.0 or 2.0 (1x) while min is 0.5 or 1.0 (true 0.5x!)
-  // - On Android / dedicated ultra-wide lenses, min is 0.5–1.0 (widest native FOV).
-  const target = caps.zoom.min;
+  const val = clamp(targetHw, caps.zoom.min, caps.zoom.max);
   let ok = false;
   try {
-    await track.applyConstraints({advanced: [{zoom: target}]});
+    await track.applyConstraints({advanced: [{zoom: val}]});
     ok = true;
   } catch {}
   const curr = track.getSettings?.().zoom;
-  if (!ok || (Number.isFinite(curr) && curr > target + 0.05)) {
+  if (!ok || (Number.isFinite(curr) && Math.abs(curr - val) > 0.08)) {
     try {
-      await track.applyConstraints({zoom: target});
+      await track.applyConstraints({zoom: val});
       ok = true;
     } catch {}
   }
   return ok;
 }
 
-export {measure, newTrack, updateTrack, findUltraWideDevice};
+export {measure, newTrack, updateTrack, findUltraWideDevice, findRearLenses};
 
 const cameraErrors = {
   NotAllowedError: '相机权限未开启。请在浏览器的网站设置中允许相机，然后重试。',
@@ -723,6 +808,18 @@ export class MotionTracker {
     this.hands = [];
     this.handUpdated = -Infinity;
     this.session = 0;
+    this.mirror = true;
+    this.digitalZoom = 1;
+    this.logicalZoom = 1;
+    this.zoomProfile = computeZoomProfile();
+    this.lensKind = 'standard';
+    this.rearLenses = {multi: null, ultra: null, wide: null, rear: []};
+    this.targetFacing = 'user';
+    this.baseVideo = null;
+    this._hwZoomBusy = false;
+    this._pendingHwZoom = null;
+    this._swappingLens = false;
+    this._onZoomChange = null;
   }
 
   getPlayers() {
@@ -737,7 +834,134 @@ export class MotionTracker {
     return preloadTracker(trackerMode, players);
   }
 
-  async start({camera = 'user', mirror: mirrorOption, players = 1, points = 2, trackerMode = 'pose', getRoi = null, onStatus = () => {}, onError = () => {}} = {}) {
+  getZoomInfo() {
+    const p = this.zoomProfile || computeZoomProfile();
+    const mode = p.hasHwZoom
+      ? (this.digitalZoom > 1.005 ? 'hybrid' : 'optical')
+      : 'digital';
+    return {
+      min: p.minLogical,
+      max: p.maxLogical,
+      current: Math.round(this.logicalZoom * 20) / 20,
+      hasUltraWide: Boolean(p.hasUltraWide),
+      mode
+    };
+  }
+
+  _applyVideoTransform() {
+    const dz = Math.max(1, Number(this.digitalZoom) || 1);
+    this.video.style.transformOrigin = '50% 50%';
+    if (this.mirror && dz > 1.005) {
+      this.video.style.transform = `scaleX(-1) scale(${dz.toFixed(3)})`;
+    } else if (this.mirror) {
+      this.video.style.transform = 'scaleX(-1)';
+    } else if (dz > 1.005) {
+      this.video.style.transform = `scale(${dz.toFixed(3)})`;
+    } else {
+      this.video.style.transform = 'none';
+    }
+  }
+
+  _queueHwZoom(hwVal) {
+    this._pendingHwZoom = hwVal;
+    if (this._hwZoomBusy) return;
+    this._hwZoomBusy = true;
+    const session = this.session;
+    (async () => {
+      while (this._pendingHwZoom != null && this.session === session) {
+        const nextVal = this._pendingHwZoom;
+        this._pendingHwZoom = null;
+        const track = this.stream?.getVideoTracks?.()[0];
+        if (!track) break;
+        await applyTrackZoomValue(track, nextVal);
+      }
+      this._hwZoomBusy = false;
+    })();
+  }
+
+  async _swapRearLens(targetKind, targetLogicalZoom) {
+    if (this._swappingLens || this.targetFacing !== 'environment') return false;
+    const targetDev = targetKind === 'ultra' ? this.rearLenses.ultra : (this.rearLenses.wide || this.rearLenses.multi);
+    if (!targetDev?.deviceId) return false;
+    const currentId = this.stream?.getVideoTracks?.()[0]?.getSettings?.().deviceId;
+    if (currentId === targetDev.deviceId) return false;
+    const session = this.session;
+    this._swappingLens = true;
+    try {
+      const nextStream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {...(this.baseVideo || {width: {ideal: 1280}, height: {ideal: 960}}), deviceId: {exact: targetDev.deviceId}}
+      });
+      if (this.session !== session) {
+        nextStream.getTracks().forEach(t => t.stop());
+        return false;
+      }
+      const oldStream = this.stream;
+      this.stream = nextStream;
+      this.lensKind = targetKind;
+      this.video.srcObject = nextStream;
+      await this.video.play();
+      if (oldStream) {
+        oldStream.getTracks().forEach(t => { t.onended = null; t.stop(); });
+      }
+      const nextTrack = nextStream.getVideoTracks()[0];
+      const hasSeparateUltra = Boolean(this.rearLenses.ultra && !this.rearLenses.multi);
+      this.zoomProfile = computeZoomProfile({
+        caps: nextTrack?.getCapabilities?.(),
+        settings: nextTrack?.getSettings?.(),
+        lensKind: this.lensKind,
+        hasSeparateUltra
+      });
+      if (this._failHandler && nextTrack) {
+        nextTrack.onended = () => this._failHandler('相机连接已中断，请重新开启相机。');
+      }
+      this._swappingLens = false;
+      this.setZoom(targetLogicalZoom);
+      return true;
+    } catch {
+      this._swappingLens = false;
+      return false;
+    }
+  }
+
+  setZoom(targetLogical) {
+    const p = this.zoomProfile || computeZoomProfile();
+    const clamped = clamp(Number(targetLogical) || 1, p.minLogical, p.maxLogical);
+    this.logicalZoom = clamped;
+
+    // On devices with separate physical Ultra-Wide & Wide rear lenses (no unified virtual multi-cam),
+    // automatically hot-swap when crossing between 0.5x ultra-wide and >=1x main wide!
+    if (this.targetFacing === 'environment' && !this.rearLenses.multi && this.rearLenses.ultra && this.stream) {
+      if (clamped < 0.90 && this.lensKind !== 'ultra') {
+        this._swapRearLens('ultra', clamped);
+      } else if (clamped >= 0.96 && this.lensKind === 'ultra' && this.rearLenses.wide) {
+        this._swapRearLens('wide', clamped);
+      }
+    }
+
+    if (p.hasHwZoom) {
+      if (clamped <= p.hwMaxLogical + 0.01) {
+        this.digitalZoom = 1;
+        this._applyVideoTransform();
+        this._queueHwZoom(clamped * p.oneXHw);
+      } else {
+        // Beyond hardware max: max out optical zoom and extend smoothly with pixel-aligned digital zoom
+        this.digitalZoom = clamp(clamped / Math.max(0.5, p.hwMaxLogical), 1, 3.0);
+        this._applyVideoTransform();
+        this._queueHwZoom(p.hwMax);
+      }
+    } else {
+      const base = this.lensKind === 'ultra' ? 0.5 : 1.0;
+      this.digitalZoom = clamp(clamped / base, 1, 3.0);
+      this._applyVideoTransform();
+    }
+
+    const info = this.getZoomInfo();
+    this._onZoomChange?.(info);
+    return info;
+  }
+
+  async start({camera = 'user', initialZoom = null, mirror: mirrorOption, players = 1, points = 2, trackerMode = 'pose', getRoi = null, onZoomChange = null, onStatus = () => {}, onError = () => {}} = {}) {
     this.stop();
     const session = this.session;
     const active = () => this.session === session;
@@ -745,9 +969,12 @@ export class MotionTracker {
     const pointCount = +points === 4 ? 4 : 2;
     const handOnly = trackerMode === 'hand';
     const kind = handOnly ? 'hand' : 'pose';
-    const ultraWide = camera === 'environment-wide';
+    const legacyUltraWide = camera === 'environment-wide';
     const targetFacing = camera === 'user' ? 'user' : 'environment';
+    const requestedZoom = legacyUltraWide ? 0.5 : (Number.isFinite(Number(initialZoom)) ? Number(initialZoom) : null);
     const video = this.video;
+    this.targetFacing = targetFacing;
+    this._onZoomChange = typeof onZoomChange === 'function' ? onZoomChange : null;
     let stage = 'camera';
     if (!globalThis.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       throw new Error('相机需要安全连接。请用 Safari 或 Chrome 打开游戏的 HTTPS 网址。');
@@ -768,16 +995,17 @@ export class MotionTracker {
     modelPromise.catch(() => {});
 
     try {
-      onStatus(ultraWide ? '等待 0.5× 广角相机权限…' : '等待相机权限…');
-      // Request full uncropped 4:3 sensor readout in ultra-wide mode (1280x960) so iOS doesn't
-      // chop off 25% vertical FOV or apply 16:9 video-stabilization zoom-in!
-      const baseVideo = ultraWide
+      onStatus('等待相机权限…');
+      // Request full uncropped 4:3 sensor readout on rear camera (1280x960) so 0.5x <-> 3x
+      // pinch-to-zoom never crops vertical FOV or triggers 16:9 video-stabilization zoom-in!
+      const baseVideo = targetFacing === 'environment'
         ? {width: {ideal: 1280}, height: {ideal: 960}, frameRate: {ideal: 24, max: 30}}
         : {
             width: {ideal: count > 1 ? 1280 : 640},
             height: {ideal: count > 1 ? 720 : 480},
             frameRate: {ideal: 24, max: 30}
           };
+      this.baseVideo = baseVideo;
       const openFacing = async () => {
         try {
           return await navigator.mediaDevices.getUserMedia({
@@ -792,17 +1020,26 @@ export class MotionTracker {
           });
         }
       };
+
       let stream = null;
-      let lensKind = null;
-      if (ultraWide && navigator.mediaDevices.enumerateDevices) {
+      let lensKind = 'standard';
+      let rearLenses = {multi: null, ultra: null, wide: null, rear: []};
+
+      // Pre-check rear cameras if labels are already visible (subsequent sessions)
+      if (targetFacing === 'environment' && navigator.mediaDevices.enumerateDevices) {
         try {
-          const pre = findUltraWideDevice(await navigator.mediaDevices.enumerateDevices());
-          if (pre) {
+          rearLenses = findRearLenses(await navigator.mediaDevices.enumerateDevices());
+          const pick = rearLenses.multi
+            ? {dev: rearLenses.multi, kind: 'multi'}
+            : (requestedZoom != null && requestedZoom < 0.9 && rearLenses.ultra)
+              ? {dev: rearLenses.ultra, kind: 'ultra'}
+              : null;
+          if (pick) {
             stream = await navigator.mediaDevices.getUserMedia({
               audio: false,
-              video: {...baseVideo, deviceId: {exact: pre.device.deviceId}}
+              video: {...baseVideo, deviceId: {exact: pick.dev.deviceId}}
             });
-            lensKind = pre.kind;
+            lensKind = pick.kind;
           }
         } catch {}
       }
@@ -811,24 +1048,32 @@ export class MotionTracker {
         stream.getTracks().forEach(t => t.stop());
         throw cancelled();
       }
-      if (ultraWide && !lensKind && navigator.mediaDevices.enumerateDevices) {
+      // After permission is granted, enumerate rear lenses so we can prefer the unified virtual
+      // multi-lens camera (continuous 0.5x <-> 3x zoom!) or remember separate ultra-wide lens.
+      if (targetFacing === 'environment' && navigator.mediaDevices.enumerateDevices) {
         try {
+          rearLenses = findRearLenses(await navigator.mediaDevices.enumerateDevices());
           const currentId = stream.getVideoTracks()[0]?.getSettings?.().deviceId;
-          const found = findUltraWideDevice(await navigator.mediaDevices.enumerateDevices());
-          if (found && found.device.deviceId !== currentId) {
-            onStatus('正在切换 0.5× 超广角镜头…');
+          const desired = rearLenses.multi
+            ? {dev: rearLenses.multi, kind: 'multi'}
+            : (requestedZoom != null && requestedZoom < 0.9 && rearLenses.ultra)
+              ? {dev: rearLenses.ultra, kind: 'ultra'}
+              : null;
+          if (desired && desired.dev.deviceId !== currentId) {
             stream.getTracks().forEach(t => t.stop());
             try {
               stream = await navigator.mediaDevices.getUserMedia({
                 audio: false,
-                video: {...baseVideo, deviceId: {exact: found.device.deviceId}}
+                video: {...baseVideo, deviceId: {exact: desired.dev.deviceId}}
               });
-              lensKind = found.kind;
+              lensKind = desired.kind;
             } catch {
               stream = await openFacing();
             }
-          } else if (found) {
-            lensKind = found.kind;
+          } else if (desired && desired.dev.deviceId === currentId) {
+            lensKind = desired.kind;
+          } else if (rearLenses.ultra && rearLenses.ultra.deviceId === currentId) {
+            lensKind = 'ultra';
           }
         } catch {}
       }
@@ -837,21 +1082,22 @@ export class MotionTracker {
         throw cancelled();
       }
       this.stream = stream;
+      this.rearLenses = rearLenses;
+      this.lensKind = lensKind;
       const cameraTrack = stream.getVideoTracks()[0];
       const facing = cameraTrack.getSettings?.().facingMode;
       if (facing && facing !== targetFacing && ['user', 'environment'].includes(facing)) {
         throw new Error('设备未提供所选镜头。请改选另一个镜头后重试。');
       }
-      if (ultraWide) {
-        await applyUltraWideZoom(cameraTrack);
-      }
       const mirror = typeof mirrorOption === 'boolean' ? mirrorOption : true;
+      this.mirror = mirror;
+      this.digitalZoom = 1;
       video.muted = true;
       video.autoplay = true;
       video.playsInline = true;
       video.disableRemotePlayback = true;
       video.setAttribute('x-webkit-airplay', 'deny');
-      video.style.transform = mirror ? 'scaleX(-1)' : 'none';
+      this._applyVideoTransform();
       video.srcObject = stream;
       const fail = message => {
         if (!active()) return;
@@ -859,48 +1105,69 @@ export class MotionTracker {
         onStatus(message);
         onError(new Error(message));
       };
+      this._failHandler = fail;
       cameraTrack.onended = () => fail('相机连接已中断，请重新开启相机。');
       await video.play();
       if (!active()) throw cancelled();
-      if (ultraWide) {
-        // Re-commit min zoom right after iOS Safari starts delivering frames (Safari sometimes ignores
-        // pre-play zoom constraints or resets virtual multi-cam zoom back to 1x on stream start!)
-        await applyUltraWideZoom(cameraTrack);
+
+      // Calibrate optical zoom range right after video.play() so iOS Safari reports accurate capabilities!
+      const hasSeparateUltra = Boolean(targetFacing === 'environment' && !rearLenses.multi && rearLenses.ultra);
+      this.zoomProfile = computeZoomProfile({
+        caps: cameraTrack.getCapabilities?.(),
+        settings: cameraTrack.getSettings?.(),
+        lensKind: this.lensKind,
+        hasSeparateUltra
+      });
+      const initialLogical = requestedZoom != null
+        ? clamp(requestedZoom, this.zoomProfile.minLogical, this.zoomProfile.maxLogical)
+        : clamp(1.0, this.zoomProfile.minLogical, this.zoomProfile.maxLogical);
+      this.setZoom(initialLogical);
+      if (this.zoomProfile.hasHwZoom) {
+        // Re-commit initial zoom once after 200ms in case iOS Safari resets multi-cam zoom on first frame
         setTimeout(() => {
-          if (active() && this.stream === stream) applyUltraWideZoom(cameraTrack);
+          if (active() && this.stream === stream) {
+            this.setZoom(this.logicalZoom);
+          }
         }, 200);
       }
+
       stage = 'model';
       if (!warmDetectors[kind]) onStatus(lastModelStatus);
       const detectorEntry = await modelPromise;
       if (!active()) throw cancelled();
       const detector = detectorEntry.detector;
       this.detector = detector;
-      const scanGroup = (!handOnly && count > 1) ? groupScanner(detector, video, count, mirror, pointCount) : null;
+      const scanGroup = (!handOnly && count > 1)
+        ? groupScanner(detector, video, count, mirror, pointCount, () => this.digitalZoom)
+        : null;
       let roiCanvas = null, roiCtx = null;
+      const cropVideoToCanvas = (videoCrop, maxDim = 512) => {
+        const sw = Math.max(32, Math.round(videoCrop.w * video.videoWidth));
+        const sh = Math.max(32, Math.round(videoCrop.h * video.videoHeight));
+        const scale = Math.min(1, maxDim / Math.max(sw, sh));
+        const cw = Math.max(32, Math.round(sw * scale));
+        const ch = Math.max(32, Math.round(sh * scale));
+        if (!roiCanvas) {
+          roiCanvas = document.createElement('canvas');
+          roiCtx = roiCanvas.getContext('2d', {alpha: false});
+        }
+        if (roiCanvas.width !== cw) roiCanvas.width = cw;
+        if (roiCanvas.height !== ch) roiCanvas.height = ch;
+        roiCtx.drawImage(
+          video,
+          Math.round(videoCrop.x * video.videoWidth),
+          Math.round(videoCrop.y * video.videoHeight),
+          sw, sh, 0, 0, cw, ch
+        );
+        return roiCanvas;
+      };
       const detectPoseWithRoi = now => {
         const roi = typeof getRoi === 'function' ? getRoi() : null;
-        if (roi && roi.w > 0.08 && roi.h > 0.08 && (roi.w < 0.96 || roi.h < 0.96)) {
-          const rx = clamp(roi.x, 0, 0.92);
-          const ry = clamp(roi.y, 0, 0.92);
-          const rw = clamp(roi.w, 0.08, 1 - rx);
-          const rh = clamp(roi.h, 0.08, 1 - ry);
-          const srcX = clamp(mirror ? 1 - (rx + rw) : rx, 0, 1 - rw);
-          const srcRegion = {x: srcX, y: ry, w: rw, h: rh};
-          const sw = Math.max(32, Math.round(srcRegion.w * video.videoWidth));
-          const sh = Math.max(32, Math.round(srcRegion.h * video.videoHeight));
-          const scale = Math.min(1, 512 / Math.max(sw, sh));
-          const cw = Math.max(32, Math.round(sw * scale));
-          const ch = Math.max(32, Math.round(sh * scale));
-          if (!roiCanvas) {
-            roiCanvas = document.createElement('canvas');
-            roiCtx = roiCanvas.getContext('2d', {alpha: false});
-          }
-          if (roiCanvas.width !== cw) roiCanvas.width = cw;
-          if (roiCanvas.height !== ch) roiCanvas.height = ch;
-          roiCtx.drawImage(video, Math.round(srcRegion.x * video.videoWidth), Math.round(srcRegion.y * video.videoHeight), sw, sh, 0, 0, cw, ch);
-          return detector.detectForVideo(roiCanvas, nextTimestamp(detectorEntry, now)).landmarks
-            .map(p => measure(p, mirror, pointCount, srcRegion))
+        const {needsCrop, unmirroredRoi, videoCrop} = composeZoomAndRoi(roi, this.digitalZoom, mirror);
+        if (needsCrop) {
+          const inputCanvas = cropVideoToCanvas(videoCrop, 512);
+          return detector.detectForVideo(inputCanvas, nextTimestamp(detectorEntry, now)).landmarks
+            .map(p => measure(p, mirror, pointCount, unmirroredRoi))
             .filter(Boolean);
         }
         return detector.detectForVideo(video, nextTimestamp(detectorEntry, now)).landmarks
@@ -916,7 +1183,9 @@ export class MotionTracker {
           previousRun = now;
           try {
             if (handOnly) {
-              const res = detector.detectForVideo(video, nextTimestamp(detectorEntry, now));
+              const {needsCrop, videoCrop} = composeZoomAndRoi(null, this.digitalZoom, mirror);
+              const handInput = needsCrop ? cropVideoToCanvas(videoCrop, 512) : video;
+              const res = detector.detectForVideo(handInput, nextTimestamp(detectorEntry, now));
               const rawHands = res?.landmarks || [];
               const handed = res?.handednesses || [];
               const measured = [];
@@ -1001,6 +1270,11 @@ export class MotionTracker {
 
   stop() {
     this.session++;
+    this._pendingHwZoom = null;
+    this._hwZoomBusy = false;
+    this._swappingLens = false;
+    this._failHandler = null;
+    this._onZoomChange = null;
     if (this.frameId != null) cancelAnimationFrame(this.frameId);
     this.frameId = null;
     if (this.stream) {
@@ -1013,6 +1287,8 @@ export class MotionTracker {
     this.video.pause();
     this.video.srcObject = null;
     this.video.style.transform = 'none';
+    this.digitalZoom = 1;
+    this.logicalZoom = 1;
     // Keep the initialized detector warm in warmDetectors so the next round or game starts instantly!
     this.detector = null;
     this.tracks.clear();

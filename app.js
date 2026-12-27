@@ -1,4 +1,4 @@
-import {MotionTracker} from './tracker.js?v=16';
+import {MotionTracker} from './tracker.js?v=17';
 import {balloonGame, balloonPalette} from './arcade.js?v=3';
 import {runnerGame} from './runner.js?v=9';
 import {mountGameOptions} from './game-options.js?v=27';
@@ -13,7 +13,7 @@ import {swingGame} from './swing.js?v=18';
 import {dodgeXGame} from './dodgex.js?v=3';
 import {hangGame, getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=7';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
-import {createGestureController} from './gesture-cursor.js?v=4';
+import {createGestureController} from './gesture-cursor.js?v=5';
 import {drawFestiveSnow, drawPlayerSantaHats, clearSantaHatTracks, mountLobbySnow} from './festive.js?v=1';
 
 const $ = id => document.getElementById(id);
@@ -33,13 +33,20 @@ const games = [
 ];
 const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动',cast:'施放法术',drop:'收招',trace:'魔杖描线',skip:'换一个图案',next:'切换法术',growth:'重置草原',pull:'向上拉竿！',webleft:'🕸 左手射绳',webboth:'⚡ 双手齐发',webright:'🕸 右手射绳',toggleHang:'💪 抓杠悬垂'};
 const palette = ['#d5f75a','#ffb094','#9adfff','#dabaff'];
-const prefs = {players:1,points:2,camera:'user',rearMirror:'mirror'};
+const prefs = {players:1,points:2,camera:'user',rearMirror:'mirror',cameraZoom:{user:1,environment:1}};
 try {
   const saved = JSON.parse(localStorage.getItem('motion-arcade-settings'));
   if ([1,2,3,4].includes(saved?.players)) prefs.players = saved.players;
   if (saved?.points === 4) prefs.points = 4;
-  if (saved?.camera === 'environment' || saved?.camera === 'environment-wide') prefs.camera = saved.camera;
+  if (saved?.camera === 'environment') prefs.camera = 'environment';
+  else if (saved?.camera === 'environment-wide') {
+    prefs.camera = 'environment';
+    prefs.cameraZoom.environment = 0.5;
+  }
   if (saved?.rearMirror === 'normal' || saved?.rearMirror === 'mirror') prefs.rearMirror = saved.rearMirror;
+  const zu = Number(saved?.cameraZoom?.user), ze = Number(saved?.cameraZoom?.environment);
+  if (Number.isFinite(zu) && zu >= 0.5 && zu <= 5) prefs.cameraZoom.user = zu;
+  if (Number.isFinite(ze) && ze >= 0.5 && ze <= 5) prefs.cameraZoom.environment = ze;
 } catch {}
 const panel = $('panel'), stage = $('stage'), canvas = $('screen'), ctx = canvas.getContext('2d');
 const camera = $('camera'), playfield = $('playfield'), surface = playfield.parentElement;
@@ -328,7 +335,7 @@ function syncHangHud() {
   if (nodes.lap.textContent !== lapStr) nodes.lap.textContent = lapStr;
   const stopSecStr = ((snap.boxStopMs || 1500) / 1000).toFixed(1);
   const statusStr = snap.editFrame
-    ? '拖动 4 角贴合门框 · 开启「箱面」橙线贴合箱顶表面'
+    ? '单指拖 4 角/箱面 · 双指放大缩小镜头'
     : snap.state === 'hanging' && snap.boxStayMs > 0
       ? ('箱面停留 ' + (snap.boxStayMs / 1000).toFixed(1) + 's · 超过 ' + stopSecStr + 's 停止计时')
       : snap.onBox && snap.state !== 'hanging'
@@ -368,9 +375,110 @@ function syncHangHud() {
   }
   if (nodes.flash.textContent !== snap.flashText) nodes.flash.textContent = snap.flashText;
 }
+
+const zoomToggleBtn = $('camera-zoom-toggle');
+const zoomBar = $('camera-zoom-bar');
+const zoomSlider = $('camera-zoom-slider');
+const zoomReadout = $('camera-zoom-readout');
+const zoomPresetsWrap = $('zoom-presets');
+let zoomBarPinned = false;
+let zoomBarHideTimer = 0;
+const activePointers = new Map();
+let pinchState = null;
+let ignoreSingleUntilAllUp = false;
+
+function formatZoomLabel(val) {
+  const n = Math.round((Number(val) || 1) * 10) / 10;
+  return (n === 0.5 ? '0.5' : n.toFixed(1)) + '×';
+}
+function shouldKeepZoomBarOpen() {
+  return zoomBarPinned || (game === hangGame && Boolean(hangGame._stateForTest?.editFrame));
+}
+function syncCameraZoomUI(info = null) {
+  if (!zoomToggleBtn || !zoomBar) return;
+  const activeCam = mode === 'camera' && (phase === 'playing' || phase === 'calibrate');
+  zoomToggleBtn.hidden = !activeCam;
+  if (!activeCam) {
+    zoomBar.hidden = true;
+    zoomToggleBtn.setAttribute('aria-pressed', 'false');
+    return;
+  }
+  const z = info || tracker.getZoomInfo();
+  const label = formatZoomLabel(z.current);
+  zoomToggleBtn.textContent = label;
+  if (zoomReadout) zoomReadout.textContent = label;
+  if (zoomSlider) {
+    zoomSlider.min = String(z.min);
+    zoomSlider.max = String(z.max);
+    zoomSlider.value = String(z.current);
+  }
+  if (zoomPresetsWrap) {
+    for (const btn of zoomPresetsWrap.querySelectorAll('button[data-zoom]')) {
+      const zv = Number(btn.dataset.zoom);
+      btn.hidden = zv < z.min - 0.05 || zv > z.max + 0.05;
+      btn.setAttribute('aria-pressed', String(Math.abs(z.current - zv) < 0.12));
+    }
+  }
+  const visible = shouldKeepZoomBarOpen() || !zoomBar.hidden;
+  zoomBar.hidden = !visible;
+  zoomToggleBtn.setAttribute('aria-pressed', String(visible));
+}
+function showZoomBarLive(autoHideMs = 0) {
+  if (!zoomBar || mode !== 'camera') return;
+  clearTimeout(zoomBarHideTimer);
+  zoomBar.hidden = false;
+  syncCameraZoomUI();
+  if (autoHideMs > 0 && !shouldKeepZoomBarOpen()) {
+    zoomBarHideTimer = setTimeout(() => {
+      if (!shouldKeepZoomBarOpen()) {
+        zoomBar.hidden = true;
+        zoomToggleBtn?.setAttribute('aria-pressed', 'false');
+      }
+    }, autoHideMs);
+  }
+}
+function applyCameraZoom(targetZoom, persist = true, autoHideMs = 0) {
+  if (mode !== 'camera') return;
+  const info = tracker.setZoom(targetZoom);
+  if (persist) {
+    const camKey = prefs.camera === 'user' ? 'user' : 'environment';
+    prefs.cameraZoom = prefs.cameraZoom || {user: 1, environment: 1};
+    prefs.cameraZoom[camKey] = info.current;
+    try { localStorage.setItem('motion-arcade-settings', JSON.stringify(prefs)); } catch {}
+  }
+  showZoomBarLive(autoHideMs);
+}
+if (zoomToggleBtn) {
+  zoomToggleBtn.onclick = () => {
+    clearTimeout(zoomBarHideTimer);
+    zoomBarPinned = zoomBar.hidden;
+    zoomBar.hidden = !zoomBarPinned;
+    syncCameraZoomUI();
+  };
+}
+if (zoomPresetsWrap) {
+  zoomPresetsWrap.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-zoom]');
+    if (!btn) return;
+    applyCameraZoom(Number(btn.dataset.zoom), true, 0);
+  });
+}
+if (zoomSlider) {
+  zoomSlider.addEventListener('input', () => {
+    applyCameraZoom(Number(zoomSlider.value), true, 0);
+  });
+}
+
 function closeRound() {
   stopCelebration();
   clearSantaHatTracks();
+  clearTimeout(zoomBarHideTimer);
+  zoomBarPinned = false;
+  activePointers?.clear?.();
+  pinchState = null;
+  ignoreSingleUntilAllUp = false;
+  if (zoomToggleBtn) zoomToggleBtn.hidden = true;
+  if (zoomBar) zoomBar.hidden = true;
   const badge = $('inter-badge');
   if (badge) { badge.hidden = true; badge.textContent = ''; }
   $('intermission').querySelector('.overlay-card')?.classList.remove('celebrating');
@@ -444,13 +552,17 @@ async function begin(requestMode) {
     const useMirror = prefs.camera === 'user' ? true : prefs.rearMirror === 'mirror';
     const handMode = game === smallMagicGame;
     const isHang = game === hangGame;
+    const camKey = prefs.camera === 'user' ? 'user' : 'environment';
+    const savedZoom = prefs.cameraZoom?.[camKey];
     await tracker.start({
       ...prefs,
+      initialZoom: Number.isFinite(savedZoom) ? savedZoom : 1,
       players: handMode ? 2 : requiredPlayers(),
       points: isHang ? 4 : prefs.points,
       mirror: useMirror,
       trackerMode: handMode ? 'hand' : 'pose',
       getRoi: isHang ? () => hangGame.getRoi() : null,
+      onZoomChange: info => { if (token === revision) syncCameraZoomUI(info); },
       onStatus: message => {
         if (token === revision && phase === 'loading') $('inter-desc').textContent = message;
       },
@@ -463,6 +575,7 @@ async function begin(requestMode) {
       if (game === danceGame || game === freestyleGame) game.unlockAudio();
     }
     fitCamera();
+    syncCameraZoomUI();
     if (handMode || isHang) {
       // Small Magic & Dead Hang start immediately without waiting for a player to stand still in frame
       await startRound(token);
@@ -537,6 +650,7 @@ async function startRound(token) {
     buildControls();
     $('controls').hidden = (mode !== 'demo' && game !== hangGame) || (game === balloonGame && prefs.players === 1);
     fitCamera();
+    syncCameraZoomUI();
     if (document.hidden || panel.open) pause('游戏已暂停');
     else {
       if (gameAudio.enabled) {
@@ -960,6 +1074,13 @@ function buildControls() {
       root.append(finishBtn);
     }
     if (phase === 'playing') root.hidden = false;
+    if (mode === 'camera') {
+      if (st?.editFrame) showZoomBarLive(0);
+      else if (!zoomBarPinned && zoomBar) {
+        zoomBar.hidden = true;
+        syncCameraZoomUI();
+      }
+    }
     return;
   }
   const race = twoRunnerViews();
@@ -996,7 +1117,43 @@ function buildControls() {
 function input(a, player = demoPlayer) {
   if (phase === 'playing' && (mode === 'demo' || game === smallMagicGame || game === hangGame)) game.action?.(player,a);
 }
+
+// Native phone-camera style two-finger pinch-to-zoom on #screen (works while adjusting frame or playing!)
+function pinchDistance() {
+  const pts = [...activePointers.values()];
+  if (pts.length < 2) return 0;
+  return Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+}
+function canPinchCamera() {
+  return mode === 'camera' && (phase === 'playing' || phase === 'calibrate');
+}
+// Block iOS Safari native page pinch-zoom over the camera stage so 2-finger pinch zooms the lens cleanly
+stage.addEventListener('gesturestart', e => { if (canPinchCamera()) e.preventDefault(); }, {passive: false});
+stage.addEventListener('gesturechange', e => { if (canPinchCamera()) e.preventDefault(); }, {passive: false});
+canvas.addEventListener('wheel', e => {
+  if (!canPinchCamera()) return;
+  const allowWheel = e.ctrlKey || (game === hangGame && Boolean(hangGame._stateForTest?.editFrame));
+  if (!allowWheel) return;
+  e.preventDefault();
+  const z = tracker.getZoomInfo();
+  const step = e.deltaY < 0 ? 1.08 : 0.92;
+  applyCameraZoom(z.current * step, true, 2200);
+}, {passive: false});
+
 canvas.addEventListener('pointerdown',e => {
+  activePointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (canPinchCamera() && activePointers.size === 2) {
+    // Cancel any active 1-finger drag cleanly before starting 2-finger camera pinch-to-zoom
+    if (game === hangGame) game.pointer?.(0.5, 0.5, 0, false, true);
+    pinchState = {
+      startDist: Math.max(24, pinchDistance()),
+      startZoom: tracker.getZoomInfo().current
+    };
+    ignoreSingleUntilAllUp = true;
+    showZoomBarLive(0);
+    return;
+  }
+  if (ignoreSingleUntilAllUp || pinchState) return;
   if (phase !== 'playing') return;
   if (mode !== 'demo' && game !== smallMagicGame && game !== hangGame) return;
   const r = canvas.getBoundingClientRect();
@@ -1016,6 +1173,18 @@ canvas.addEventListener('pointerdown',e => {
   else if (game === dodgeXGame) game.tap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer);
 });
 canvas.addEventListener('pointermove',e => {
+  if (activePointers.has(e.pointerId)) {
+    activePointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  }
+  if (pinchState && activePointers.size >= 2 && canPinchCamera()) {
+    const dist = pinchDistance();
+    if (dist > 12) {
+      const nextZoom = pinchState.startZoom * (dist / pinchState.startDist);
+      applyCameraZoom(nextZoom, true, 0);
+    }
+    return;
+  }
+  if (ignoreSingleUntilAllUp) return;
   if (phase !== 'playing') return;
   if (game === hangGame) {
     if (e.buttons === 0 && e.pointerType === 'mouse') return;
@@ -1031,13 +1200,25 @@ canvas.addEventListener('pointermove',e => {
   if (!r.width || !r.height) return;
   game.pointer?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer,false,false);
 });
-canvas.addEventListener('pointerup',e => {
+function endCanvasPointer(e) {
+  activePointers.delete(e.pointerId);
+  if (pinchState && activePointers.size < 2) {
+    pinchState = null;
+    if (!shouldKeepZoomBarOpen()) showZoomBarLive(2200);
+  }
+  if (activePointers.size === 0 && ignoreSingleUntilAllUp) {
+    ignoreSingleUntilAllUp = false;
+    return;
+  }
+  if (ignoreSingleUntilAllUp) return;
   if (phase !== 'playing' || (game !== smallMagicGame && game !== hangGame)) return;
   if (mode !== 'demo' && game !== hangGame && !e.isPrimary) return;
   const r = canvas.getBoundingClientRect();
   if (!r.width || !r.height) return;
   game.pointer?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer,false,true);
-});
+}
+canvas.addEventListener('pointerup', endCanvasPointer);
+canvas.addEventListener('pointercancel', endCanvasPointer);
 window.addEventListener('keydown',e => {
   if (phase !== 'playing' || panel.open || e.repeat || e.target.tagName === 'SELECT') return;
   if (mode === 'demo' && game === hangGame) {
