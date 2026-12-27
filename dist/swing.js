@@ -1,5 +1,5 @@
 import {panel} from './canvas-shapes.js';
-import {renderSwing3D, disposeSwing3D, preloadSwingVisionWorld} from './swing-3d.js?v=12';
+import {renderSwing3D, disposeSwing3D, preloadSwingVisionWorld} from './swing-3d.js?v=13';
 import {VISION_PCG_BIOMES, isVisionPcgEnv} from './visionpcg-host.js?v=2';
 
 // High-Altitude Urban/Nature Web-Swinging (高空穿梭 · SKY SWING):
@@ -1233,25 +1233,47 @@ function drawHeroesAndRopes(ctx, w, h, unit, g) {
 
     ctx.restore();
   }
+}
 
-  // Radial speed lines when soaring fast
-  const speedIntensity = clamp((g.vz - 28) / 26 + Math.max(0, -g.camVy - 12) / 22, 0, 1);
-  if (speedIntensity > 0.12) {
-    ctx.save();
-    ctx.strokeStyle = `rgba(255, 255, 255, ${(speedIntensity * 0.26).toFixed(2)})`;
-    ctx.lineWidth = 2;
-    const cx = w * 0.5, cy = h * 0.34;
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * tau + Math.sin(g.elapsed * 2 + i) * 0.08;
-      const r1 = Math.max(w, h) * (0.28 + ((g.elapsed * 3.5 + i * 0.19) % 0.28));
-      const r2 = r1 + Math.max(w, h) * (0.12 + speedIntensity * 0.14);
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-      ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
-      ctx.stroke();
-    }
-    ctx.restore();
+// Peripheral radial wind speed lines (strictly triggered on high-speed swing pull-up or passing through a golden ring)
+function drawSpeedLines(ctx, w, h, g) {
+  const anyPulling = g.heroes.some(hr => !hr.crashed && (hr.leftRope.active || hr.rightRope.active));
+  const ringBoost = clamp((g.ringBoostTimer || 0) / 0.50, 0, 1);
+  const pullSpeed = anyPulling ? clamp((g.vz - 36.5) / 14, 0, 1) : 0;
+  const diveSpeed = clamp((-g.camVy - 16) / 16, 0, 0.45);
+  const intensity = clamp(Math.max(pullSpeed * 0.85, diveSpeed) + ringBoost * 0.9, 0, 1);
+  if (intensity <= 0.08) return;
+
+  ctx.save();
+  const cx = w * 0.5;
+  const cy = h * 0.42;
+  const diag = Math.hypot(w, h) * 0.5;
+  const count = 18;
+  const isRingBurst = ringBoost > 0.15;
+  const strokeCol = isRingBurst
+    ? `rgba(255, 224, 152, ${(intensity * 0.34).toFixed(3)})`
+    : `rgba(255, 244, 228, ${(intensity * 0.28).toFixed(3)})`;
+  ctx.fillStyle = strokeCol;
+
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * tau + Math.sin(g.elapsed * 2.4 + i * 1.7) * 0.06;
+    const phase = (g.elapsed * (4.2 + intensity * 2.6) + i * 0.27) % 1;
+    // Keep inner 54% around the hero completely unobstructed!
+    const r1 = diag * (0.54 + phase * 0.34);
+    const len = diag * (0.14 + intensity * 0.18);
+    const r2 = r1 + len;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const px = -sa, py = ca;
+    const halfW = (1.1 + intensity * 1.4) * (0.65 + (i % 3) * 0.25);
+
+    ctx.beginPath();
+    ctx.moveTo(cx + ca * r1, cy + sa * r1);
+    ctx.lineTo(cx + ca * r2 + px * halfW, cy + sa * r2 + py * halfW);
+    ctx.lineTo(cx + ca * r2 - px * halfW, cy + sa * r2 - py * halfW);
+    ctx.closePath();
+    ctx.fill();
   }
+  ctx.restore();
 }
 
 function drawParticles(ctx, w, h, g) {
@@ -1464,6 +1486,7 @@ export const swingGame = {
       bannerColor: '#fff5c2',
       bannerTimer: 2.8,
       screenShake: 0,
+      ringBoostTimer: 0,
       allCrashed: false,
       reachedFinish: false,
       endTimer: 0,
@@ -1480,6 +1503,7 @@ export const swingGame = {
     g.elapsed += step;
     g.screenShake = Math.max(0, g.screenShake - step * 2.2);
     g.bannerTimer = Math.max(0, g.bannerTimer - step);
+    g.ringBoostTimer = Math.max(0, g.ringBoostTimer - step);
 
     // Finish or Game Over dramatic outro timer
     if (g.allCrashed || g.reachedFinish) {
@@ -1717,6 +1741,7 @@ export const swingGame = {
             g.banner = `✨ ${prefix}穿过空中光环！+25 分`;
             g.bannerColor = '#ffe966';
             g.bannerTimer = 1.0;
+            g.ringBoostTimer = 0.50;
             spawnSpark(g, 0.5 + hero.laneX * 0.25, 0.44, '#ffe966', 16);
             g.onSfx?.('star', hero.id);
             break;
@@ -1770,6 +1795,7 @@ export const swingGame = {
       drawAerialRings(ctx, w, h, fb);
       drawHeroesAndRopes(ctx, w, h, unit, fb);
     }
+    drawSpeedLines(ctx, w, h, g);
     drawParticles(ctx, w, h, g);
     drawHud(ctx, w, h, unit, g);
     ctx.restore();

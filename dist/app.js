@@ -9,7 +9,7 @@ import {duelGame} from './duel.js?v=4';
 import {adventureGame} from './adventure.js?v=3';
 import {smallMagicGame} from './small-magic.js?v=4';
 import {fishingGame} from './fishing.js?v=4';
-import {swingGame} from './swing.js?v=18';
+import {swingGame} from './swing.js?v=19';
 import {dodgeXGame} from './dodgex.js?v=3';
 import {hangGame, getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=7';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
@@ -994,7 +994,7 @@ function tick(now) {
     }
     ctx.save(); game.draw(ctx,frame); ctx.restore();
     if (game === balloonGame && mode === 'camera') markers(players,w,h);
-    drawFestiveSnow(ctx, w, h, dt);
+    if (game !== swingGame) drawFestiveSnow(ctx, w, h, dt);
   }
   raf = requestAnimationFrame(tick);
 }
