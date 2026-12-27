@@ -2,24 +2,24 @@
 // Pure rendering layer: reads state from dist/swing.js without modifying any gameplay,
 // physics, input, scoring, or camera hand-tracking logic.
 // Pipeline:
-//   1. ACESFilmicToneMapping (exposure 1.05–1.12) + SRGBColorSpace
-//   2. 3-point lighting: low-angle sunset DirectionalLight (PCFSoftShadowMap) + HemisphereLight + Rim light
-//   3. Exponential atmospheric haze (FogExp2) + procedural sky dome + PMREMGenerator IBL
-//   4. Full PBR (MeshStandardMaterial / MeshPhysicalMaterial) + procedural CanvasTextures (asphalt puddles, sidewalks, 4 building facades, clearcoat vehicles)
-//   5. Lightweight EffectComposer: RenderPass -> half-res selective UnrealBloomPass (threshold > 1.0) -> OutputPass
+//   1. ACESFilmicToneMapping (exposure 0.90 in sunset city) + SRGBColorSpace
+//   2. 3-point lighting: low-angle warm sunset DirectionalLight (PCFSoftShadowMap 1024x1024) + HemisphereLight + Rim light
+//   3. Warm sunset FogExp2 + procedural dusk sky dome + procedural Sunset Equirectangular PMREM IBL
+//   4. Full PBR (MeshStandardMaterial / MeshPhysicalMaterial) + procedural Normal/Roughness CanvasTextures
+//   5. Lightweight EffectComposer: RenderPass -> half-res selective UnrealBloomPass -> OutputPass -> CinematicGradeAndMotionPass
 import * as THREE from './vendor/three/three.module.js';
 import {EffectComposer} from './vendor/three/postprocessing/EffectComposer.js';
 import {RenderPass} from './vendor/three/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from './vendor/three/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from './vendor/three/postprocessing/OutputPass.js';
-import {RoomEnvironment} from './vendor/three/environments/RoomEnvironment.js';
+import {ShaderPass} from './vendor/three/postprocessing/ShaderPass.js';
 import {
   createAsphaltTextures,
   createSidewalkTextures,
   createBuildingTextureSet,
   createNatureTextures
-} from './swing-textures.js?v=3';
-import {createHeroGeometrySet, createHeroMesh, updateHeroPose} from './swing-hero.js?v=12';
+} from './swing-textures.js?v=4';
+import {createHeroGeometrySet, createHeroMesh, updateHeroPose} from './swing-hero.js?v=13';
 import {
   VISION_PCG_BIOMES,
   isVisionPcgEnv,
@@ -34,24 +34,24 @@ const HERO_Z = -13.2;
 // Per-scene cinematic lighting, tone mapping exposure, fog, and sky palette presets
 export const SCENE_LIGHTING_PRESETS = {
   city: {
-    // Deep moody Manhattan/GTA Golden Hour: sunlit upper towers, rich cool-shadowed canyon floor
-    exposure: 1.06,
-    skyTop: '#3e537a',
-    skyMid: '#8d809c',
-    skyHorizon: '#eba96c',
-    sunColor: '#ffbc70',
-    sunIntensity: 3.45,
-    sunPos: [-42, 34, 18],
-    hemiSky: '#82aedb',
-    hemiGround: '#241c18',
-    hemiIntensity: 0.68,
-    rimColor: '#ffcf94',
-    rimIntensity: 0.72,
-    fogColor: '#c9936e',
-    fogDensity: 0.0038,
-    bloomStrength: 0.34,
-    bloomRadius: 0.44,
-    bloomThreshold: 1.15
+    // High-Altitude Sunset City Cinematic: rich violet-blue zenith -> glowing amber-orange horizon, crisp sunlit/shaded towers
+    exposure: 0.98,
+    skyTop: '#243670',
+    skyMid: '#7c548c',
+    skyHorizon: '#ff8d40',
+    sunColor: '#ff9642',
+    sunIntensity: 4.10,
+    sunPos: [-54, 24, 20],
+    hemiSky: '#6f9be6',
+    hemiGround: '#4d3f38',
+    hemiIntensity: 0.88,
+    rimColor: '#ffb55e',
+    rimIntensity: 1.25,
+    fogColor: '#c47850',
+    fogDensity: 0.0024,
+    bloomStrength: 0.22,
+    bloomRadius: 0.32,
+    bloomThreshold: 1.45
   },
   forest: {
     // Sunlit Pacific Northwest Redwood Forest: deep pine shadows + warm golden mist beams
@@ -148,7 +148,7 @@ function createCrossedLeafGeometry() {
   return geo;
 }
 
-// Procedural golden-hour sunset sky dome with subtle sunlit wispy clouds (clamped below bloom threshold)
+// Procedural golden-hour sunset sky dome with purple-blue zenith -> warm orange horizon & sunlit wisps
 function createSkyDome(preset) {
   const geo = new THREE.SphereGeometry(250, 20, 14);
   const mat = new THREE.ShaderMaterial({
@@ -159,7 +159,7 @@ function createSkyDome(preset) {
       uTop: {value: new THREE.Color(preset.skyTop)},
       uMid: {value: new THREE.Color(preset.skyMid)},
       uHorizon: {value: new THREE.Color(preset.skyHorizon)},
-      uSunDir: {value: new THREE.Vector3(-0.08, 0.16, -0.98).normalize()}
+      uSunDir: {value: new THREE.Vector3(-0.18, 0.14, -0.97).normalize()}
     },
     vertexShader: /* glsl */`
       varying vec3 vWorldDir;
@@ -178,23 +178,137 @@ function createSkyDome(preset) {
       void main() {
         vec3 d = normalize(vWorldDir);
         float h = clamp(d.y, 0.0, 1.0);
-        vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.36, h));
-        col = mix(col, uTop, smoothstep(0.28, 0.85, h));
-        // Subtle procedural wispy sunlit evening clouds
+        vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.32, h));
+        col = mix(col, uTop, smoothstep(0.24, 0.82, h));
+        // Subtle procedural backlit evening clouds
         vec2 cuv = d.xz / (h + 0.24);
         float w1 = sin(cuv.x * 1.9 + cuv.y * 1.1) * cos(cuv.y * 1.7 - cuv.x * 0.8);
         float w2 = sin(cuv.x * 4.2 - cuv.y * 2.6) * 0.5;
-        float cloud = smoothstep(0.18, 0.82, (w1 + w2) * 0.5 + 0.35) * smoothstep(0.05, 0.28, h) * (1.0 - smoothstep(0.55, 0.92, h));
-        col = mix(col, mix(uHorizon, vec3(0.96, 0.86, 0.76), 0.45), cloud * 0.24);
+        float cloud = smoothstep(0.20, 0.84, (w1 + w2) * 0.5 + 0.34) * smoothstep(0.04, 0.24, h) * (1.0 - smoothstep(0.52, 0.90, h));
         float sunAmt = max(dot(d, normalize(uSunDir)), 0.0);
-        col += vec3(0.95, 0.62, 0.32) * pow(sunAmt, 9.0) * 0.34;
-        col += vec3(1.00, 0.84, 0.56) * pow(sunAmt, 120.0) * 0.38;
-        col = min(col, vec3(0.96, 0.88, 0.79));
+        vec3 cloudLit = mix(uMid * 0.82, mix(uHorizon, vec3(1.0, 0.72, 0.42), 0.5), 0.35 + 0.55 * pow(sunAmt, 2.2));
+        col = mix(col, cloudLit, cloud * 0.28);
+        // Warm sunset atmospheric glow without clipping to flat white
+        col += vec3(1.00, 0.50, 0.18) * pow(sunAmt, 4.8) * 0.48;
+        col += vec3(1.00, 0.80, 0.48) * pow(sunAmt, 84.0) * 0.38;
+        col = min(col, vec3(1.00, 0.88, 0.72));
         gl_FragColor = vec4(col, 1.0);
       }
     `
   });
   return new THREE.Mesh(geo, mat);
+}
+
+// Procedural Equirectangular Sunset Environment Map for PMREM IBL (replaces flat white RoomEnvironment!).
+// Gives skyscraper curtain-wall glass genuine violet-blue zenith + warm orange sunset horizon reflections.
+function createSunsetEnvTexture() {
+  const w = 256, h = 128;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+
+  // Vertical dusk sky -> glowing sunset horizon -> warm-shadowed urban canyon floor
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0.00, '#203166');
+  grad.addColorStop(0.22, '#3d4c8c');
+  grad.addColorStop(0.38, '#855a96');
+  grad.addColorStop(0.47, '#ee7c3e');
+  grad.addColorStop(0.50, '#ffac58');
+  grad.addColorStop(0.54, '#8c4c34');
+  grad.addColorStop(0.66, '#362c30');
+  grad.addColorStop(1.00, '#1c181d');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Warm sunset directional specular sun-lobe for grazing glass curtain-wall highlights
+  const sx = w * 0.36, sy = h * 0.465;
+  const sunG = ctx.createRadialGradient(sx, sy, 2, sx, sy, w * 0.28);
+  sunG.addColorStop(0.0, 'rgba(255, 232, 172, 1.0)');
+  sunG.addColorStop(0.32, 'rgba(255, 158, 72, 0.74)');
+  sunG.addColorStop(0.68, 'rgba(235, 102, 46, 0.30)');
+  sunG.addColorStop(1.0, 'rgba(235, 102, 46, 0)');
+  ctx.fillStyle = sunG;
+  ctx.fillRect(0, 0, w, h);
+
+  // Cool twilight sky fill reflection band so shaded windows catch subtle steel-blue depth
+  const bx = w * 0.84, by = h * 0.36;
+  const coolG = ctx.createRadialGradient(bx, by, 4, bx, by, w * 0.30);
+  coolG.addColorStop(0.0, 'rgba(130, 174, 248, 0.56)');
+  coolG.addColorStop(1.0, 'rgba(130, 174, 248, 0)');
+  ctx.fillStyle = coolG;
+  ctx.fillRect(0, 0, w, h);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// Single lightweight post-process pass:
+// 1. Subtle radial motion blur (6-tap peripheral zoom streak, triggered strictly on high-speed swing pull-up or ring pass)
+// 2. Unified sunset cinematic color grading (slightly cool/teal shadows + warm orange highlights + gentle vignette)
+function createCinematicGradePass() {
+  return new ShaderPass({
+    uniforms: {
+      tDiffuse: {value: null},
+      uMotionBlur: {value: 0.0},
+      uGradeStrength: {value: 1.0}
+    },
+    vertexShader: /* glsl */`
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */`
+      uniform sampler2D tDiffuse;
+      uniform float uMotionBlur;
+      uniform float uGradeStrength;
+      varying vec2 vUv;
+
+      void main() {
+        vec2 center = vec2(0.5, 0.42);
+        vec2 delta = vUv - center;
+        float dist = length(delta);
+
+        // 1. Peripheral radial motion blur (center hero remains 100% razor sharp!)
+        vec3 col;
+        if (uMotionBlur > 0.0004) {
+          float edgeMask = smoothstep(0.16, 0.78, dist);
+          vec2 stepUv = delta * (uMotionBlur * edgeMask * 0.34);
+          col  = texture2D(tDiffuse, vUv).rgb * 0.30;
+          col += texture2D(tDiffuse, vUv - stepUv * 0.6).rgb * 0.22;
+          col += texture2D(tDiffuse, vUv - stepUv * 1.2).rgb * 0.18;
+          col += texture2D(tDiffuse, vUv - stepUv * 1.9).rgb * 0.14;
+          col += texture2D(tDiffuse, vUv - stepUv * 2.7).rgb * 0.10;
+          col += texture2D(tDiffuse, vUv - stepUv * 3.6).rgb * 0.06;
+        } else {
+          col = texture2D(tDiffuse, vUv).rgb;
+        }
+
+        // 2. Sunset cinematic split-tone Color Grading (cool shadow depth + warm orange highlight kiss)
+        float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+        float shadowW = pow(clamp(1.0 - luma, 0.0, 1.0), 1.85);
+        float highW = pow(clamp(luma, 0.0, 1.0), 1.65);
+        vec3 graded = col
+          + vec3(-0.016, 0.004, 0.026) * shadowW
+          + vec3(0.032, 0.010, -0.022) * highW;
+        // Subtle S-curve contrast & natural saturation polish
+        graded = (graded - 0.5) * 1.06 + 0.5;
+        float gLuma = dot(graded, vec3(0.2126, 0.7152, 0.0722));
+        graded = mix(vec3(gLuma), graded, 1.08);
+        // Soft cinematic edge vignette
+        float vig = 1.0 - smoothstep(0.46, 1.08, dist) * 0.16;
+        graded = clamp(graded * vig, 0.0, 1.0);
+
+        col = mix(col, graded, uGradeStrength);
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `
+  });
 }
 
 // Create crisp Finish Station banner texture
@@ -298,21 +412,21 @@ class Swing3DRenderer {
     this.camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.5, 290);
     this.scene.fog = new THREE.FogExp2(SCENE_LIGHTING_PRESETS.city.fogColor, SCENE_LIGHTING_PRESETS.city.fogDensity);
 
-    // 1. IBL Environment via PMREMGenerator + RoomEnvironment blended with sunset ambiance
+    // 1. Sunset IBL Environment via PMREMGenerator + Procedural Equirectangular Sunset Sky Map
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     pmrem.compileEquirectangularShader();
-    const roomEnv = new RoomEnvironment();
-    this.envRT = pmrem.fromScene(roomEnv, 0.04);
+    const sunsetEqTex = createSunsetEnvTexture();
+    this.envRT = pmrem.fromEquirectangular(sunsetEqTex);
     this.scene.environment = this.envRT.texture;
-    this.scene.environmentIntensity = 1.08;
-    roomEnv.dispose();
+    this.scene.environmentIntensity = 1.12;
+    sunsetEqTex.dispose();
     pmrem.dispose();
 
     // 2. Three-Point + Hemisphere Lighting Rig (castShadow strictly on primary sunLight)
-    this.hemiLight = new THREE.HemisphereLight('#73acf2', '#453126', 0.92);
+    this.hemiLight = new THREE.HemisphereLight('#5a82cc', '#3d3430', 0.62);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight('#ffba6b', 2.65);
+    this.sunLight = new THREE.DirectionalLight('#ff8b38', 3.95);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(1024, 1024);
     this.sunLight.shadow.camera.near = 5;
@@ -327,8 +441,8 @@ class Swing3DRenderer {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    this.rimLight = new THREE.DirectionalLight('#99c7ff', 0.68);
-    this.rimLight.position.set(38, 26, 30);
+    this.rimLight = new THREE.DirectionalLight('#ffad52', 1.15);
+    this.rimLight.position.set(36, 22, 26);
     this.scene.add(this.rimLight);
 
     // 3. Procedural Sunset Sky Dome
@@ -354,15 +468,15 @@ class Swing3DRenderer {
       leafCardGeo: createCrossedLeafGeometry(),
       ringGeo: new THREE.TorusGeometry(3.8, 0.48, 16, 40),
 
-      // Asphalt PBR road with damp puddles!
+      // Asphalt PBR road with procedural noise roughness & tangent-space normalMap (zero giant glare puddles!)
       asphaltMat: new THREE.MeshStandardMaterial({
         map: this.asphaltTex.map,
         roughnessMap: this.asphaltTex.roughnessMap,
-        bumpMap: this.asphaltTex.bumpMap,
-        bumpScale: 0.14,
-        roughness: 1.0, // Driven per-pixel by roughnessMap (0.88 dry -> 0.06 wet puddles!)
-        metalness: 0.14,
-        envMapIntensity: 1.55
+        normalMap: this.asphaltTex.normalMap,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughness: 1.0, // Driven per-pixel by roughnessMap (0.58-0.92 organic asphalt noise)
+        metalness: 0.08,
+        envMapIntensity: 0.85
       }),
       sidewalkMat: new THREE.MeshStandardMaterial({
         map: this.sidewalkTex.map,
@@ -435,18 +549,18 @@ class Swing3DRenderer {
         roughness: 0.2
       }),
       lampGlowMat: new THREE.MeshStandardMaterial({
-        color: '#fff2cc',
-        emissive: '#ffca6b',
-        emissiveIntensity: 3.2,
-        roughness: 0.15
+        color: '#ffe4ad',
+        emissive: '#ffaa44',
+        emissiveIntensity: 2.1,
+        roughness: 0.22
       }),
       ringMat: new THREE.MeshStandardMaterial({
-        color: '#ffd652',
-        emissive: '#ffae24',
-        emissiveIntensity: 1.55,
-        metalness: 0.96,
-        roughness: 0.12,
-        envMapIntensity: 1.75
+        color: '#ffba2c',
+        emissive: '#f07610',
+        emissiveIntensity: 1.12,
+        metalness: 0.88,
+        roughness: 0.20,
+        envMapIntensity: 1.25
       }),
       barkMat: new THREE.MeshStandardMaterial({
         map: this.natureTex.barkMap,
@@ -496,26 +610,26 @@ class Swing3DRenderer {
       beaconMat: new THREE.MeshStandardMaterial({
         color: '#ff3b30',
         emissive: '#ff241a',
-        emissiveIntensity: 3.4,
+        emissiveIntensity: 3.0,
         roughness: 0.2
       })
     };
 
-    // 4 PBR Skyscraper Facade Materials — pure dark-gray reflective architectural glass (zero glowing room lights)
+    // 4 PBR Skyscraper Facade Materials — recessed curtain-wall normalMap + roughnessMap reflecting sunset IBL (zero room lights)
     this.buildingMats = this.buildingTexSets.map(set => new THREE.MeshStandardMaterial({
       map: set.map,
       roughnessMap: set.roughnessMap,
-      bumpMap: set.bumpMap,
-      bumpScale: set.glass ? 0.10 : 0.22,
-      roughness: 1.0, // Driven per-pixel by roughnessMap (gray glass ~0.055, stone ~0.85)
-      metalness: set.glass ? 0.58 : 0.16,
-      envMapIntensity: set.glass ? 1.95 : 1.15
+      normalMap: set.normalMap,
+      normalScale: new THREE.Vector2(set.glass ? 1.25 : 1.35, set.glass ? 1.25 : 1.35),
+      roughness: 1.0, // Driven per-pixel by roughnessMap (gray glass ~0.07-0.14, mullions ~0.42, stone ~0.86)
+      metalness: set.glass ? 0.54 : 0.14,
+      envMapIntensity: set.glass ? 1.45 : 0.85
     }));
 
     // 5. Ground Road, Sidewalks, Landscaped Median, Stream/River & Cloud Deck (tightened to camera.far)
     this.asphaltTex.map.repeat.y = 6;
     this.asphaltTex.roughnessMap.repeat.y = 6;
-    this.asphaltTex.bumpMap.repeat.y = 6;
+    this.asphaltTex.normalMap.repeat.y = 6;
     this.sidewalkTex.map.repeat.y = 10;
     this.sidewalkTex.roughnessMap.repeat.y = 10;
     this.sidewalkTex.bumpMap.repeat.y = 10;
@@ -546,17 +660,7 @@ class Swing3DRenderer {
     this.streamMesh.visible = false;
     this.scene.add(this.streamMesh);
 
-    // 6. Reusable Object Pools + InstancedMesh Batches (cuts ~200+ draw calls!)
-    this.propPool = [];
-    for (let i = 0; i < 24; i++) {
-      const mainMesh = new THREE.Mesh(this.shared.boxGeo, this.buildingMats[i % 4]);
-      mainMesh.castShadow = true;
-      mainMesh.receiveShadow = true;
-      mainMesh.visible = false;
-      this.scene.add(mainMesh);
-      this.propPool.push({mainMesh});
-    }
-
+    // 6. InstancedMesh Batches (4 skyscraper batches + canyon walls + rooftops + trees -> cuts ~220+ draw calls!)
     const makeInst = (geo, mat, maxCount, receiveShadow = false, castShadow = false) => {
       const inst = new THREE.InstancedMesh(geo, mat, maxCount);
       inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -567,6 +671,9 @@ class Swing3DRenderer {
       this.scene.add(inst);
       return inst;
     };
+
+    this.buildingInsts = this.buildingMats.map(mat => makeInst(this.shared.boxGeo, mat, 24, true, true));
+    this.canyonWallInst = makeInst(this.shared.boxGeo, this.shared.rockMat, 24, true, true);
 
     // Batched city rooftops, stepped setback crowns, rooftop antennas, HVAC, beacons, clouds, spires,
     // realistic cylindrical redwood trunks + multi-tier conifer pine canopies, and jagged leafy street trees!
@@ -665,7 +772,7 @@ class Swing3DRenderer {
       this.scene.add(h.root, h.leftRopeMesh, h.rightRopeMesh);
     }
 
-    // 7. Lean Post-Processing Pipeline: RenderPass -> Half-Res Selective Bloom -> ACES OutputPass
+    // 7. Lean Post-Processing Pipeline: RenderPass -> Half-Res Selective Bloom -> ACES OutputPass -> Color Grade + Radial Motion Blur
     const targetType = this.renderer.capabilities.isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType;
     this.renderTarget = new THREE.WebGLRenderTarget(640, 360, {type: targetType});
     this.composer = new EffectComposer(this.renderer, this.renderTarget);
@@ -677,14 +784,19 @@ class Swing3DRenderer {
       SCENE_LIGHTING_PRESETS.city.bloomThreshold
     );
     this.outputPass = new OutputPass();
+    this.gradePass = createCinematicGradePass();
 
     this.composer.addPass(this.renderPass);
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(this.outputPass);
+    this.composer.addPass(this.gradePass);
 
     this.activeEnv = '';
     this.width = 0;
     this.height = 0;
+    this.baseFov = 58;
+    this.currentFov = 58;
+    this.smoothMotionBlur = 0;
     this.tmpA = new THREE.Vector3();
     this.tmpB = new THREE.Vector3();
     this.tmpDir = new THREE.Vector3();
@@ -811,7 +923,7 @@ class Swing3DRenderer {
     this.skyDome.material.uniforms.uTop.value.set(p.skyTop);
     this.skyDome.material.uniforms.uMid.value.set(p.skyMid);
     this.skyDome.material.uniforms.uHorizon.value.set(p.skyHorizon);
-    this.skyDome.material.uniforms.uSunDir.value.set(fallbackEnv === 'city' ? -0.08 : p.sunPos[0] * 0.008, fallbackEnv === 'city' ? 0.16 : 0.24, -0.98).normalize();
+    this.skyDome.material.uniforms.uSunDir.value.set(fallbackEnv === 'city' ? -0.18 : p.sunPos[0] * 0.008, fallbackEnv === 'city' ? 0.14 : 0.24, -0.97).normalize();
 
     // Swap ground materials per scene
     if (fallbackEnv === 'city') {
@@ -860,7 +972,9 @@ class Swing3DRenderer {
     this.composer.setSize(w, h);
     this.bloomPass.setSize(Math.max(1, Math.floor(w * dpr * 0.5)), Math.max(1, Math.floor(h * dpr * 0.5)));
     this.camera.aspect = w / Math.max(1, h);
-    this.camera.fov = w < h ? 68 : 56;
+    this.baseFov = w < h ? 68 : 58;
+    this.currentFov = this.baseFov;
+    this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
   }
 
@@ -872,6 +986,30 @@ class Swing3DRenderer {
     const vpcgReady = Boolean(isVpcg && this.visionHandle && this.visionActiveEnv === g.env);
     const fallbackEnv = isVpcg ? 'forest' : g.env;
     const preset = SCENE_LIGHTING_PRESETS[fallbackEnv] || SCENE_LIGHTING_PRESETS.city;
+
+    // Subtle dynamic FOV stretch & peripheral radial motion blur strictly on fast swing pull-up / ring pass / dive
+    const anyPulling = g.heroes.some(hr => !hr.crashed && (hr.leftRope.active || hr.rightRope.active));
+    const speedFrac = clamp((g.vz - 33) / 18, 0, 1);
+    const ringBoost = clamp((g.ringBoostTimer || 0) / 0.50, 0, 1);
+    const diveFrac = clamp((-g.camVy - 10) / 22, 0, 0.55);
+    const targetFov = this.baseFov + clamp(speedFrac * 5.2 + ringBoost * 5.4 + diveFrac * 2.4, 0, 9.0);
+    this.currentFov += (targetFov - this.currentFov) * 0.14;
+    if (Math.abs(this.camera.fov - this.currentFov) > 0.04) {
+      this.camera.fov = this.currentFov;
+      this.camera.updateProjectionMatrix();
+    }
+    const burstFactor = clamp(
+      (anyPulling ? clamp((g.vz - 37) / 14, 0, 1) * 0.72 : 0) + ringBoost * 0.95,
+      0,
+      1
+    );
+    const targetBlur = burstFactor * 0.016;
+    this.smoothMotionBlur += (targetBlur - this.smoothMotionBlur) * 0.18;
+    if (this.gradePass) {
+      this.gradePass.uniforms.uMotionBlur.value = this.smoothMotionBlur > 0.0004 ? this.smoothMotionBlur : 0.0;
+      this.gradePass.uniforms.uGradeStrength.value = vpcgReady ? 0.35 : (fallbackEnv === 'city' ? 1.0 : 0.65);
+    }
+
     const camX = g.camX * CANYON_HALF_W * 0.85;
     const camY = Math.max(8, g.camAlt + 2.4);
     this.camera.position.set(camX, camY, 2.5);
@@ -938,7 +1076,8 @@ class Swing3DRenderer {
       }
 
       // Hide procedural canyon props, street trees & vehicles when Vision PCG world is active
-      for (let i = 0; i < this.propPool.length; i++) this.propPool[i].mainMesh.visible = false;
+      for (let b = 0; b < this.buildingInsts.length; b++) commitInst(this.buildingInsts[b], 0);
+      commitInst(this.canyonWallInst, 0);
       commitInst(this.roofInst, 0);
       commitInst(this.setbackInst, 0);
       commitInst(this.hvacInst, 0);
@@ -963,11 +1102,11 @@ class Swing3DRenderer {
 
       // Lock road, sidewalk, and forest floor UV coordinates 1:1 with worldZ (270m mesh length:
       // PlaneGeometry rotated -PI/2 & BoxGeometry +Y both map far -Z -> v=1, near +Z -> v=0,
-      // so positive offset.y keeps crosswalks, puddles, and slabs solidly glued to buildings & trees!)
+      // so positive offset.y keeps crosswalks, grain, and slabs solidly glued to buildings & trees!)
       const roadScroll = (g.worldZ / 45) % 1;        // 270m / repeatY(6) = 45m per tile
       this.asphaltTex.map.offset.y = roadScroll;
       this.asphaltTex.roughnessMap.offset.y = roadScroll;
-      this.asphaltTex.bumpMap.offset.y = roadScroll;
+      this.asphaltTex.normalMap.offset.y = roadScroll;
       const sidewalkScroll = (g.worldZ / 27) % 1;    // 270m / repeatY(10) = 27m per tile
       this.sidewalkTex.map.offset.y = sidewalkScroll;
       this.sidewalkTex.roughnessMap.offset.y = sidewalkScroll;
@@ -975,21 +1114,17 @@ class Swing3DRenderer {
       this.natureTex.forestFloorMap.offset.y = (g.worldZ / 16.875) % 1;
       this.natureTex.waterBump.offset.y = (g.worldZ / 16.875 + g.elapsed * 0.06) % 1;
 
-      // 1. Sync Canyon Buildings / Cylindrical Redwoods + Layered Pines / Cliffs / Cloud Pillars
+      // 1. Sync Batched Skyscrapers / Cylindrical Redwoods + Layered Pines / Canyon Cliffs / Cloud Pillars
+      const bCounts = [0, 0, 0, 0];
+      let canyonWallN = 0;
       let roofN = 0, setbackN = 0, hvacN = 0, antennaN = 0, beaconN = 0;
       let forestTrunkN = 0, forestPineN = 0, crownN = 0, spireN = 0;
-      for (let i = 0; i < this.propPool.length; i++) {
-        const slot = this.propPool[i];
+      const propLimit = Math.min(24, g.props.length);
+      for (let i = 0; i < propLimit; i++) {
         const prop = g.props[i];
-        if (!prop) {
-          slot.mainMesh.visible = false;
-          continue;
-        }
+        if (!prop) continue;
         const relZ = (prop.z + prop.depth * 0.5) - g.worldZ;
-        if (relZ < -26 || relZ > 225) {
-          slot.mainMesh.visible = false;
-          continue;
-        }
+        if (relZ < -26 || relZ > 225) continue;
         const s = prop.side;
         const wallW = 24;
         const innerEdge = CANYON_HALF_W * (1.02 + prop.setback * 0.04);
@@ -997,11 +1132,10 @@ class Swing3DRenderer {
         const pz = -relZ;
 
         if (fallbackEnv === 'city') {
-          const bIdx = Math.floor(prop.seed) % this.buildingMats.length;
-          slot.mainMesh.material = this.buildingMats[bIdx];
-          slot.mainMesh.scale.set(wallW, prop.height, prop.depth);
-          slot.mainMesh.position.set(px, prop.height * 0.5, pz);
-          slot.mainMesh.visible = true;
+          const bIdx = Math.floor(prop.seed) % this.buildingInsts.length;
+          if (bCounts[bIdx] < 24) {
+            pushInst(this.buildingInsts[bIdx], bCounts[bIdx]++, px, prop.height * 0.5, pz, wallW, prop.height, prop.depth);
+          }
 
           pushInst(this.roofInst, roofN++, px, prop.height + 0.6, pz, wallW + 0.6, 1.2, prop.depth + 0.6);
           pushInst(this.hvacInst, hvacN++, px - s * 4.5, prop.height + 2.4, pz, 5.5, 3.2, 6.2);
@@ -1019,7 +1153,6 @@ class Swing3DRenderer {
           }
         } else if (fallbackEnv === 'forest') {
           // Real cylindrical tapered redwood trunks + 4 stacked textured pine tiers (ZERO square boxes or smooth balls!)
-          slot.mainMesh.visible = false;
           const tx = s * (innerEdge + 4.2);
           const th = prop.height * 0.92;
           if (forestTrunkN < 24) {
@@ -1037,12 +1170,10 @@ class Swing3DRenderer {
             pushInst(this.forestPineInst, forestPineN++, tx + jx, th * tier.y, pz, tier.r, tier.h, tier.r, prop.seed + t * 0.9);
           }
         } else if (fallbackEnv === 'canyon') {
-          slot.mainMesh.material = this.shared.rockMat;
-          slot.mainMesh.scale.set(wallW, prop.height, prop.depth);
-          slot.mainMesh.position.set(px, prop.height * 0.5, pz);
-          slot.mainMesh.visible = true;
+          if (canyonWallN < 24) {
+            pushInst(this.canyonWallInst, canyonWallN++, px, prop.height * 0.5, pz, wallW, prop.height, prop.depth);
+          }
         } else {
-          slot.mainMesh.visible = false;
           pushInst(this.crownInst, crownN++, s * (innerEdge + 4), prop.height * 0.62, pz, 18, 10, 18);
           pushInst(this.crownInst, crownN++, s * (innerEdge + 2), prop.height * 0.80, pz, 15, 9, 15);
           if (prop.hasSpire) {
@@ -1050,6 +1181,8 @@ class Swing3DRenderer {
           }
         }
       }
+      for (let b = 0; b < this.buildingInsts.length; b++) commitInst(this.buildingInsts[b], bCounts[b]);
+      commitInst(this.canyonWallInst, canyonWallN);
       commitInst(this.roofInst, roofN);
       commitInst(this.setbackInst, setbackN);
       commitInst(this.hvacInst, hvacN);
@@ -1238,6 +1371,7 @@ class Swing3DRenderer {
     texs.forEach(t => t.dispose());
     this.bloomPass?.dispose?.();
     this.outputPass?.dispose?.();
+    this.gradePass?.dispose?.();
     this.composer?.dispose();
     this.renderTarget?.dispose();
     this.envRT?.dispose();

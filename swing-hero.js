@@ -536,7 +536,7 @@ function createUpperTorsoTextures(isP1, anisotropy = 4) {
   const navyMid = isP1 ? '#071232' : '#160b34';
   const navyDrk = isP1 ? '#040a1e' : '#0c0520';
 
-  // Matte carbon-mesh midnight-navy base (roughness ~0.84 -> rgb 215)
+  // Matte carbon-mesh midnight-navy base (roughness ~0.91 -> rgb 232)
   const baseGrad = cCtx.createLinearGradient(0, 0, 0, size);
   baseGrad.addColorStop(0, navyHi);
   baseGrad.addColorStop(0.55, navyMid);
@@ -546,7 +546,7 @@ function createUpperTorsoTextures(isP1, anisotropy = 4) {
 
   hCtx.fillStyle = 'rgb(128,128,128)';
   hCtx.fillRect(0, 0, size, size);
-  rCtx.fillStyle = 'rgb(215,215,215)';
+  rCtx.fillStyle = 'rgb(232,232,232)';
   rCtx.fillRect(0, 0, size, size);
 
   // Anatomical spine groove, scapulae, V-lats, and lower-back musculature relief
@@ -583,9 +583,9 @@ function createUpperTorsoTextures(isP1, anisotropy = 4) {
 
   drawYokePath(hCtx);
   hCtx.clip();
-  // Exact same roughness (rgb 176) as redMat/sleeveMat so yoke -> deltoid -> upper arm has ZERO sheen step!
+  // Exact same matte woven cloth roughness (rgb 208 ≈ 0.82) as redMat/sleeveMat so yoke -> deltoid -> upper arm has ZERO sheen step!
   drawYokePath(rCtx);
-  rCtx.fillStyle = 'rgb(176,176,176)';
+  rCtx.fillStyle = 'rgb(208,208,208)';
   rCtx.fill();
 
   cCtx.strokeStyle = 'rgba(10, 2, 4, 0.62)';
@@ -672,7 +672,7 @@ function createRedWebTextures(isP1, mode = 'plain', anisotropy = 4) {
   cCtx.fillRect(0, 0, size, size);
   hCtx.fillStyle = 'rgb(128,128,128)';
   hCtx.fillRect(0, 0, size, size);
-  rCtx.fillStyle = 'rgb(176,176,176)';
+  rCtx.fillStyle = 'rgb(208,208,208)';
   rCtx.fillRect(0, 0, size, size);
 
   drawCarbonMicroWeave(cCtx, hCtx, rCtx, size, size === 512 ? 10 : 7, 0.048, 10);
@@ -731,7 +731,7 @@ function createRedWebTextures(isP1, mode = 'plain', anisotropy = 4) {
     hCtx.stroke();
 
     drawPanel(rCtx);
-    rCtx.fillStyle = 'rgb(215,215,215)';
+    rCtx.fillStyle = 'rgb(232,232,232)';
     rCtx.fill();
   }
 
@@ -798,7 +798,7 @@ function createNavyWeaveTextures(isP1, anisotropy = 4) {
   cCtx.fillRect(0, 0, size, size);
   hCtx.fillStyle = 'rgb(128,128,128)';
   hCtx.fillRect(0, 0, size, size);
-  rCtx.fillStyle = 'rgb(216,216,216)';
+  rCtx.fillStyle = 'rgb(232,232,232)';
   rCtx.fillRect(0, 0, size, size);
 
   paintMuscleRelief(cCtx, hCtx, size * 0.50, size * 0.42, size * 0.21, size * 0.36, 194, 'rgba(55,95,185,0.13)');
@@ -808,7 +808,7 @@ function createNavyWeaveTextures(isP1, anisotropy = 4) {
   for (const px of [0.23, 0.77]) {
     cCtx.fillStyle = 'rgba(4, 7, 16, 0.34)';
     cCtx.fillRect(size * (px - 0.045), 0, size * 0.09, size);
-    rCtx.fillStyle = 'rgb(232,232,232)';
+    rCtx.fillStyle = 'rgb(242,242,242)';
     rCtx.fillRect(size * (px - 0.045), 0, size * 0.09, size);
 
     cCtx.strokeStyle = '#040710';
@@ -834,11 +834,11 @@ function createNavyWeaveTextures(isP1, anisotropy = 4) {
   };
 }
 
-// Restrained thin edge rim highlight + strict HDR clamp (<= 0.82) on Three.js PBR materials!
-// Keeps back and shoulder silhouette razor-sharp against golden rings and haze with zero bloom bleed.
-function applyHeroPBRRim(mat, rimHex, rimStrength = 0.16) {
+// Crisp warm-sunset edge rim contour + strict bloom-safe HDR clamp (<= 0.92) on Three.js PBR materials!
+// Pops the hero silhouette cleanly off the dusk city canyon without triggering any white bloom halo.
+function applyHeroPBRRim(mat, rimHex, rimStrength = 0.34) {
   const rimColor = new THREE.Color(rimHex);
-  mat.customProgramCacheKey = () => 'hero-pbr-crisp-rim-v3';
+  mat.customProgramCacheKey = () => 'hero-pbr-sunset-rim-v4';
   mat.onBeforeCompile = shader => {
     shader.uniforms.uHeroRimColor = {value: rimColor};
     shader.uniforms.uHeroRimStrength = {value: rimStrength};
@@ -851,19 +851,21 @@ function applyHeroPBRRim(mat, rimHex, rimStrength = 0.16) {
       )
       .replace(
         '#include <opaque_fragment>',
-        `float heroNdotV = clamp( dot( normalize( geometryNormal ), normalize( geometryViewDir ) ), 0.0, 1.0 );
-        float heroRim = pow( 1.0 - heroNdotV, 4.80 );
-        float heroTop = clamp( geometryNormal.y * 0.35 + 0.55, 0.08, 0.95 );
-        vec3 heroRimTint = mix( uHeroRimColor, diffuseColor.rgb * 1.1 + uHeroRimColor * 0.3, 0.36 );
-        outgoingLight += heroRimTint * heroRim * heroTop * uHeroRimStrength;
-        outgoingLight = min( outgoingLight, vec3( 0.82 ) );
+        `vec3 heroN = normalize( geometryNormal );
+        vec3 heroV = normalize( geometryViewDir );
+        float heroNdotV = clamp( dot( heroN, heroV ), 0.0, 1.0 );
+        float heroRim = pow( 1.0 - heroNdotV, 3.60 );
+        float heroSunSide = clamp( heroN.y * 0.32 - heroN.x * 0.24 + 0.62, 0.14, 1.0 );
+        vec3 heroRimTint = mix( uHeroRimColor, diffuseColor.rgb * 1.15 + uHeroRimColor * 0.35, 0.26 );
+        outgoingLight += heroRimTint * heroRim * heroSunSide * uHeroRimStrength;
+        outgoingLight = min( outgoingLight, vec3( 0.92 ) );
         #include <opaque_fragment>`
       );
   };
   return mat;
 }
 
-// Cohesive 3-tone PBR material set: IDENTICAL tint (#ffffff), roughness, specular & rim across
+// Cohesive 3-tone PBR material set: IDENTICAL tint (#ffffff), matte woven cloth roughness, specular & rim across
 // torso shoulder yoke, neck, deltoid spheres, and upper arms so ZERO color step appears at shoulders!
 function createHeroMaterialSet(isP1, anisotropy = 4) {
   const torsoTex = createUpperTorsoTextures(isP1, anisotropy);
@@ -871,53 +873,53 @@ function createHeroMaterialSet(isP1, anisotropy = 4) {
   const redTex = createRedWebTextures(isP1, 'plain', anisotropy);
   const calfTex = createRedWebTextures(isP1, 'calf', anisotropy);
   const navyTex = createNavyWeaveTextures(isP1, anisotropy);
-  const rimHex = isP1 ? '#ebb272' : '#7ad6f5';
+  const rimHex = isP1 ? '#ffaa52' : '#7ee0ff';
 
-  const makeSuitMat = (tex, rimStr = 0.16) => applyHeroPBRRim(new THREE.MeshPhysicalMaterial({
+  const makeSuitMat = (tex, rimStr = 0.34) => applyHeroPBRRim(new THREE.MeshPhysicalMaterial({
     color: '#ffffff',
     map: tex.map,
     normalMap: tex.normalMap,
-    normalScale: new THREE.Vector2(1.05, 1.05),
+    normalScale: new THREE.Vector2(1.12, 1.12),
     roughnessMap: tex.roughnessMap,
     roughness: 1.0,
-    metalness: 0.04,
-    specularIntensity: 0.06,
-    envMapIntensity: 0.06,
+    metalness: 0.02,
+    specularIntensity: 0.05,
+    envMapIntensity: 0.10,
     fog: false
   }), rimHex, rimStr);
 
-  const torsoMat = makeSuitMat(torsoTex, 0.16);
-  const redMat = makeSuitMat(redTex, 0.16);
-  const sleeveMat = makeSuitMat(sleeveTex, 0.16);
-  const calfMat = makeSuitMat(calfTex, 0.15);
-  const navyMat = makeSuitMat(navyTex, 0.14);
+  const torsoMat = makeSuitMat(torsoTex, 0.34);
+  const redMat = makeSuitMat(redTex, 0.34);
+  const sleeveMat = makeSuitMat(sleeveTex, 0.34);
+  const calfMat = makeSuitMat(calfTex, 0.32);
+  const navyMat = makeSuitMat(navyTex, 0.30);
 
-  // Subtle satin sculpted 3D Back Spider Emblem (controlled gloss, never plastic glare!)
+  // Subtle satin sculpted 3D Back Spider Emblem (contrasts crisply against matte woven cloth!)
   const emblemMat = applyHeroPBRRim(new THREE.MeshPhysicalMaterial({
     color: isP1 ? '#960a13' : '#24bbe8',
-    roughness: 0.44,
-    metalness: 0.08,
-    specularIntensity: 0.16,
-    envMapIntensity: 0.12,
+    roughness: 0.40,
+    metalness: 0.10,
+    specularIntensity: 0.22,
+    envMapIntensity: 0.18,
     fog: false
-  }), rimHex, 0.22);
+  }), rimHex, 0.32);
 
-  // Matte-brushed tactical alloy wrist web-shooters (clamped below bloom threshold)
+  // Matte-brushed tactical alloy wrist web-shooters (metallic contrast vs matte cloth, clamped below bloom)
   const metalMat = applyHeroPBRRim(new THREE.MeshStandardMaterial({
-    color: '#788494',
-    roughness: 0.36,
-    metalness: 0.78,
-    envMapIntensity: 0.36,
+    color: '#7c8898',
+    roughness: 0.32,
+    metalness: 0.82,
+    envMapIntensity: 0.48,
     fog: false
-  }), '#e8cfa6', 0.18);
+  }), '#ffbc6b', 0.28);
 
   const trimMat = applyHeroPBRRim(new THREE.MeshStandardMaterial({
     color: '#121722',
     roughness: 0.56,
     metalness: 0.22,
-    envMapIntensity: 0.14,
+    envMapIntensity: 0.16,
     fog: false
-  }), rimHex, 0.14);
+  }), rimHex, 0.22);
 
   const lensMat = applyHeroPBRRim(new THREE.MeshPhysicalMaterial({
     color: '#d8e2f2',

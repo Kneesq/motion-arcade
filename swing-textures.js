@@ -33,6 +33,43 @@ function configureTex(canvas, {srgb = false, repeatX = 1, repeatY = 1, anisotrop
   return tex;
 }
 
+// Seamless toroidal Sobel filter: converts a grayscale heightfield canvas into a crisp tangent-space NormalMap
+function heightCanvasToNormalCanvas(heightCanvas, strength = 2.4) {
+  const w = heightCanvas.width;
+  const h = heightCanvas.height;
+  const src = heightCanvas.getContext('2d').getImageData(0, 0, w, h).data;
+  const outC = makeCanvas(w, h);
+  const oCtx = outC.getContext('2d');
+  const outImg = oCtx.createImageData(w, h);
+  const dst = outImg.data;
+  const lum = (x, y) => {
+    const wx = ((x % w) + w) % w;
+    const wy = ((y % h) + h) % h;
+    return src[(wy * w + wx) * 4] / 255;
+  };
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const tl = lum(x - 1, y - 1), t = lum(x, y - 1), tr = lum(x + 1, y - 1);
+      const l = lum(x - 1, y), r = lum(x + 1, y);
+      const bl = lum(x - 1, y + 1), b = lum(x, y + 1), br = lum(x + 1, y + 1);
+      const dx = (tr + 2 * r + br) - (tl + 2 * l + bl);
+      const dy = (bl + 2 * b + br) - (tl + 2 * t + tr);
+      let nx = -dx * strength;
+      let ny = dy * strength;
+      let nz = 1.0;
+      const invLen = 1 / Math.hypot(nx, ny, nz);
+      nx *= invLen; ny *= invLen; nz *= invLen;
+      const idx = (y * w + x) * 4;
+      dst[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+      dst[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      dst[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      dst[idx + 3] = 255;
+    }
+  }
+  oCtx.putImageData(outImg, 0, 0);
+  return outC;
+}
+
 export function createAsphaltTextures(anisotropy = 8) {
   const size = 512;
   const colC = makeCanvas(size, size);
@@ -43,138 +80,118 @@ export function createAsphaltTextures(anisotropy = 8) {
   const bCtx = bmpC.getContext('2d');
   const rand = mulberry32(1017);
 
-  // Base weathered dark asphalt + dry high roughness (~0.88) + mid bump
-  cCtx.fillStyle = '#24272d';
+  // Base weathered dark charcoal asphalt + high matte roughness (~0.88) + mid height
+  cCtx.fillStyle = '#23262d';
   cCtx.fillRect(0, 0, size, size);
   rCtx.fillStyle = 'rgb(224,224,224)';
   rCtx.fillRect(0, 0, size, size);
   bCtx.fillStyle = 'rgb(128,128,128)';
   bCtx.fillRect(0, 0, size, size);
 
-  // Subtle longitudinal tire-wear polish tracks across 4 traffic lanes
-  for (const lx of [0.16, 0.36, 0.64, 0.84]) {
-    const cx = lx * size;
-    const g = cCtx.createLinearGradient(cx - 28, 0, cx + 28, 0);
-    g.addColorStop(0, 'rgba(14,16,20,0)');
-    g.addColorStop(0.5, 'rgba(12,14,18,0.28)');
-    g.addColorStop(1, 'rgba(14,16,20,0)');
-    cCtx.fillStyle = g;
-    cCtx.fillRect(cx - 28, 0, 56, size);
+  // Multi-scale procedural noise roughness & subtle tonal patching (breaks flat plastic asphalt without giant glare spots!)
+  for (let i = 0; i < 48; i++) {
+    const px = rand() * size;
+    const py = rand() * size;
+    const rad = 26 + rand() * 58;
+    const darker = rand() > 0.45;
+    const cg = cCtx.createRadialGradient(px, py, 2, px, py, rad);
+    cg.addColorStop(0, darker ? 'rgba(14,16,20,0.22)' : 'rgba(56,60,68,0.14)');
+    cg.addColorStop(1, 'rgba(20,22,26,0)');
+    cCtx.fillStyle = cg;
+    cCtx.beginPath(); cCtx.arc(px, py, rad, 0, Math.PI * 2); cCtx.fill();
 
-    const rg = rCtx.createLinearGradient(cx - 24, 0, cx + 24, 0);
-    rg.addColorStop(0, 'rgba(170,170,170,0)');
-    rg.addColorStop(0.5, 'rgba(155,155,155,0.55)');
-    rg.addColorStop(1, 'rgba(170,170,170,0)');
+    // Subtle organic roughness patches (0.58 - 0.92 range -> catches raking sunset light naturally!)
+    const rv = Math.round(148 + rand() * 84);
+    const rg = rCtx.createRadialGradient(px, py, 2, px, py, rad);
+    rg.addColorStop(0, `rgba(${rv},${rv},${rv},0.55)`);
+    rg.addColorStop(1, `rgba(${rv},${rv},${rv},0)`);
     rCtx.fillStyle = rg;
-    rCtx.fillRect(cx - 24, 0, 48, size);
+    rCtx.beginPath(); rCtx.arc(px, py, rad, 0, Math.PI * 2); rCtx.fill();
   }
 
-  // Fine asphalt stone aggregate grain (color + roughness + bump)
-  for (let i = 0; i < 6500; i++) {
+  // Subtle longitudinal tire-wear micro-sheen tracks across 4 traffic lanes (roughness ~0.62)
+  for (const lx of [0.16, 0.36, 0.64, 0.84]) {
+    const cx = lx * size;
+    const g = cCtx.createLinearGradient(cx - 26, 0, cx + 26, 0);
+    g.addColorStop(0, 'rgba(14,16,20,0)');
+    g.addColorStop(0.5, 'rgba(12,14,18,0.26)');
+    g.addColorStop(1, 'rgba(14,16,20,0)');
+    cCtx.fillStyle = g;
+    cCtx.fillRect(cx - 26, 0, 52, size);
+
+    const rg = rCtx.createLinearGradient(cx - 22, 0, cx + 22, 0);
+    rg.addColorStop(0, 'rgba(166,166,166,0)');
+    rg.addColorStop(0.5, 'rgba(156,156,156,0.48)');
+    rg.addColorStop(1, 'rgba(166,166,166,0)');
+    rCtx.fillStyle = rg;
+    rCtx.fillRect(cx - 22, 0, 44, size);
+  }
+
+  // Fine asphalt stone aggregate grain (color + per-grain roughness variation + micro height relief)
+  for (let i = 0; i < 7200; i++) {
     const x = rand() * size;
     const y = rand() * size;
     const w = 1 + rand() * 2.2;
-    const v = 24 + Math.floor(rand() * 34);
+    const v = 22 + Math.floor(rand() * 34);
     cCtx.fillStyle = `rgb(${v},${v + 1},${v + 4})`;
     cCtx.fillRect(x, y, w, w);
-    const bv = 92 + Math.floor(rand() * 76);
+    const bv = 86 + Math.floor(rand() * 88);
     bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
     bCtx.fillRect(x, y, w, w);
+    if ((i & 3) === 0) {
+      const rv = 152 + Math.floor(rand() * 86);
+      rCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rCtx.fillRect(x, y, w + 0.5, w + 0.5);
+    }
   }
 
-  // Subtle asphalt tar cracks
-  cCtx.strokeStyle = 'rgba(12,13,16,0.55)';
-  bCtx.strokeStyle = 'rgb(45,45,45)';
+  // Subtle asphalt tar cracks (recessed height + slightly smoother tar sheen)
+  cCtx.strokeStyle = 'rgba(12,13,16,0.58)';
+  bCtx.strokeStyle = 'rgb(42,42,42)';
+  rCtx.strokeStyle = 'rgba(138,138,138,0.65)';
   cCtx.lineWidth = 1.4;
-  bCtx.lineWidth = 1.6;
-  for (let k = 0; k < 6; k++) {
+  bCtx.lineWidth = 1.8;
+  rCtx.lineWidth = 1.8;
+  for (let k = 0; k < 7; k++) {
     let x = rand() * size, y = rand() * size;
-    cCtx.beginPath(); bCtx.beginPath();
-    cCtx.moveTo(x, y); bCtx.moveTo(x, y);
+    cCtx.beginPath(); bCtx.beginPath(); rCtx.beginPath();
+    cCtx.moveTo(x, y); bCtx.moveTo(x, y); rCtx.moveTo(x, y);
     for (let s = 0; s < 8; s++) {
       x += (rand() - 0.5) * 44;
       y += 14 + rand() * 24;
-      cCtx.lineTo(x, y); bCtx.lineTo(x, y);
+      cCtx.lineTo(x, y); bCtx.lineTo(x, y); rCtx.lineTo(x, y);
     }
-    cCtx.stroke(); bCtx.stroke();
+    cCtx.stroke(); bCtx.stroke(); rCtx.stroke();
   }
 
-  // Painted double-yellow center divider & crisp white dashed lane dividers
-  cCtx.fillStyle = '#d4a634';
+  // Painted double-yellow center divider & crisp white dashed lane dividers (matte weathered road paint)
+  cCtx.fillStyle = '#cf9e32';
   cCtx.fillRect(size * 0.486, 0, size * 0.010, size);
   cCtx.fillRect(size * 0.504, 0, size * 0.010, size);
-  cCtx.fillStyle = 'rgba(226, 232, 238, 0.80)';
+  rCtx.fillStyle = 'rgb(206,206,206)';
+  rCtx.fillRect(size * 0.486, 0, size * 0.028, size);
+  cCtx.fillStyle = 'rgba(218, 224, 232, 0.78)';
   for (const lx of [0.25, 0.75]) {
     for (let dy = 24; dy < size; dy += 128) {
       cCtx.fillRect(size * lx - 4, dy, 8, 62);
     }
   }
   // Subtle gutter edge white lines
-  cCtx.fillStyle = 'rgba(215, 222, 230, 0.45)';
+  cCtx.fillStyle = 'rgba(208, 214, 222, 0.42)';
   cCtx.fillRect(size * 0.025, 0, 5, size);
   cCtx.fillRect(size * 0.965, 0, 5, size);
 
   // Subtle pedestrian crosswalk stripe band at top of tile (repeats cleanly every block!)
-  cCtx.fillStyle = 'rgba(224, 228, 232, 0.52)';
+  cCtx.fillStyle = 'rgba(218, 222, 226, 0.48)';
   for (let cx = 36; cx < size - 36; cx += 48) {
     cCtx.fillRect(cx, 8, 26, 42);
   }
 
-  // Organic damp rain puddles (low roughness 0.06-0.14 + slightly darker wet asphalt + flat smooth bump!)
-  const puddles = [
-    {x: 0.34, y: 0.30, rx: 64, ry: 95, rot: 0.25},
-    {x: 0.68, y: 0.58, rx: 72, ry: 108, rot: -0.18},
-    {x: 0.20, y: 0.78, rx: 52, ry: 74, rot: 0.40},
-    {x: 0.54, y: 0.16, rx: 48, ry: 68, rot: -0.32}
-  ];
-  for (const pd of puddles) {
-    const px = pd.x * size, py = pd.y * size;
-    // Wet darkening on albedo
-    cCtx.save();
-    cCtx.translate(px, py);
-    cCtx.rotate(pd.rot);
-    const cg = cCtx.createRadialGradient(0, 0, 8, 0, 0, Math.max(pd.rx, pd.ry));
-    cg.addColorStop(0, 'rgba(8, 10, 14, 0.44)');
-    cg.addColorStop(0.68, 'rgba(10, 12, 16, 0.26)');
-    cg.addColorStop(1, 'rgba(10, 12, 16, 0)');
-    cCtx.fillStyle = cg;
-    cCtx.scale(pd.rx / Math.max(pd.rx, pd.ry), pd.ry / Math.max(pd.rx, pd.ry));
-    cCtx.beginPath(); cCtx.arc(0, 0, Math.max(pd.rx, pd.ry), 0, Math.PI * 2); cCtx.fill();
-    cCtx.restore();
-
-    // Mirror-smooth puddle core in roughnessMap (rgb 16 -> roughness ~0.06!)
-    rCtx.save();
-    rCtx.translate(px, py);
-    rCtx.rotate(pd.rot);
-    const maxR = Math.max(pd.rx, pd.ry);
-    const rg = rCtx.createRadialGradient(0, 0, 6, 0, 0, maxR);
-    rg.addColorStop(0, 'rgba(16, 16, 16, 0.98)');
-    rg.addColorStop(0.58, 'rgba(32, 32, 32, 0.92)');
-    rg.addColorStop(0.84, 'rgba(120, 120, 120, 0.65)');
-    rg.addColorStop(1, 'rgba(220, 220, 220, 0)');
-    rCtx.fillStyle = rg;
-    rCtx.scale(pd.rx / maxR, pd.ry / maxR);
-    rCtx.beginPath(); rCtx.arc(0, 0, maxR, 0, Math.PI * 2); rCtx.fill();
-    rCtx.restore();
-
-    // Smooth water surface inside bumpMap
-    bCtx.save();
-    bCtx.translate(px, py);
-    bCtx.rotate(pd.rot);
-    const bg = bCtx.createRadialGradient(0, 0, 6, 0, 0, maxR);
-    bg.addColorStop(0, 'rgba(128, 128, 128, 0.96)');
-    bg.addColorStop(0.7, 'rgba(128, 128, 128, 0.72)');
-    bg.addColorStop(1, 'rgba(128, 128, 128, 0)');
-    bCtx.fillStyle = bg;
-    bCtx.scale(pd.rx / maxR, pd.ry / maxR);
-    bCtx.beginPath(); bCtx.arc(0, 0, maxR, 0, Math.PI * 2); bCtx.fill();
-    bCtx.restore();
-  }
-
+  const normC = heightCanvasToNormalCanvas(bmpC, 2.1);
   return {
     map: configureTex(colC, {srgb: true, repeatX: 1, repeatY: 10, anisotropy}),
     roughnessMap: configureTex(rghC, {srgb: false, repeatX: 1, repeatY: 10, anisotropy}),
-    bumpMap: configureTex(bmpC, {srgb: false, repeatX: 1, repeatY: 10, anisotropy})
+    normalMap: configureTex(normC, {srgb: false, repeatX: 1, repeatY: 10, anisotropy})
   };
 }
 
@@ -296,8 +313,10 @@ export function createBuildingTextureSet(variant, anisotropy = 8) {
     if (c % 2 === 0) {
       cCtx.fillStyle = st.trim;
       cCtx.fillRect(c * cellW, 0, st.glass ? 4 : 6, size);
-      bCtx.fillStyle = 'rgb(240,240,240)';
+      bCtx.fillStyle = 'rgb(246,246,246)';
       bCtx.fillRect(c * cellW, 0, st.glass ? 4 : 6, size);
+      rCtx.fillStyle = st.glass ? 'rgb(108,108,108)' : 'rgb(220,220,220)';
+      rCtx.fillRect(c * cellW, 0, st.glass ? 4 : 6, size);
     }
   }
 
@@ -305,10 +324,10 @@ export function createBuildingTextureSet(variant, anisotropy = 8) {
     const fy = r * cellH;
     cCtx.fillStyle = st.trim;
     cCtx.fillRect(0, fy, size, st.glass ? 5 : 8);
-    bCtx.fillStyle = 'rgb(238,238,238)';
-    bCtx.fillRect(0, fy, size, st.glass ? 4 : 7);
-    rCtx.fillStyle = st.glass ? 'rgb(84,84,84)' : 'rgb(196,196,196)';
-    rCtx.fillRect(0, fy, size, 5);
+    bCtx.fillStyle = 'rgb(248,248,248)';
+    bCtx.fillRect(0, fy, size, st.glass ? 5 : 8);
+    rCtx.fillStyle = st.glass ? 'rgb(102,102,102)' : 'rgb(224,224,224)';
+    rCtx.fillRect(0, fy, size, st.glass ? 5 : 8);
 
     for (let c = 0; c < st.cols; c++) {
       const fx = c * cellW;
@@ -320,10 +339,16 @@ export function createBuildingTextureSet(variant, anisotropy = 8) {
       const ww = cellW - padX * 2;
       const wh = cellH - padTop - padBot;
 
-      // Deep realistic dark-gray architectural glass (zero yellow/orange lights)
+      // Outer chamfered window sill & frame bevel for crisp recessed normal-map relief
+      bCtx.fillStyle = 'rgb(206,206,206)';
+      bCtx.fillRect(wx - 2.5, wy - 2.5, ww + 5, wh + 5);
+      rCtx.fillStyle = st.glass ? 'rgb(112,112,112)' : 'rgb(214,214,214)';
+      rCtx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
+
+      // Deep realistic dark-gray architectural glass (zero yellow/orange room lights)
       const shade = Math.floor((rand() - 0.5) * 18);
-      const topG = (st.glass ? 72 : 58) + shade;
-      const botG = (st.glass ? 34 : 28) + Math.floor(shade * 0.6);
+      const topG = (st.glass ? 68 : 54) + shade;
+      const botG = (st.glass ? 30 : 24) + Math.floor(shade * 0.6);
       const dg = cCtx.createLinearGradient(wx, wy, wx + ww * 0.4, wy + wh);
       dg.addColorStop(0, `rgb(${topG},${topG + 4},${topG + 9})`);
       dg.addColorStop(0.55, `rgb(${Math.floor((topG + botG) * 0.5)},${Math.floor((topG + botG) * 0.5) + 3},${Math.floor((topG + botG) * 0.5) + 6})`);
@@ -331,28 +356,34 @@ export function createBuildingTextureSet(variant, anisotropy = 8) {
       cCtx.fillStyle = dg;
       cCtx.fillRect(wx, wy, ww, wh);
 
-      // Subtle diagonal sky reflection highlight & neutral dark interior depth
-      if (rand() < 0.42) {
-        cCtx.fillStyle = 'rgba(175, 185, 198, 0.09)';
-        cCtx.fillRect(wx, wy, ww, wh * (0.26 + rand() * 0.28));
+      // Subtle dark glass depth & per-pane roughness variation (0.07 - 0.14) so sunset IBL breaks naturally across panes
+      if (rand() < 0.36) {
+        cCtx.fillStyle = 'rgba(165, 178, 194, 0.07)';
+        cCtx.fillRect(wx, wy, ww, wh * (0.24 + rand() * 0.28));
       }
-
-      // Mirror-gloss dark gray glass roughness (14/255 ≈ 0.055) & recessed frame bump
-      rCtx.fillStyle = 'rgb(14,14,14)';
+      const paneRough = Math.round((st.glass ? 18 : 22) + rand() * 16);
+      rCtx.fillStyle = `rgb(${paneRough},${paneRough},${paneRough})`;
       rCtx.fillRect(wx, wy, ww, wh);
-      bCtx.fillStyle = 'rgb(44,44,44)';
+      bCtx.fillStyle = 'rgb(28,28,28)';
       bCtx.fillRect(wx, wy, ww, wh);
 
-      // Crisp thin dark steel mullion bar
+      // Crisp raised dark steel center mullion bar (both heightfield & roughness!)
+      const mX = wx + ww * 0.48;
+      const mW = Math.max(1.8, ww * 0.05);
       cCtx.fillStyle = st.glass ? '#181c22' : '#262320';
-      cCtx.fillRect(wx + ww * 0.48, wy, Math.max(1.5, ww * 0.045), wh);
+      cCtx.fillRect(mX, wy, mW, wh);
+      bCtx.fillStyle = 'rgb(186,186,186)';
+      bCtx.fillRect(mX, wy, mW, wh);
+      rCtx.fillStyle = 'rgb(112,112,112)';
+      rCtx.fillRect(mX, wy, mW, wh);
     }
   }
 
+  const normC = heightCanvasToNormalCanvas(bmpC, st.glass ? 2.8 : 2.6);
   return {
     map: configureTex(colC, {srgb: true, repeatX: 2, repeatY: 4, anisotropy}),
     roughnessMap: configureTex(rghC, {srgb: false, repeatX: 2, repeatY: 4, anisotropy}),
-    bumpMap: configureTex(bmpC, {srgb: false, repeatX: 2, repeatY: 4, anisotropy}),
+    normalMap: configureTex(normC, {srgb: false, repeatX: 2, repeatY: 4, anisotropy}),
     glass: st.glass
   };
 }
