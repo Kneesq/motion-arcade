@@ -1209,4 +1209,73 @@ check('Sky Swing dusk lighting, glass reflections, speed lines, zero-snow exclus
   assert.ok(swingHeroSrc.includes('const freeElbX = -(') && swingHeroSrc.includes('const webElbX = -('), 'elbows must flex forward (-X) instead of hyperextending backward');
 });
 
+const qrMod = await import(pathToFileURL(path.join(distDir, 'qr-svg.js')).href);
+const mrRealtimeMod = await import(pathToFileURL(path.join(distDir, 'music-remote-realtime.js')).href);
+const mrMod = await import(pathToFileURL(path.join(distDir, 'music-remote.js')).href);
+check('Music Remote supports URL deep-link, local QR SVG, Supabase Realtime config guard & Player/Remote control commands', () => {
+  // 1. Game module lifecycle & lobby registration
+  assert.equal(mrMod.musicRemoteGame.id, 'musicremote');
+  mrMod.musicRemoteGame.start();
+  mrMod.musicRemoteGame.stop();
+  const html = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(distDir, 'app.js'), 'utf8');
+  assert.ok(html.includes('id="music-remote-stage"') && html.includes('music-remote.css'), 'index.html must mount #music-remote-stage & music-remote.css');
+  assert.ok(appSrc.includes("id:'musicremote'") && appSrc.includes('parseMusicRemoteUrl'), 'app.js must register Music Remote card & URL auto-entry');
+
+  // 2. URL routing & pairing link builder
+  assert.deepEqual(mrMod.parseMusicRemoteUrl('?mode=remote&room=4829'), {autoOpen: true, role: 'remote', room: '4829'});
+  assert.deepEqual(mrMod.parseMusicRemoteUrl('?mode=player'), {autoOpen: true, role: 'player', room: ''});
+  assert.deepEqual(mrMod.parseMusicRemoteUrl(''), {autoOpen: false, role: '', room: ''});
+  const pairUrl = mrMod.buildPairingUrl('4829', 'https://kneesq.github.io/motion-arcade/');
+  assert.equal(pairUrl, 'https://kneesq.github.io/motion-arcade/?mode=remote&room=4829');
+
+  // 3. Pure local QR SVG encoder (finder pattern corners + valid SVG)
+  const mat = qrMod.generateQrMatrix(pairUrl);
+  assert.ok(mat.size >= 29 && mat.modules.length === mat.size * mat.size);
+  assert.equal(mat.modules[0], 1, 'top-left finder corner must be dark');
+  assert.equal(mat.modules[mat.size - 1], 1, 'top-right finder corner must be dark');
+  assert.equal(mat.modules[(mat.size - 1) * mat.size], 1, 'bottom-left finder corner must be dark');
+  const svg = qrMod.renderQrSvg(pairUrl);
+  assert.ok(svg.startsWith('<svg ') && svg.includes('<path d="M') && svg.endsWith('</svg>'));
+
+  // 4. Supabase Realtime config resolution & missing-env graceful guard
+  const defaultCfg = mrRealtimeMod.resolveSupabaseConfig();
+  assert.equal(defaultCfg.configured, true);
+  assert.ok(mrRealtimeMod.buildRealtimeWebSocketUrl(defaultCfg.url, defaultCfg.key).startsWith('wss://'));
+  const missingCfg = mrRealtimeMod.resolveSupabaseConfig({VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: ''});
+  assert.equal(missingCfg.configured, false);
+  assert.ok(missingCfg.error.includes('VITE_SUPABASE_URL'), 'missing Supabase env must return explicit user prompt');
+
+  // 5. Player control command state machine (PLAY, PAUSE, RESTART, TOGGLE_LOOP, SELECT_TRACK, NEXT/PREV, SET_VOLUME, REQUEST_SYNC)
+  const st = mrMod.createPlayerState('4829');
+  st.tracks = [
+    {id: 't0', name: 'Track A', duration: 120},
+    {id: 't1', name: 'Track B', duration: 180}
+  ];
+  assert.equal(mrMod.applyControlCommand(st, {type: 'PLAY'}).effect, 'play');
+  assert.equal(st.playing, true);
+  assert.equal(st.currentIndex, 0);
+
+  st.currentTime = 42;
+  assert.equal(mrMod.applyControlCommand(st, {type: 'RESTART'}).effect, 'restart');
+  assert.equal(st.currentTime, 0);
+  assert.equal(st.playing, true);
+
+  assert.equal(mrMod.applyControlCommand(st, {type: 'TOGGLE_LOOP'}).effect, 'loop');
+  assert.equal(st.loop, true);
+  assert.equal(mrMod.applyControlCommand(st, {type: 'SELECT_TRACK', index: 1}).effect, 'select');
+  assert.equal(st.currentIndex, 1);
+  assert.equal(mrMod.applyControlCommand(st, {type: 'SET_VOLUME', volume: 0.65}).effect, 'volume');
+  assert.equal(st.volume, 0.65);
+  assert.equal(mrMod.applyControlCommand(st, {type: 'PAUSE'}).effect, 'pause');
+  assert.equal(st.playing, false);
+  assert.equal(mrMod.applyControlCommand(st, {type: 'REQUEST_SYNC'}).effect, 'sync');
+
+  const sync = mrMod.serializeSyncState(st);
+  assert.equal(sync.roomCode, '4829');
+  assert.equal(sync.currentTrackName, 'Track B');
+  assert.equal(sync.loop, true);
+  assert.equal(sync.tracks.length, 2);
+});
+
 console.log(`\nAll ${passed} checks passed.`);

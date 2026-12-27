@@ -12,6 +12,7 @@ import {fishingGame} from './fishing.js?v=4';
 import {swingGame} from './swing.js?v=20';
 import {dodgeXGame} from './dodgex.js?v=3';
 import {hangGame, getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=7';
+import {musicRemoteGame, mountMusicRemote, parseMusicRemoteUrl} from './music-remote.js?v=1';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 import {createGestureController} from './gesture-cursor.js?v=5';
 import {drawFestiveSnow, drawPlayerSantaHats, clearSantaHatTracks, mountLobbySnow} from './festive.js?v=1';
@@ -29,7 +30,8 @@ const games = [
   {id:'fishing', title:'钓鱼大赛', en:'FISHING RUSH', tag:'抢竿竞速', detail:'每局 3-2-1 倒数开钓！盯紧水面浮球，一旦下沉立刻往上拉竿，谁先拉起就能展示大龙虾、大红蟹、珍珠扇贝、黄金锦鲤等随机海鲜战利品并收入口袋！', short:'3-2-1 倒数开钓！浮球下沉抢先拉竿，随机钓起大鱼与海鲜战利品装入口袋。', meta:'反应抢竿', playersLabel:'1–4 人', game:fishingGame, art:'assets/fishing.svg'},
   {id:'swing', title:'高空穿梭', en:'SKY SWING', tag:'蛛丝荡跃', detail:'支持单人与双人同屏（双人跌落后自动复活继续冲刺）！除高楼、森林、峡谷、云上外，全新接入 4 大 Vision PCG 实时 3D 地形世界及 5000m / 7000m / 9000m 终点站！', short:'8 大高空 3D 场景（含 4 大 Vision PCG 3D 世界），5000/7000/9000m 终点站，双人自动复活！', meta:'举手射绳', playersLabel:'1–2 人', game:swingGame, art:'assets/swing.svg'},
   {id:'dodgex', title:'躲避红叉', en:'DODGE THE X', tag:'抓拍躲避', detail:'相机开启后倒数 3-2-1，屏幕随机弹出 3 个危险红叉并倒数 5 秒！时间到立刻咔嚓拍照定格，照片里被红叉遮到的人即刻输掉游戏！', short:'3-2-1 后随机出现 3 个红叉，5 秒内闪避并抓拍定格，被 X 遮到就输！', meta:'拍照判定', playersLabel:'1–4 人', game:dodgeXGame, art:'assets/dodgex.svg'},
-  {id:'hang', title:'悬垂计时', en:'DEAD HANG', tag:'黑门秒表', detail:'以黑色门框为检测边界！双手抓上杠且双脚离地自动开始计时，下来松手暂停并记录独立分圈（从0秒计），再上杠继续累加；按结束统计各圈与总成绩，永久保存至少 5 次历史记录！', short:'黑门框自动秒表：抓杠离地计时、落地暂停记分圈，永久保存历史记录！', meta:'黑门秒表', playersLabel:'接力计时', game:hangGame, art:'assets/hang.svg'}
+  {id:'hang', title:'悬垂计时', en:'DEAD HANG', tag:'黑门秒表', detail:'以黑色门框为检测边界！双手抓上杠且双脚离地自动开始计时，下来松手暂停并记录独立分圈（从0秒计），再上杠继续累加；按结束统计各圈与总成绩，永久保存至少 5 次历史记录！', short:'黑门框自动秒表：抓杠离地计时、落地暂停记分圈，永久保存历史记录！', meta:'黑门秒表', playersLabel:'接力计时', game:hangGame, art:'assets/hang.svg'},
+  {id:'musicremote', title:'音乐遥控', en:'MUSIC REMOTE', tag:'双端遥控', detail:'Windows Chrome 作为播放机上传并播放音乐、生成 4 位房间码与二维码；手机扫码变身深色大按钮遥控器，实时控制播放、暂停、重播、单曲重复与切歌！', short:'Windows 播放机 + 手机盲按大按钮遥控器，二维码扫码直连与实时状态同步！', meta:'双端遥控', playersLabel:'PC+手机', game:musicRemoteGame, art:'assets/music-remote.svg'}
 ];
 const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动',cast:'施放法术',drop:'收招',trace:'魔杖描线',skip:'换一个图案',next:'切换法术',growth:'重置草原',pull:'向上拉竿！',webleft:'🕸 左手射绳',webboth:'⚡ 双手齐发',webright:'🕸 右手射绳',toggleHang:'💪 抓杠悬垂'};
 const palette = ['#d5f75a','#ffb094','#9adfff','#dabaff'];
@@ -219,9 +221,49 @@ document.querySelectorAll('[data-opt]').forEach(group => {
     renderPrefs();
   });
 });
+let musicRemoteHandle = null;
+function closeMusicRemote() {
+  if (musicRemoteHandle) {
+    try { musicRemoteHandle.unmount(); } catch {}
+    musicRemoteHandle = null;
+  }
+  const mrStage = $('music-remote-stage');
+  if (mrStage) mrStage.hidden = true;
+  $('lobby').hidden = false;
+  document.body.style.overflow = '';
+  phase = 'lobby';
+  lobbySnow.setActive(true);
+  gestureControl.resume();
+}
+function openMusicRemote({initialRole = '', initialRoom = ''} = {}) {
+  if (panel.open) panel.close();
+  if (musicRemoteHandle) {
+    try { musicRemoteHandle.unmount(); } catch {}
+    musicRemoteHandle = null;
+  }
+  gameAudio.stop();
+  gestureControl.suspend();
+  lobbySnow.setActive(false);
+  $('lobby').hidden = true;
+  stage.hidden = true;
+  const mrStage = $('music-remote-stage');
+  if (!mrStage) return;
+  mrStage.hidden = false;
+  document.body.style.overflow = 'hidden';
+  phase = 'musicremote';
+  musicRemoteHandle = mountMusicRemote(mrStage, {
+    initialRole,
+    initialRoom,
+    onExit: closeMusicRemote
+  });
+}
 function openSetup(index) {
   chosen = index;
   const g = games[chosen];
+  if (g.id === 'musicremote') {
+    openMusicRemote();
+    return;
+  }
   const wrap = $('dance-editor-wrap');
   wrap.hidden = g.id !== 'dance';
   if (!wrap.hidden) {
@@ -1274,7 +1316,18 @@ window.addEventListener('keydown',e => {
   if (e.key === 'Escape') pause('游戏已暂停');
 });
 document.addEventListener('visibilitychange',() => { if (document.hidden && phase === 'playing') pause('游戏已暂停'); });
-window.addEventListener('pagehide',() => { if (phase !== 'lobby') lobby(); });
+window.addEventListener('pagehide',() => {
+  if (phase === 'musicremote') closeMusicRemote();
+  else if (phase !== 'lobby') lobby();
+});
+
+// Direct URL deep-link support for Music Remote QR scanning (e.g. ?mode=remote&room=4829)
+const mrUrlParams = parseMusicRemoteUrl(location.search);
+if (mrUrlParams.autoOpen) {
+  const mrIndex = games.findIndex(g => g.id === 'musicremote');
+  if (mrIndex >= 0) previewGame(mrIndex);
+  openMusicRemote({initialRole: mrUrlParams.role, initialRoom: mrUrlParams.room});
+}
 
 // Register lightweight MediaPipe-only Service Worker so 9.2MB WASM & .task models load from local
 // disk cache on repeat visits, and warm up the Pose model silently once the lobby finishes painting.
