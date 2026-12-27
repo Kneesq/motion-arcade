@@ -2469,6 +2469,91 @@ dialog .gesture-pip {
   font-weight: 800;
 }
 
+.gamebar button.zoom-toggle-btn {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 10px;
+  min-height: 32px;
+  color: #ffd166;
+  background: rgba(255, 209, 102, 0.14);
+  border: 1px solid rgba(255, 209, 102, 0.36);
+}
+
+.gamebar button.zoom-toggle-btn[aria-pressed="true"] {
+  background: #ffd166;
+  color: #141004;
+  border-color: #ffd166;
+}
+
+#camera-zoom-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 20px);
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(8, 12, 20, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+#camera-zoom-bar[hidden] {
+  display: none;
+}
+
+.zoom-presets {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.zoom-presets button {
+  min-width: 34px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #e6eef8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  font-weight: 800;
+  border: 1px solid transparent;
+  transition: background-color .15s, color .15s, border-color .15s;
+}
+
+.zoom-presets button[aria-pressed="true"] {
+  background: #ffd166;
+  color: #141004;
+  border-color: #ffe399;
+}
+
+#camera-zoom-slider {
+  width: clamp(82px, 24vw, 138px);
+  accent-color: #ffd166;
+  cursor: pointer;
+}
+
+#camera-zoom-readout {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffd166;
+  min-width: 36px;
+  text-align: right;
+  flex: none;
+}
+
 .overlay-card {
   max-height: 90dvh;
   overflow-y: auto;

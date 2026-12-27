@@ -1122,4 +1122,53 @@ check('hangGame detects black doorframe grip + feet off ground, tracks 0-based l
   }
 });
 
+await check('live camera pinch-to-zoom maps iPhone multi-lens 0.5x-3x, aligns digital zoom with ROI, and removes external 0.5x picker', async () => {
+  const trackerMod = await import(pathToFileURL(path.join(distDir, 'tracker.js')).href);
+  assert.equal(typeof trackerMod.computeZoomProfile, 'function');
+  assert.equal(typeof trackerMod.composeZoomAndRoi, 'function');
+  assert.equal(typeof trackerMod.findRearLenses, 'function');
+
+  // iPhone Back Triple Camera: min=1.0 (0.5x), initial zoom=2.0 (1.0x), max=10.0 (5.0x)
+  const iosTriple = trackerMod.computeZoomProfile({
+    caps: {zoom: {min: 1, max: 10}},
+    settings: {zoom: 2},
+    lensKind: 'multi'
+  });
+  assert.equal(iosTriple.hasHwZoom, true);
+  assert.equal(iosTriple.hasUltraWide, true);
+  assert.equal(iosTriple.minLogical, 0.5);
+  assert.equal(iosTriple.oneXHw, 2);
+  assert.equal(iosTriple.maxLogical, 5);
+
+  // Front / webcam without hardware zoom -> clean 1.0x..3.0x digital zoom
+  const frontCam = trackerMod.computeZoomProfile({caps: {}, settings: {}, lensKind: 'standard'});
+  assert.equal(frontCam.hasHwZoom, false);
+  assert.equal(frontCam.minLogical, 1);
+  assert.equal(frontCam.maxLogical, 3);
+
+  // Pixel-aligned digital zoom + mirrored ROI composition
+  const comp = trackerMod.composeZoomAndRoi({x: 0.2, y: 0.1, w: 0.6, h: 0.8}, 2.0, true);
+  assert.equal(comp.needsCrop, true);
+  assert.ok(Math.abs(comp.unmirroredRoi.x - 0.2) < 1e-6);
+  assert.ok(Math.abs(comp.videoCrop.x - 0.35) < 1e-6);
+  assert.ok(Math.abs(comp.videoCrop.w - 0.30) < 1e-6);
+  assert.ok(Math.abs(comp.videoCrop.y - 0.30) < 1e-6);
+  assert.ok(Math.abs(comp.videoCrop.h - 0.40) < 1e-6);
+  assert.equal(trackerMod.composeZoomAndRoi(null, 1.0, false).needsCrop, false);
+
+  // MotionTracker.setZoom updates digital zoom + CSS transform cleanly
+  const stubVideo = {style: {}, pause() {}, srcObject: null};
+  const tr = new trackerMod.MotionTracker(stubVideo);
+  tr.mirror = true;
+  const z2 = tr.setZoom(2.0);
+  assert.equal(z2.current, 2);
+  assert.equal(tr.digitalZoom, 2);
+  assert.ok(stubVideo.style.transform.includes('scaleX(-1)') && stubVideo.style.transform.includes('scale(2.000)'));
+
+  // Setup page keeps only Front/Rear (no external 0.5x button) and stage includes in-screen zoom bar
+  const html = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+  assert.ok(!html.includes('data-value="environment-wide"'), 'Setup must remove external 0.5x rear camera button');
+  assert.ok(html.includes('id="camera-zoom-bar"') && html.includes('id="camera-zoom-toggle"'), 'Stage must include in-screen zoom bar and toggle');
+});
+
 console.log(`\nAll ${passed} checks passed.`);
