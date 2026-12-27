@@ -1,7 +1,7 @@
 import {MotionTracker} from './tracker.js?v=16';
 import {balloonGame, balloonPalette} from './arcade.js?v=3';
 import {runnerGame} from './runner.js?v=9';
-import {mountGameOptions} from './game-options.js?v=26';
+import {mountGameOptions} from './game-options.js?v=27';
 import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=16';
 import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=16';
 import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs, computeFreestyleStageLayout} from './freestyle.js?v=22';
@@ -11,7 +11,7 @@ import {smallMagicGame} from './small-magic.js?v=4';
 import {fishingGame} from './fishing.js?v=4';
 import {swingGame} from './swing.js?v=18';
 import {dodgeXGame} from './dodgex.js?v=3';
-import {hangGame, getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=6';
+import {hangGame, getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=7';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 import {createGestureController} from './gesture-cursor.js?v=4';
 import {drawFestiveSnow, drawPlayerSantaHats, clearSantaHatTracks, mountLobbySnow} from './festive.js?v=1';
@@ -326,17 +326,18 @@ function syncHangHud() {
   if (nodes.total.textContent !== totalStr) nodes.total.textContent = totalStr;
   const lapStr = '本圈 ' + formatHangClock(snap.currentLapMs);
   if (nodes.lap.textContent !== lapStr) nodes.lap.textContent = lapStr;
+  const stopSecStr = ((snap.boxStopMs || 1500) / 1000).toFixed(1);
   const statusStr = snap.editFrame
     ? '拖动 4 角贴合门框 · 开启「箱面」橙线贴合箱顶表面'
     : snap.state === 'hanging' && snap.boxStayMs > 0
-      ? ('禁区停留 ' + (snap.boxStayMs / 1000).toFixed(1) + 's · 超过 1.0s 停止计时')
+      ? ('箱面停留 ' + (snap.boxStayMs / 1000).toFixed(1) + 's · 超过 ' + stopSecStr + 's 停止计时')
       : snap.onBox && snap.state !== 'hanging'
-        ? '脚踩在箱子表面 · 一离开禁区即开始计时'
+        ? '脚踩在箱子表面 · 脚高过或低过箱面即开始计时'
         : snap.state === 'hanging'
           ? ('计时中 · 第 ' + (snap.laps.length + 1) + ' 圈（松手落地后记分圈）')
           : snap.state === 'paused'
             ? ('已暂停 · 下一位抓杠离地计第 ' + (snap.laps.length + 1) + ' 圈')
-            : '待机 · 双手抓上杠并脚离地开始';
+            : '待机 · 跳上抓杠 或 踩箱后脚离开箱面开始';
   if (nodes.status.textContent !== statusStr) nodes.status.textContent = statusStr;
 
   nodes.frame.classList.toggle('ok', snap.inFrame);

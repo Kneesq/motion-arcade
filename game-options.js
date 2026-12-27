@@ -2,7 +2,7 @@ import {balloonPalette} from './arcade.js?v=3';
 import {gameAudio, nurserySongList} from './sound.js?v=16';
 import {listSongs, onLibraryChange, onTrimChange} from './song-library.js?v=8';
 import {mountSongListUI} from './song-list-ui.js?v=8';
-import {getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=6';
+import {getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=7';
 
 const storageKey = 'motion-arcade-game-options-v1';
 const paletteKeys = balloonPalette.map(color => color.key);
@@ -32,6 +32,7 @@ function loadPreferences() {
   const swingEnv = ['city', 'forest', 'canyon', 'clouds', 'vpcg_valley', 'vpcg_dark', 'vpcg_frost', 'vpcg_lava'].includes(saved?.swingEnv) ? saved.swingEnv : 'city';
   const swingDistance = ['5000', '7000', '9000'].includes(String(saved?.swingDistance)) ? String(saved.swingDistance) : '5000';
   const hangSensitivity = ['relaxed', 'normal', 'strict'].includes(saved?.hangSensitivity) ? saved.hangSensitivity : 'normal';
+  const hangBoxStopSec = ['1', '1.5', '2', '3'].includes(String(saved?.hangBoxStopSec)) ? String(saved.hangBoxStopSec) : '1.5';
   return {
     skin,
     colorChallenge: saved?.colorChallenge === true,
@@ -46,6 +47,7 @@ function loadPreferences() {
     swingEnv,
     swingDistance,
     hangSensitivity,
+    hangBoxStopSec,
     bgm
   };
 }
@@ -170,6 +172,15 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
         <button type="button" data-choice="relaxed">宽松（微离地即计时）</button>
         <button type="button" data-choice="normal">标准（推荐）</button>
         <button type="button" data-choice="strict">严格（明显悬空）</button>
+      </div>
+    </fieldset>
+    <fieldset data-setting="hangBoxStopSec">
+      <legend>踩箱停表时长（防摇晃误停）</legend>
+      <div class="segments">
+        <button type="button" data-choice="1">1 秒</button>
+        <button type="button" data-choice="1.5">1.5 秒（推荐）</button>
+        <button type="button" data-choice="2">2 秒</button>
+        <button type="button" data-choice="3">3 秒</button>
       </div>
     </fieldset>
     <fieldset class="go-hang-history" hidden>
@@ -357,6 +368,7 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
       swingEnv: preferences.swingEnv,
       swingDistance: Number(preferences.swingDistance) || 5000,
       hangSensitivity: preferences.hangSensitivity,
+      hangBoxStopSec: Number(preferences.hangBoxStopSec) || 1.5,
       bgm: preferences.bgm
     };
   }
@@ -387,6 +399,7 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
     root.querySelector('[data-setting=swingEnv]').hidden = !swing;
     root.querySelector('[data-setting=swingDistance]').hidden = !swing;
     root.querySelector('[data-setting=hangSensitivity]').hidden = !hang;
+    root.querySelector('[data-setting=hangBoxStopSec]').hidden = !hang;
     if (hangHistoryWrap) hangHistoryWrap.hidden = !hang;
     if (hang) renderHangHistoryPreview();
     root.querySelector('[data-setting=bgm]').hidden = !balloon && !runner && !duel && !adventure && !smallMagic && !fishing && !swing && !dodgex && !hang;
