@@ -1319,6 +1319,7 @@ check('Gift Exchange Wheel enforces starter hold/return, cycle closure, deadlock
   const appSrc = fs.readFileSync(path.join(distDir, 'app.js'), 'utf8');
   assert.ok(html.includes('id="gift-wheel-stage"') && html.includes('gift-wheel.css'), 'index.html must mount #gift-wheel-stage & gift-wheel.css');
   assert.ok(appSrc.includes("id:'giftwheel'") && appSrc.includes('openGiftWheel'), 'app.js must register Gift Wheel card & direct open without camera');
+  assert.ok(!/gestureControl\.(?:suspend|resume)\s*\(/.test(appSrc), 'app.js must call gestureControl.suspendForGame()/resumeAfterGame(), not suspend()/resume()');
 
   // 2. Number parser: comma/space/newline/range/dedup & <2 guard
   const pRange = gwMod.parseGiftNumbers('1-5, 3, 5\n8 10');
