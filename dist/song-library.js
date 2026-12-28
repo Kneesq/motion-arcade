@@ -7,6 +7,7 @@ const BUCKET = 'songs';
 const dbName = 'motion-party-song-library';
 const storeName = 'tracks';
 const selectionPrefix = 'motion-party.song-selected.';
+const orderKey = 'motion-party.song-order-v1';
 const listeners = new Set();
 
 let dbPromise;
@@ -223,8 +224,19 @@ export async function getSongBuffer(record) {
   return null;
 }
 
+function readLocalOrder() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(orderKey));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
+}
+
+function saveLocalOrder(ids) {
+  try { localStorage.setItem(orderKey, JSON.stringify(ids)); } catch {}
+}
+
 async function listCloudSongs() {
-  const url = `${SUPABASE_URL}/rest/v1/songs?select=id,name,storage_path,mime_type,duration,created_at&order=created_at.desc`;
+  const url = `${SUPABASE_URL}/rest/v1/songs?select=id,name,storage_path,mime_type,duration,sort_order,created_at&order=sort_order.asc.nullslast,created_at.desc`;
   let res;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -237,12 +249,13 @@ async function listCloudSongs() {
   }
   if (!res || !res.ok) throw Error('云端列表读取失败');
   const rows = await res.json();
-  return rows.map(row => ({
+  return rows.map((row, idx) => ({
     id: row.id,
     name: row.name,
     storagePath: row.storage_path,
     type: row.mime_type || 'audio/mpeg',
     duration: Number(row.duration) || 0,
+    sortOrder: Number.isFinite(row.sort_order) ? row.sort_order : 100000 + idx,
     url: publicFileUrl(row.storage_path),
     savedAt: Date.parse(row.created_at) || Date.now(),
     cloud: true,
@@ -290,7 +303,17 @@ export async function listSongs() {
       merged.push(loc);
     }
   }
-  merged.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+  const localOrder = readLocalOrder();
+  const orderMap = new Map(localOrder.map((id, i) => [id, i]));
+  merged.sort((a, b) => {
+    const aCloud = a.cloud && Number.isFinite(a.sortOrder);
+    const bCloud = b.cloud && Number.isFinite(b.sortOrder);
+    if (aCloud && bCloud && a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    const ai = orderMap.has(a.id) ? orderMap.get(a.id) : Infinity;
+    const bi = orderMap.has(b.id) ? orderMap.get(b.id) : Infinity;
+    if (ai !== bi) return ai - bi;
+    return (b.savedAt || 0) - (a.savedAt || 0);
+  });
   cachedSongList = merged;
   return merged;
 }
@@ -342,7 +365,8 @@ export async function addSongFile(file) {
         name: cleanName,
         storage_path: storagePath,
         mime_type: mimeType,
-        duration
+        duration,
+        sort_order: 0
       })
     }, 10000);
     if (!dbRes.ok) {
@@ -520,6 +544,207 @@ export function setSelectedSongId(scope, id) {
     if (id) localStorage.setItem(selectionPrefix + scope, id);
     else localStorage.removeItem(selectionPrefix + scope);
   } catch {}
+}
+
+export async function reorderSongs(orderedIds) {
+  const ids = (Array.isArray(orderedIds) ? orderedIds : []).filter(Boolean);
+  if (!ids.length) return {ok: false, cloud: false};
+  saveLocalOrder(ids);
+  const prevById = new Map(cachedSongList.map(item => [item.id, item]));
+  const toPatch = [];
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i];
+    const nextOrder = i + 1;
+    const existing = prevById.get(id);
+    if (!existing || existing.cloud) {
+      if (!existing || existing.sortOrder !== nextOrder) {
+        toPatch.push({id, sortOrder: nextOrder});
+      }
+    }
+    if (existing) existing.sortOrder = nextOrder;
+  }
+  cachedSongList.sort((a, b) => (a.sortOrder ?? Infinity) - (b.sortOrder ?? Infinity));
+  let cloud = toPatch.length === 0;
+  if (toPatch.length) {
+    try {
+      const results = await Promise.all(toPatch.map(({id, sortOrder}) =>
+        fetchWithTimeout(`${SUPABASE_URL}/rest/v1/songs?id=eq.${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers: {
+            apikey: SUPABASE_KEY,
+            'Content-Type': 'application/json',
+            Prefer: 'return=minimal'
+          },
+          body: JSON.stringify({sort_order: sortOrder})
+        }, 10000).then(r => r.ok).catch(() => false)
+      ));
+      cloud = results.every(Boolean);
+    } catch {}
+  }
+  notifyLibraryChange();
+  return {ok: true, cloud};
+}
+
+export function attachLongPressReorder(listEl, {
+  itemSelector,
+  getId,
+  ignoreSelector = '',
+  holdMs = 260,
+  onStart,
+  onReorder
+} = {}) {
+  if (!listEl || !itemSelector || !getId) return () => {};
+  let pressTimer = 0;
+  let draggingEl = null;
+  let ghostEl = null;
+  let pointerId = null;
+  let startX = 0, startY = 0;
+  let offsetX = 0, offsetY = 0;
+  let movedOrder = false;
+  let suppressClickUntil = 0;
+
+  function clearTimer() {
+    if (pressTimer) { clearTimeout(pressTimer); pressTimer = 0; }
+  }
+
+  function startDrag(item, cx, cy) {
+    onStart?.();
+    draggingEl = item;
+    movedOrder = false;
+    const rect = item.getBoundingClientRect();
+    offsetX = cx - rect.left;
+    offsetY = cy - rect.top;
+
+    ghostEl = item.cloneNode(true);
+    ghostEl.classList.add('is-dragging-ghost');
+    ghostEl.style.position = 'fixed';
+    ghostEl.style.left = rect.left + 'px';
+    ghostEl.style.top = rect.top + 'px';
+    ghostEl.style.width = rect.width + 'px';
+    ghostEl.style.height = rect.height + 'px';
+    ghostEl.style.margin = '0';
+    ghostEl.style.pointerEvents = 'none';
+    ghostEl.style.zIndex = '9999';
+    (listEl.closest('dialog') || document.body).appendChild(ghostEl);
+
+    item.classList.add('is-drag-placeholder');
+    listEl.classList.add('is-reordering');
+    try { listEl.setPointerCapture(pointerId); } catch {}
+    navigator.vibrate?.(18);
+  }
+
+  function moveGhost(clientX, clientY) {
+    if (!ghostEl || !draggingEl) return;
+    ghostEl.style.left = (clientX - offsetX) + 'px';
+    ghostEl.style.top = (clientY - offsetY) + 'px';
+
+    const items = Array.from(listEl.querySelectorAll(itemSelector));
+    const listRect = listEl.getBoundingClientRect();
+    if (clientY < listRect.top + 36) listEl.scrollTop -= 8;
+    else if (clientY > listRect.bottom - 36) listEl.scrollTop += 8;
+
+    let target = null;
+    let insertAfter = false;
+    for (const candidate of items) {
+      if (candidate === draggingEl) continue;
+      const r = candidate.getBoundingClientRect();
+      if (clientX >= r.left - 8 && clientX <= r.right + 8 && clientY >= r.top - 8 && clientY <= r.bottom + 8) {
+        target = candidate;
+        const multiCol = items.length > 1 && Math.abs(items[0].getBoundingClientRect().top - items[1].getBoundingClientRect().top) < 8;
+        insertAfter = multiCol
+          ? (clientX > r.left + r.width * 0.5)
+          : (clientY > r.top + r.height * 0.5);
+        break;
+      }
+    }
+    if (target) {
+      const nextSibling = insertAfter ? target.nextSibling : target;
+      if (nextSibling !== draggingEl && target !== draggingEl) {
+        listEl.insertBefore(draggingEl, nextSibling);
+        movedOrder = true;
+      }
+    }
+  }
+
+  function endDrag() {
+    clearTimer();
+    if (!draggingEl) { pointerId = null; return; }
+    const item = draggingEl;
+    draggingEl = null;
+    item.classList.remove('is-drag-placeholder');
+    listEl.classList.remove('is-reordering');
+    if (ghostEl) { ghostEl.remove(); ghostEl = null; }
+    if (pointerId != null) {
+      try { listEl.releasePointerCapture(pointerId); } catch {}
+    }
+    pointerId = null;
+    suppressClickUntil = performance.now() + 360;
+    if (movedOrder) {
+      const ids = Array.from(listEl.querySelectorAll(itemSelector)).map(el => getId(el)).filter(Boolean);
+      onReorder?.(ids);
+    }
+  }
+
+  function onPointerDown(e) {
+    if (e.button && e.button !== 0) return;
+    if (ignoreSelector && e.target.closest(ignoreSelector)) return;
+    const item = e.target.closest(itemSelector);
+    if (!item || listEl.querySelectorAll(itemSelector).length < 2) return;
+    pointerId = e.pointerId;
+    startX = e.clientX;
+    startY = e.clientY;
+    clearTimer();
+    pressTimer = setTimeout(() => {
+      pressTimer = 0;
+      startDrag(item, startX, startY);
+    }, holdMs);
+  }
+
+  function onPointerMove(e) {
+    if (pointerId === null || e.pointerId !== pointerId) return;
+    if (draggingEl) {
+      e.preventDefault();
+      moveGhost(e.clientX, e.clientY);
+      return;
+    }
+    if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
+      clearTimer();
+      pointerId = null;
+    }
+  }
+
+  function onPointerUp(e) {
+    if (pointerId === null || e.pointerId !== pointerId) return;
+    endDrag();
+  }
+
+  function onClickCapture(e) {
+    if (performance.now() < suppressClickUntil) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }
+
+  function onContextMenu(e) {
+    if (e.target.closest(itemSelector)) e.preventDefault();
+  }
+
+  listEl.addEventListener('pointerdown', onPointerDown);
+  listEl.addEventListener('pointermove', onPointerMove, {passive: false});
+  listEl.addEventListener('pointerup', onPointerUp);
+  listEl.addEventListener('pointercancel', onPointerUp);
+  listEl.addEventListener('click', onClickCapture, true);
+  listEl.addEventListener('contextmenu', onContextMenu);
+
+  return () => {
+    endDrag();
+    listEl.removeEventListener('pointerdown', onPointerDown);
+    listEl.removeEventListener('pointermove', onPointerMove);
+    listEl.removeEventListener('pointerup', onPointerUp);
+    listEl.removeEventListener('pointercancel', onPointerUp);
+    listEl.removeEventListener('click', onClickCapture, true);
+    listEl.removeEventListener('contextmenu', onContextMenu);
+  };
 }
 
 export function onLibraryChange(fn) {

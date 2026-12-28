@@ -2,7 +2,7 @@
 // Pure client-side Christmas party gift exchange wheel with derangement-preserving
 // chain & cycle state machine, deadlock swap protection, Canvas wheel animation,
 // and WebAudio tick / win SFX (zero camera permissions required).
-import {getSharedAudioContext, enablePlaybackAudioSession} from './sound.js?v=16';
+import {getSharedAudioContext, enablePlaybackAudioSession} from './sound.js?v=17';
 
 const TAU = Math.PI * 2;
 const MAX_GIFT_COUNT = 80;

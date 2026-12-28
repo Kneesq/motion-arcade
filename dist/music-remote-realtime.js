@@ -4,7 +4,7 @@
 //   2. Connects to channel `music-remote-${roomCode}` via @supabase/supabase-js Broadcast (when ESM CDN loads)
 //      or built-in zero-dependency Supabase Realtime Phoenix v1.0.0 WebSocket protocol fallback (exact same topic & envelope!).
 //   3. Mirrors broadcasts over same-origin BroadcastChannel (deduped by msgId) for instant multi-tab local testing.
-import {SUPABASE_URL as DEFAULT_SUPABASE_URL, SUPABASE_KEY as DEFAULT_SUPABASE_KEY} from './song-library.js?v=8';
+import {SUPABASE_URL as DEFAULT_SUPABASE_URL, SUPABASE_KEY as DEFAULT_SUPABASE_KEY} from './song-library.js?v=9';
 
 const SUPABASE_ESM_CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 

@@ -1,5 +1,5 @@
-// Shared 2-column (left-right) cloud song grid with "…" menu (Rename + 2-step Delete confirmation).
-import {renameSong, removeSong, getSongTrim, formatSongTime} from './song-library.js?v=8';
+// Shared 2-column (left-right) cloud song grid with "…" menu (Rename + 2-step Delete confirmation) and long-press drag-to-reorder.
+import {renameSong, removeSong, reorderSongs, attachLongPressReorder, getSongTrim, formatSongTime} from './song-library.js?v=9';
 
 export function mountSongListUI(container, callbacks = {}) {
   let songs = [];
@@ -233,6 +233,26 @@ export function mountSongListUI(container, callbacks = {}) {
 
   container.addEventListener('click', onClick);
   container.addEventListener('keydown', onKeydown);
+  const detachReorder = attachLongPressReorder(container, {
+    itemSelector: '.sl-item',
+    getId: el => el.querySelector('.sl-pick')?.dataset.pick || '',
+    ignoreSelector: '.sl-more, .sl-drawer',
+    onStart() {
+      if (openMenuId) {
+        openMenuId = '';
+        mode = '';
+        container.querySelectorAll('.sl-drawer').forEach(d => d.remove());
+        container.querySelectorAll('.sl-item.is-open').forEach(el => el.classList.remove('is-open'));
+      }
+    },
+    async onReorder(ids) {
+      const byId = new Map(songs.map(s => [s.id, s]));
+      songs = ids.map(id => byId.get(id)).filter(Boolean);
+      callbacks.onNotify?.('☁ 已保存新的歌单排序！');
+      await reorderSongs(ids);
+      callbacks.onReordered?.(ids);
+    }
+  });
 
   return {
     update(nextSongs, nextSelectedId) {
@@ -246,6 +266,7 @@ export function mountSongListUI(container, callbacks = {}) {
     },
     closeMenu,
     unmount() {
+      detachReorder();
       container.removeEventListener('click', onClick);
       container.removeEventListener('keydown', onKeydown);
       container.replaceChildren();

@@ -80,6 +80,20 @@
   display: grid;
   gap: 6px;
   min-width: 0;
+  transition: transform .14s ease, opacity .14s ease;
+}
+.sl-item.is-drag-placeholder {
+  opacity: .32;
+}
+.sl-item.is-dragging-ghost {
+  opacity: .96;
+  transform: scale(1.04);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .24);
+  border-radius: 9px;
+}
+.sl-grid.is-reordering, .sl-grid.is-reordering * {
+  touch-action: none !important;
+  cursor: grabbing !important;
 }
 .sl-item.is-open {
   grid-column: 1 / -1;
@@ -108,6 +122,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .sl-pick:hover {
   background: #e8eef6 !important;
