@@ -1,7 +1,7 @@
 // Cross-device cloud song library backed by Supabase Storage + Postgres,
 // with automatic local IndexedDB caching & offline fallback.
-const SUPABASE_URL = 'https://zohbwabkehyqdcwwoblf.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_exVrDA0ZjvvP38o0T_B7pA_EWe4WwfE';
+export const SUPABASE_URL = 'https://zohbwabkehyqdcwwoblf.supabase.co';
+export const SUPABASE_KEY = 'sb_publishable_exVrDA0ZjvvP38o0T_B7pA_EWe4WwfE';
 const BUCKET = 'songs';
 
 const dbName = 'motion-party-song-library';

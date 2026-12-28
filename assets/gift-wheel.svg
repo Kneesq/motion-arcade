@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <radialGradient id="gw-bg" cx="50%" cy="46%" r="68%">
+      <stop offset="0%" stop-color="#224433"/>
+      <stop offset="56%" stop-color="#11241b"/>
+      <stop offset="100%" stop-color="#09110d"/>
+    </radialGradient>
+    <radialGradient id="gw-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffd56b" stop-opacity="0.34"/>
+      <stop offset="65%" stop-color="#c82333" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gw-gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff0b5"/>
+      <stop offset="48%" stop-color="#f3be4f"/>
+      <stop offset="100%" stop-color="#b87b16"/>
+    </linearGradient>
+    <linearGradient id="gw-red" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#d42b3d"/>
+      <stop offset="100%" stop-color="#7c111e"/>
+    </linearGradient>
+    <linearGradient id="gw-green" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#246c49"/>
+      <stop offset="100%" stop-color="#103825"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="640" height="360" fill="url(#gw-bg)"/>
+  <circle cx="320" cy="184" r="190" fill="url(#gw-glow)"/>
+
+  <!-- Twinkling warm gold bokeh stars -->
+  <g fill="#ffe89c" opacity="0.65">
+    <circle cx="76" cy="64" r="3.5"/>
+    <circle cx="134" cy="42" r="2.2"/>
+    <circle cx="548" cy="58" r="3.8"/>
+    <circle cx="592" cy="108" r="2.4"/>
+    <circle cx="94" cy="292" r="2.6"/>
+    <circle cx="564" cy="274" r="3.2"/>
+    <path d="M168 92l3 8 8 3-8 3-3 8-3-8-8-3 8-3z"/>
+    <path d="M494 84l2.5 7 7 2.5-7 2.5-2.5 7-2.5-7-7-2.5 7-2.5z"/>
+  </g>
+
+  <!-- Left decorative gift box -->
+  <g transform="translate(68, 198) rotate(-7)">
+    <rect x="0" y="20" width="84" height="74" rx="10" fill="url(#gw-red)" stroke="#f5c969" stroke-width="2.5"/>
+    <rect x="-5" y="10" width="94" height="20" rx="6" fill="#b71e2f" stroke="#f5c969" stroke-width="2.5"/>
+    <rect x="34" y="10" width="16" height="84" fill="url(#gw-gold)"/>
+    <rect x="0" y="48" width="84" height="14" fill="url(#gw-gold)"/>
+    <ellipse cx="32" cy="6" rx="14" ry="8" fill="none" stroke="#ffd878" stroke-width="4"/>
+    <ellipse cx="52" cy="6" rx="14" ry="8" fill="none" stroke="#ffd878" stroke-width="4"/>
+  </g>
+
+  <!-- Right decorative gift box -->
+  <g transform="translate(486, 204) rotate(8)">
+    <rect x="0" y="18" width="80" height="70" rx="10" fill="url(#gw-green)" stroke="#f5c969" stroke-width="2.5"/>
+    <rect x="-5" y="8" width="90" height="18" rx="6" fill="#1d5b3d" stroke="#f5c969" stroke-width="2.5"/>
+    <rect x="33" y="8" width="14" height="80" fill="url(#gw-gold)"/>
+    <rect x="0" y="44" width="80" height="13" fill="url(#gw-gold)"/>
+    <ellipse cx="31" cy="4" rx="13" ry="7" fill="none" stroke="#ffd878" stroke-width="4"/>
+    <ellipse cx="49" cy="4" rx="13" ry="7" fill="none" stroke="#ffd878" stroke-width="4"/>
+  </g>
+
+  <!-- Center Gift Exchange Wheel -->
+  <g transform="translate(320, 186)">
+    <!-- Outer gold bezel -->
+    <circle r="134" fill="url(#gw-gold)"/>
+    <circle r="122" fill="#141815"/>
+
+    <!-- 8 wheel wedges -->
+    <path d="M0,0 L0,-118 A118,118 0 0,1 83.4,-83.4 Z" fill="url(#gw-red)"/>
+    <path d="M0,0 L83.4,-83.4 A118,118 0 0,1 118,0 Z" fill="url(#gw-green)"/>
+    <path d="M0,0 L118,0 A118,118 0 0,1 83.4,83.4 Z" fill="#9a192a"/>
+    <path d="M0,0 L83.4,83.4 A118,118 0 0,1 0,118 Z" fill="#1b5438"/>
+    <path d="M0,0 L0,118 A118,118 0 0,1 -83.4,83.4 Z" fill="url(#gw-red)"/>
+    <path d="M0,0 L-83.4,83.4 A118,118 0 0,1 -118,0 Z" fill="url(#gw-green)"/>
+    <path d="M0,0 L-118,0 A118,118 0 0,1 -83.4,-83.4 Z" fill="#9a192a"/>
+    <path d="M0,0 L-83.4,-83.4 A118,118 0 0,1 0,-118 Z" fill="#1b5438"/>
+
+    <!-- Divider spokes -->
+    <g stroke="#f5cb6c" stroke-width="2.2" opacity="0.85">
+      <line x1="0" y1="-118" x2="0" y2="118"/>
+      <line x1="-118" y1="0" x2="118" y2="0"/>
+      <line x1="-83.4" y1="-83.4" x2="83.4" y2="83.4"/>
+      <line x1="83.4" y1="-83.4" x2="-83.4" y2="83.4"/>
+    </g>
+
+    <!-- Wedge gift numbers -->
+    <g fill="#fff6da" font-family="system-ui, sans-serif" font-size="24" font-weight="900" text-anchor="middle" dominant-baseline="central">
+      <text x="33" y="-79">2</text>
+      <text x="80" y="-33">6</text>
+      <text x="80" y="34">9</text>
+      <text x="33" y="80">10</text>
+      <text x="-33" y="80">1</text>
+      <text x="-80" y="34">4</text>
+      <text x="-80" y="-33">7</text>
+      <text x="-33" y="-79">8</text>
+    </g>
+
+    <!-- Bezel fairy bulbs -->
+    <g fill="#fff8d6">
+      <circle cx="0" cy="-128" r="4"/>
+      <circle cx="64" cy="-111" r="4"/>
+      <circle cx="111" cy="-64" r="4"/>
+      <circle cx="128" cy="0" r="4"/>
+      <circle cx="111" cy="64" r="4"/>
+      <circle cx="64" cy="111" r="4"/>
+      <circle cx="0" cy="128" r="4"/>
+      <circle cx="-64" cy="111" r="4"/>
+      <circle cx="-111" cy="64" r="4"/>
+      <circle cx="-128" cy="0" r="4"/>
+      <circle cx="-111" cy="-64" r="4"/>
+      <circle cx="-64" cy="-111" r="4"/>
+    </g>
+
+    <!-- Center gold hub -->
+    <circle r="31" fill="url(#gw-gold)" stroke="#6c121e" stroke-width="3.5"/>
+    <circle r="21" fill="#8b1423"/>
+    <text x="0" y="1" fill="#fff2c2" font-family="system-ui, sans-serif" font-size="14" font-weight="900" text-anchor="middle" dominant-baseline="central">GIFT</text>
+
+    <!-- Top Pointer -->
+    <polygon points="0,-110 -18,-146 18,-146" fill="url(#gw-gold)" stroke="#5b0f18" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="0" cy="-136" r="5" fill="#9c1425"/>
+  </g>
+</svg>

@@ -394,9 +394,9 @@ h1, h2, h3, p {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .wall-card {
@@ -2170,8 +2170,8 @@ dialog .gesture-pip {
   }
   .game-wall {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-rows: repeat(4, minmax(0, 1fr));
-    gap: 8px;
+    grid-template-rows: repeat(5, minmax(0, 1fr));
+    gap: 7px;
   }
   .wall-card {
     padding: 8px 9px;

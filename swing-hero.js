@@ -219,23 +219,77 @@ function mergeGeometries(geos) {
   return merged;
 }
 
+// Winding-safe X-mirror for BufferGeometry so left/right asymmetric meshes NEVER use negative scale.x = -1
+function mirrorGeometryX(src) {
+  const geo = src.clone();
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) pos.setX(i, -pos.getX(i));
+  pos.needsUpdate = true;
+  if (geo.index) {
+    const idx = geo.index.array;
+    for (let i = 0; i < idx.length; i += 3) {
+      const tmp = idx[i + 1];
+      idx[i + 1] = idx[i + 2];
+      idx[i + 2] = tmp;
+    }
+    geo.index.needsUpdate = true;
+  } else {
+    for (let i = 0; i < pos.count; i += 3) {
+      for (const attrName of Object.keys(geo.attributes)) {
+        const attr = geo.attributes[attrName];
+        const sz = attr.itemSize;
+        for (let k = 0; k < sz; k++) {
+          const a = attr.array[(i + 1) * sz + k];
+          attr.array[(i + 1) * sz + k] = attr.array[(i + 2) * sz + k];
+          attr.array[(i + 2) * sz + k] = a;
+        }
+        attr.needsUpdate = true;
+      }
+    }
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Canonical 1:7.5 Athletic Superhero Skeleton & Segment Proportions (local rig units before uniform rootScale)
+//   Head height: 0.460 | Standing height: 3.420 (7.43 heads) | Leg ratio: 50.8% | Arm reach: 1.385
+export const HERO_RIG_PROPORTIONS = {
+  rootScale: 1.76,
+  pelvisY: -0.34,
+  spineY: 0.16,
+  chestY: 0.74,
+  neckY: 0.13,
+  headY: 0.13,
+  headHeight: 0.46,
+  shoulderX: 0.335,
+  upperArmLen: 0.58,
+  forearmLen: 0.52,
+  handLen: 0.285,
+  hipX: 0.148,
+  hipY: -0.03,
+  thighLen: 0.82,
+  calfLen: 0.80,
+  bootHeight: 0.116,
+  totalHeight: 3.42
+};
+
 // Sleek low-profile sculpted 3D Back Spider Emblem hugging the athletic upper-back curvature (1 draw call)
 function createBackSpiderGeometry() {
   const parts = [];
-  // Matches upperTorsoGeo surface (spine local origin y = -0.18; mid-back centered at local y = 0.44)
+  // Matches refined upperTorsoGeo surface (spine local origin y = -0.18; mid-back centered at local y = 0.42)
   const backZ = (x, y) => {
-    const dy = y - 0.44;
-    return 0.204 - x * x * 0.56 - dy * dy * 0.16;
+    const dy = y - 0.42;
+    return 0.198 - x * x * 0.58 - dy * dy * 0.18;
   };
 
-  const thorax = new THREE.SphereGeometry(0.032, 10, 8);
+  const thorax = new THREE.SphereGeometry(0.030, 10, 8);
   thorax.scale(0.84, 1.06, 0.36);
-  thorax.translate(0, 0.515, backZ(0, 0.515));
+  thorax.translate(0, 0.495, backZ(0, 0.495));
   parts.push(thorax);
 
-  const abdomen = new THREE.SphereGeometry(0.052, 10, 8);
-  abdomen.scale(0.68, 1.38, 0.36);
-  abdomen.translate(0, 0.405, backZ(0, 0.405));
+  const abdomen = new THREE.SphereGeometry(0.050, 10, 8);
+  abdomen.scale(0.68, 1.36, 0.36);
+  abdomen.translate(0, 0.390, backZ(0, 0.390));
   parts.push(abdomen);
 
   const up = new THREE.Vector3(0, 1, 0);
@@ -251,18 +305,18 @@ function createBackSpiderGeometry() {
   };
 
   const legDefs = [
-    [[0.018, 0.505], [0.070, 0.575], [0.114, 0.665]],
-    [[0.026, 0.482], [0.102, 0.525], [0.164, 0.585]],
-    [[0.028, 0.450], [0.110, 0.425], [0.156, 0.345]],
-    [[0.020, 0.418], [0.076, 0.345], [0.104, 0.245]]
+    [[0.017, 0.485], [0.066, 0.550], [0.108, 0.630]],
+    [[0.025, 0.464], [0.098, 0.504], [0.156, 0.558]],
+    [[0.026, 0.432], [0.105, 0.408], [0.148, 0.332]],
+    [[0.019, 0.402], [0.072, 0.332], [0.098, 0.238]]
   ];
   for (const side of [-1, 1]) {
     for (const [a, b, c] of legDefs) {
       const v0 = new THREE.Vector3(side * a[0], a[1], backZ(a[0], a[1]));
       const v1 = new THREE.Vector3(side * b[0], b[1], backZ(b[0], b[1]) + 0.004);
       const v2 = new THREE.Vector3(side * c[0], c[1], backZ(c[0], c[1]) + 0.001);
-      addLegSeg(v0, v1, 0.0115, 0.0098);
-      addLegSeg(v1, v2, 0.0098, 0.0062);
+      addLegSeg(v0, v1, 0.0110, 0.0094);
+      addLegSeg(v1, v2, 0.0094, 0.0058);
     }
   }
   return mergeGeometries(parts);
@@ -291,100 +345,102 @@ function createBraidedWebGeometry() {
   ]);
 }
 
-// Shared Athletic Geometry Pool built ONCE and reused across both P1/P2 heroes and all mirrored limbs/fingers.
-// Athletic ~1:7.6 human proportions (total standing height ~3.72 units):
-//   Head: 0.48 (1/7.75 H) | Neck+Torso+Pelvis: 1.26 (34%) | Legs+Boots: 1.98 (53% of height!)
-//   Natural shoulder half-width: 0.395 (no boxy shoulder pads!) | Tapered waist half-width: 0.240
+// Shared Athletic Geometry Pool built ONCE and reused across both P1/P2 heroes and all limbs/fingers.
+// Calibrated strictly to HERO_RIG_PROPORTIONS (~1:7.5 athletic human proportions, zero negative-scale mirroring!).
 export function createHeroGeometrySet() {
-  // 1. Sleek Athletic Pelvis & Sculpted Glutes (origin at pelvis center y = -0.34)
+  // 1. Sleek Athletic Pelvis & Sculpted Glutes (origin at pelvis bone y = -0.34)
   const pelvisGeo = createSmoothLoftedGeo([
-    {y: -0.18, rx: 0.095, rz: 0.090, oz: 0.006},
-    {y: -0.10, rx: 0.245, rz: 0.184, oz: 0.022, gluteSplit: 0.036},
-    {y:  0.02, rx: 0.282, rz: 0.204, oz: 0.030, gluteSplit: 0.046},
-    {y:  0.14, rx: 0.268, rz: 0.186, oz: 0.010, backGroove: 0.020},
-    {y:  0.22, rx: 0.238, rz: 0.168, oz: -0.002}
+    {y: -0.17, rx: 0.095, rz: 0.088, oz: 0.005},
+    {y: -0.09, rx: 0.248, rz: 0.178, oz: 0.020, gluteSplit: 0.034},
+    {y:  0.02, rx: 0.282, rz: 0.196, oz: 0.026, gluteSplit: 0.044},
+    {y:  0.14, rx: 0.264, rz: 0.180, oz: 0.008, backGroove: 0.020},
+    {y:  0.21, rx: 0.236, rz: 0.164, oz: -0.002}
   ], 28, 2);
 
-  // Slim flush sculpted waist belt contour (blends seamlessly over pelvis-spine transition, zero toy torus!)
+  // Slim flush sculpted waist belt contour (blends seamlessly over pelvis-spine transition)
   const beltGeo = createSmoothLoftedGeo([
-    {y:  0.115, rx: 0.276, rz: 0.194, oz: 0.012},
-    {y:  0.155, rx: 0.278, rz: 0.196, oz: 0.009},
-    {y:  0.195, rx: 0.260, rz: 0.184, oz: 0.004}
+    {y:  0.115, rx: 0.272, rz: 0.188, oz: 0.010},
+    {y:  0.155, rx: 0.274, rz: 0.190, oz: 0.007},
+    {y:  0.195, rx: 0.256, rz: 0.178, oz: 0.003}
   ], 28, 2);
 
-  // 2. Athletic V-Tapered Upper Torso (origin at spine pivot y = -0.18 -> extends to neck collar y = +0.98)
+  // 2. Athletic V-Tapered Upper Torso (origin at spine bone y = -0.18 -> compact collar at y = +0.88, shoulder line y = +0.74)
   const upperTorsoGeo = createSmoothLoftedGeo([
-    {y: -0.04, rx: 0.236, rz: 0.166, oz: 0.002},
-    {y:  0.12, rx: 0.242, rz: 0.172, oz: -0.004, backGroove: 0.026},                                  // tapered waist
-    {y:  0.30, rx: 0.295, rz: 0.194, oz: -0.010, backGroove: 0.034, latFlare: 0.014},                 // lower lats
-    {y:  0.50, rx: 0.368, rz: 0.214, oz: -0.012, backGroove: 0.038, scapula: 0.022, latFlare: 0.018}, // athletic V-lats
-    {y:  0.68, rx: 0.402, rz: 0.218, oz: -0.006, backGroove: 0.036, scapula: 0.034, frontBulge: 0.032}, // scapulae & chest
-    {y:  0.79, rx: 0.388, rz: 0.198, oz:  0.002, backGroove: 0.018, scapula: 0.016},                  // smooth clavicle / shoulder bed
-    {y:  0.90, rx: 0.236, rz: 0.154, oz:  0.006, backGroove: 0.010},                                  // smooth trapezius slope
-    {y:  0.99, rx: 0.108, rz: 0.110, oz:  0.004}                                                      // slender athletic neck base
+    {y: -0.04, rx: 0.234, rz: 0.162, oz: 0.002},
+    {y:  0.12, rx: 0.240, rz: 0.168, oz: -0.004, backGroove: 0.024},                                  // tapered waist
+    {y:  0.29, rx: 0.292, rz: 0.188, oz: -0.009, backGroove: 0.032, latFlare: 0.013},                 // lower lats
+    {y:  0.48, rx: 0.362, rz: 0.208, oz: -0.011, backGroove: 0.036, scapula: 0.022, latFlare: 0.016}, // athletic V-lats
+    {y:  0.64, rx: 0.388, rz: 0.210, oz: -0.006, backGroove: 0.032, scapula: 0.030, frontBulge: 0.030}, // scapulae & chest
+    {y:  0.74, rx: 0.368, rz: 0.188, oz:  0.001, backGroove: 0.016, scapula: 0.014},                  // clavicle / shoulder line
+    {y:  0.82, rx: 0.215, rz: 0.144, oz:  0.004, backGroove: 0.008},                                  // compact trapezius slope
+    {y:  0.89, rx: 0.104, rz: 0.106, oz:  0.003}                                                      // slender athletic neck base
   ], 32, 3);
 
   const backSpiderGeo = createBackSpiderGeometry();
 
-  // 3. Slender Athletic Neck & Realistic 1:7.6 Human Head/Mask + Recessed 3D Spider Lenses
+  // 3. Compact Athletic Neck & Realistic 1:7.5 Human Head/Mask + Winding-Safe Mirrored 3D Spider Lenses
   const neckGeo = createSmoothLoftedGeo([
-    {y: -0.04, rx: 0.114, rz: 0.114, oz: 0.004},
-    {y:  0.09, rx: 0.092, rz: 0.098, oz: 0.000},
-    {y:  0.20, rx: 0.096, rz: 0.104, oz: -0.004}
+    {y: -0.04, rx: 0.108, rz: 0.108, oz: 0.003},
+    {y:  0.06, rx: 0.088, rz: 0.094, oz: 0.000},
+    {y:  0.15, rx: 0.092, rz: 0.098, oz: -0.003}
   ], 18, 2);
 
   const headGeo = createSmoothLoftedGeo([
-    {y: -0.03, rx: 0.090, rz: 0.104, oz: -0.012}, // chin / jaw base
-    {y:  0.05, rx: 0.132, rz: 0.156, oz: -0.016}, // jawline
-    {y:  0.15, rx: 0.160, rz: 0.186, oz: -0.005}, // cheekbones / lower occiput
-    {y:  0.27, rx: 0.168, rz: 0.198, oz:  0.008}, // cranium / parietal
-    {y:  0.37, rx: 0.138, rz: 0.158, oz:  0.006}, // upper crown
-    {y:  0.43, rx: 0.068, rz: 0.078, oz:  0.002}, // crown dome
-    {y:  0.455, rx: 0.005, rz: 0.005, oz: 0.000}
+    {y: -0.025, rx: 0.086, rz: 0.098, oz: -0.011}, // chin / jaw base
+    {y:  0.050, rx: 0.128, rz: 0.150, oz: -0.015}, // jawline
+    {y:  0.145, rx: 0.154, rz: 0.178, oz: -0.004}, // cheekbones / lower occiput
+    {y:  0.260, rx: 0.162, rz: 0.190, oz:  0.007}, // cranium / parietal
+    {y:  0.355, rx: 0.132, rz: 0.152, oz:  0.005}, // upper crown
+    {y:  0.412, rx: 0.064, rz: 0.074, oz:  0.002}, // crown dome
+    {y:  0.435, rx: 0.005, rz: 0.005, oz:  0.000}
   ], 24, 3);
 
   const eyeShape = new THREE.Shape();
-  eyeShape.moveTo(-0.044, -0.010);
-  eyeShape.quadraticCurveTo(-0.004, 0.038, 0.048, 0.022);
-  eyeShape.quadraticCurveTo(0.024, -0.030, -0.044, -0.010);
-  const eyeFrameGeo = new THREE.ExtrudeGeometry(eyeShape, {depth: 0.012, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2});
+  eyeShape.moveTo(-0.042, -0.009);
+  eyeShape.quadraticCurveTo(-0.004, 0.036, 0.046, 0.021);
+  eyeShape.quadraticCurveTo(0.023, -0.028, -0.042, -0.009);
+  const eyeFrameGeo = new THREE.ExtrudeGeometry(eyeShape, {depth: 0.011, bevelEnabled: true, bevelThickness: 0.0035, bevelSize: 0.0035, bevelSegments: 2});
   eyeFrameGeo.center();
-  const eyeLensGeo = new THREE.ExtrudeGeometry(eyeShape, {depth: 0.010, bevelEnabled: false});
+  const eyeLensGeo = new THREE.ExtrudeGeometry(eyeShape, {depth: 0.009, bevelEnabled: false});
   eyeLensGeo.center();
   eyeLensGeo.scale(0.76, 0.72, 1.0);
+  const eyeFrameLeftGeo = mirrorGeometryX(eyeFrameGeo);
+  const eyeLensLeftGeo = mirrorGeometryX(eyeLensGeo);
 
-  // 4. Overlapping Rounded/Capsule Arms embedded deeply inside the deltoid shoulder sphere (zero seam at any angle!)
+  // 4. Anatomically Proportioned Overlapping Capsule Arms (upperArmLen = 0.58, forearmLen = 0.52)
   const upperArmGeo = createSmoothLoftedGeo([
-    {y: -0.14, rx: 0.062, rz: 0.062},             // deep rounded core inside deltoid shoulder sphere
-    {y: -0.04, rx: 0.134, rz: 0.134},             // full flush deltoid root matching shoulder sphere
-    {y:  0.08, rx: 0.132, rz: 0.130},             // smooth deltoid taper into upper arm
-    {y:  0.22, rx: 0.114, rz: 0.116},             // upper bicep/tricep
-    {y:  0.40, rx: 0.102, rz: 0.106, oz: 0.008},  // athletic mid bicep/tricep
-    {y:  0.58, rx: 0.084, rz: 0.088},             // above elbow
-    {y:  0.68, rx: 0.078, rz: 0.080},             // elbow center
-    {y:  0.74, rx: 0.044, rz: 0.044}              // rounded overlap dome inside elbow sphere
+    {y: -0.11, rx: 0.056, rz: 0.056},             // deep rounded core inside deltoid shoulder sphere
+    {y: -0.03, rx: 0.122, rz: 0.122},             // flush deltoid root matching shoulder sphere
+    {y:  0.07, rx: 0.120, rz: 0.118},             // smooth deltoid taper
+    {y:  0.19, rx: 0.104, rz: 0.106},             // upper bicep/tricep
+    {y:  0.34, rx: 0.094, rz: 0.098, oz: 0.007},  // athletic mid bicep/tricep
+    {y:  0.49, rx: 0.078, rz: 0.082},             // above elbow
+    {y:  0.58, rx: 0.073, rz: 0.075},             // elbow center (matches HERO_RIG_PROPORTIONS.upperArmLen)
+    {y:  0.64, rx: 0.042, rz: 0.042}              // rounded overlap dome inside elbow sphere
   ], 22, 2);
+  const upperArmLeftGeo = mirrorGeometryX(upperArmGeo);
 
   const forearmGeo = createSmoothLoftedGeo([
-    {y: -0.06, rx: 0.044, rz: 0.044},             // rounded overlap dome inside elbow sphere
-    {y:  0.02, rx: 0.080, rz: 0.082},             // elbow junction
-    {y:  0.18, rx: 0.094, rz: 0.092, oz: 0.006},  // sculpted brachioradialis swell
-    {y:  0.42, rx: 0.072, rz: 0.068},             // slender lower forearm
-    {y:  0.60, rx: 0.056, rz: 0.050},             // slim wrist
-    {y:  0.65, rx: 0.036, rz: 0.032}              // rounded wrist cap
+    {y: -0.055, rx: 0.042, rz: 0.042},            // rounded overlap dome inside elbow sphere
+    {y:  0.015, rx: 0.075, rz: 0.077},            // elbow junction
+    {y:  0.150, rx: 0.087, rz: 0.085, oz: 0.005}, // sculpted brachioradialis swell
+    {y:  0.350, rx: 0.066, rz: 0.062},            // slender lower forearm
+    {y:  0.505, rx: 0.052, rz: 0.046},            // slim wrist
+    {y:  0.555, rx: 0.034, rz: 0.030}             // rounded wrist cap
   ], 20, 2);
 
-  // Low-profile brushed alloy web-shooter wrist cuff (sleek tactical fit, not chunky white rings)
-  const cuffCoreGeo = new THREE.CylinderGeometry(0.060, 0.064, 0.095, 16);
-  const cuffRingGeo = new THREE.CylinderGeometry(0.065, 0.068, 0.024, 16);
-  const cuffNozzleGeo = new THREE.BoxGeometry(0.024, 0.056, 0.024);
+  // Low-profile brushed alloy web-shooter wrist cuff
+  const cuffCoreGeo = new THREE.CylinderGeometry(0.056, 0.060, 0.086, 16);
+  const cuffRingGeo = new THREE.CylinderGeometry(0.061, 0.064, 0.022, 16);
+  const cuffNozzleGeo = new THREE.BoxGeometry(0.022, 0.050, 0.022);
 
+  // Unit-scale anatomical palm (baked directly to size so hand Bone stays strictly scale(1,1,1)!)
   const palmGeo = createSmoothLoftedGeo([
-    {y: -0.02, rx: 0.048, rz: 0.034},
-    {y:  0.04, rx: 0.068, rz: 0.034},
-    {y:  0.10, rx: 0.074, rz: 0.028},
-    {y:  0.14, rx: 0.066, rz: 0.022},
-    {y:  0.155, rx: 0.034, rz: 0.012}
+    {y: -0.020, rx: 0.046, rz: 0.031},
+    {y:  0.038, rx: 0.065, rz: 0.031},
+    {y:  0.095, rx: 0.070, rz: 0.026},
+    {y:  0.132, rx: 0.062, rz: 0.020},
+    {y:  0.146, rx: 0.032, rz: 0.011}
   ], 14, 2);
 
   // Reusable unit finger phalanges (all 20 segments share 2 tiny geometries)
@@ -393,40 +449,40 @@ export function createHeroGeometrySet() {
   const fingerDistGeo = new THREE.CylinderGeometry(0.48, 0.84, 1.0, 7);
   fingerDistGeo.translate(0, 0.48, 0);
 
-  // 5. Longer Athletic Overlapping Capsule-Loft Legs (total leg length ~1.98 = 53% of total height!)
+  // 5. Balanced Athletic Overlapping Capsule-Loft Legs (thighLen = 0.82, calfLen = 0.80 -> 50.8% of total height!)
   const thighGeo = createSmoothLoftedGeo([
-    {y:  0.14, rx: 0.066, rz: 0.070},             // rounded cap inside spherical hip joint
-    {y:  0.03, rx: 0.146, rz: 0.156, oz: 0.008},  // seamless upper hip/glute blend
-    {y: -0.14, rx: 0.154, rz: 0.164, oz: 0.012},  // athletic quad/hamstring peak
-    {y: -0.44, rx: 0.134, rz: 0.144, oz: 0.006},  // sculpted mid-thigh taper
-    {y: -0.74, rx: 0.104, rz: 0.112},             // lower thigh above knee
-    {y: -0.92, rx: 0.092, rz: 0.098},             // knee center
-    {y: -1.00, rx: 0.052, rz: 0.056}              // rounded dome inside spherical knee cap
+    {y:  0.12, rx: 0.062, rz: 0.066},             // rounded cap inside spherical hip joint
+    {y:  0.02, rx: 0.136, rz: 0.146, oz: 0.007},  // seamless upper hip/glute blend
+    {y: -0.13, rx: 0.142, rz: 0.152, oz: 0.010},  // athletic quad/hamstring peak (clean inner-thigh separation)
+    {y: -0.40, rx: 0.124, rz: 0.134, oz: 0.005},  // sculpted mid-thigh taper
+    {y: -0.66, rx: 0.098, rz: 0.106},             // lower thigh above knee
+    {y: -0.82, rx: 0.086, rz: 0.092},             // knee center (matches HERO_RIG_PROPORTIONS.thighLen)
+    {y: -0.89, rx: 0.048, rz: 0.052}              // rounded dome inside spherical knee cap
   ], 22, 2);
 
   const calfGeo = createSmoothLoftedGeo([
-    {y:  0.08, rx: 0.052, rz: 0.056},             // rounded dome inside spherical knee cap
-    {y: -0.02, rx: 0.092, rz: 0.098},             // smooth knee overlap
-    {y: -0.20, rx: 0.114, rz: 0.126, oz: 0.024},  // sculpted gastrocnemius calf peak
-    {y: -0.46, rx: 0.096, rz: 0.104, oz: 0.014},  // sleek lower calf taper
-    {y: -0.74, rx: 0.068, rz: 0.076, oz: 0.003},  // slender Achilles tendon
-    {y: -0.92, rx: 0.064, rz: 0.072, oz: 0.005},  // ankle joint
-    {y: -0.98, rx: 0.044, rz: 0.050, oz: 0.006}   // rounded overlap inside ankle
+    {y:  0.07, rx: 0.048, rz: 0.052},             // rounded dome inside spherical knee cap
+    {y: -0.02, rx: 0.086, rz: 0.092},             // smooth knee overlap
+    {y: -0.18, rx: 0.106, rz: 0.118, oz: 0.022},  // sculpted gastrocnemius calf peak
+    {y: -0.40, rx: 0.090, rz: 0.098, oz: 0.012},  // sleek lower calf taper
+    {y: -0.65, rx: 0.064, rz: 0.072, oz: 0.003},  // slender Achilles tendon
+    {y: -0.80, rx: 0.060, rz: 0.068, oz: 0.004},  // ankle joint (matches HERO_RIG_PROPORTIONS.calfLen)
+    {y: -0.86, rx: 0.042, rz: 0.048, oz: 0.005}   // rounded overlap inside ankle
   ], 22, 2);
 
-  // Sleek Contoured Anatomical Boot (no bulky blocky collar; smooth arch, heel & rounded toe)
+  // Sleek Contoured Anatomical Boot (smooth arch, heel & rounded toe)
   const bootGeo = createSmoothLoftedGeo([
-    {y: -0.10, rx: 0.062, rz: 0.132, oz: -0.064},
-    {y: -0.05, rx: 0.074, rz: 0.154, oz: -0.068},
-    {y:  0.01, rx: 0.070, rz: 0.128, oz: -0.048},
-    {y:  0.06, rx: 0.058, rz: 0.086, oz: -0.022},
-    {y:  0.09, rx: 0.032, rz: 0.046, oz: -0.010}
+    {y: -0.100, rx: 0.058, rz: 0.126, oz: -0.060},
+    {y: -0.050, rx: 0.070, rz: 0.146, oz: -0.064},
+    {y:  0.010, rx: 0.066, rz: 0.122, oz: -0.046},
+    {y:  0.058, rx: 0.054, rz: 0.082, oz: -0.020},
+    {y:  0.086, rx: 0.030, rz: 0.044, oz: -0.009}
   ], 16, 2);
 
   const soleGeo = createSmoothLoftedGeo([
-    {y: -0.116, rx: 0.056, rz: 0.126, oz: -0.066},
-    {y: -0.098, rx: 0.066, rz: 0.140, oz: -0.066},
-    {y: -0.088, rx: 0.056, rz: 0.122, oz: -0.064}
+    {y: -0.116, rx: 0.052, rz: 0.120, oz: -0.062},
+    {y: -0.098, rx: 0.062, rz: 0.134, oz: -0.062},
+    {y: -0.088, rx: 0.052, rz: 0.116, oz: -0.060}
   ], 14, 1);
 
   const jointCapGeo = new THREE.SphereGeometry(1, 18, 14);
@@ -435,8 +491,8 @@ export function createHeroGeometrySet() {
   return {
     pelvisGeo, beltGeo,
     upperTorsoGeo, backSpiderGeo,
-    neckGeo, headGeo, eyeFrameGeo, eyeLensGeo,
-    upperArmGeo, forearmGeo, cuffCoreGeo, cuffRingGeo, cuffNozzleGeo,
+    neckGeo, headGeo, eyeFrameGeo, eyeLensGeo, eyeFrameLeftGeo, eyeLensLeftGeo,
+    upperArmGeo, upperArmLeftGeo, forearmGeo, cuffCoreGeo, cuffRingGeo, cuffNozzleGeo,
     palmGeo, fingerProxGeo, fingerDistGeo,
     thighGeo, calfGeo, bootGeo, soleGeo,
     jointCapGeo, ropeGeo
@@ -966,6 +1022,7 @@ export function createHeroMesh(heroIdx, anisotropy = 4, sharedGeos = null) {
   const isP1 = heroIdx === 0;
   const g = sharedGeos || createHeroGeometrySet();
   const m = createHeroMaterialSet(isP1, anisotropy);
+  const P = HERO_RIG_PROPORTIONS;
 
   // Enable castShadow strictly on primary body meshes (pelvis, torso, head, upper arms, thighs) for ~60fps
   const makeMesh = (geo, mat, castShadow = false) => {
@@ -974,110 +1031,107 @@ export function createHeroMesh(heroIdx, anisotropy = 4, sharedGeos = null) {
     return mesh;
   };
 
+  // True THREE.Bone + THREE.Skeleton hierarchy: every articulated Bone keeps unit scale (1,1,1) so rotations never shear/stretch child limbs!
+  const bones = [];
+  const makeBone = (name, x = 0, y = 0, z = 0) => {
+    const b = new THREE.Bone();
+    b.name = name;
+    b.position.set(x, y, z);
+    bones.push(b);
+    return b;
+  };
+
   const root = new THREE.Group();
 
-  // 1. Sleek Athletic Pelvis + Flush Sculpted Waist Belt (no chunky rings or clasps)
-  const pelvis = new THREE.Group();
-  pelvis.position.set(0, -0.34, 0);
+  // 1. Sleek Athletic Pelvis Bone + Flush Sculpted Waist Belt
+  const pelvis = makeBone('pelvis', 0, P.pelvisY, 0);
   pelvis.add(makeMesh(g.pelvisGeo, m.navyMat, true));
   pelvis.add(makeMesh(g.beltGeo, m.redMat, false));
   root.add(pelvis);
 
-  // 2. Articulated Spine + Chest (pivots smoothly inside the sculpted waist belt!)
-  const spine = new THREE.Group();
-  spine.position.set(0, 0.16, 0); // World y = -0.18
+  // 2. Articulated Spine + Chest Bones (locked strictly to upperTorsoGeo shoulder line)
+  const spine = makeBone('spine', 0, P.spineY, 0);
   spine.add(makeMesh(g.upperTorsoGeo, m.torsoMat, true));
   spine.add(makeMesh(g.backSpiderGeo, m.emblemMat, false));
 
-  const chest = new THREE.Group();
-  chest.position.set(0, 0.76, 0); // Locked cleanly to upperTorsoGeo shoulder line (no independent drift!)
+  const chest = makeBone('chest', 0, P.chestY, 0);
   spine.add(chest);
   pelvis.add(spine);
 
-  // 3. Slender Athletic Neck & Realistic 1:7.6 Head/Mask with 3D Eye Lenses
-  const neck = new THREE.Group();
-  neck.position.set(0, 0.22, 0); // World y = +0.80
+  // 3. Compact Athletic Neck & Realistic 1:7.5 Head/Mask Bones + Winding-Safe 3D Eye Lenses (no negative scale!)
+  const neck = makeBone('neck', 0, P.neckY, 0);
   neck.add(makeMesh(g.neckGeo, m.redMat, false));
 
-  const head = new THREE.Group();
-  head.position.set(0, 0.18, 0); // World y = +0.98
+  const head = makeBone('head', 0, P.headY, 0);
   head.add(makeMesh(g.headGeo, m.redMat, true));
 
   for (const side of [-1, 1]) {
     const eyeGrp = new THREE.Group();
-    eyeGrp.position.set(side * 0.060, 0.195, -0.175);
+    eyeGrp.position.set(side * 0.058, 0.186, -0.168);
     eyeGrp.rotation.set(-0.08, side * -0.32, side * 0.25);
-    const frame = makeMesh(g.eyeFrameGeo, m.trimMat, false);
-    const lens = makeMesh(g.eyeLensGeo, m.lensMat, false);
+    const frame = makeMesh(side < 0 ? g.eyeFrameLeftGeo : g.eyeFrameGeo, m.trimMat, false);
+    const lens = makeMesh(side < 0 ? g.eyeLensLeftGeo : g.eyeLensGeo, m.lensMat, false);
     lens.position.z = -0.006;
-    if (side < 0) {
-      frame.scale.x = -1;
-      lens.scale.x = -1;
-    }
     eyeGrp.add(frame, lens);
     head.add(eyeGrp);
   }
   neck.add(head);
   chest.add(neck);
 
-  // 4. Seamless Articulated Capsule Arms with Embedded Overlapping Deltoid Spheres (zero shoulder seam at ANY angle!)
+  // 4. Anatomically Proportioned Arm Bones with Winding-Safe Mirrored Left Sleeve & Inward-Curling Fingers (-Z toward palm!)
   const fingerSpecs = [
-    [-0.068, 0.056, 0.058, 0.048, -0.72, 0.24, 0.34, 0.016], // thumb
-    [-0.048, 0.126, 0.082, 0.068, -0.26, 0.18, 0.30, 0.014], // index
-    [-0.014, 0.136, 0.092, 0.074, -0.05, 0.26, 0.40, 0.015], // middle
-    [ 0.020, 0.130, 0.084, 0.066,  0.15, 0.28, 0.40, 0.014], // ring
-    [ 0.052, 0.116, 0.068, 0.054,  0.38, 0.22, 0.32, 0.012]  // pinky
+    [-0.064, 0.052, 0.054, 0.044, -0.72, -0.22, -0.30, 0.015], // thumb
+    [-0.045, 0.120, 0.076, 0.062, -0.24, -0.18, -0.28, 0.013], // index
+    [-0.013, 0.130, 0.086, 0.068, -0.04, -0.24, -0.36, 0.014], // middle
+    [ 0.019, 0.124, 0.078, 0.062,  0.14, -0.26, -0.36, 0.013], // ring
+    [ 0.049, 0.110, 0.064, 0.050,  0.34, -0.20, -0.28, 0.011]  // pinky
   ];
 
   const makeArm = side => {
-    const pivot = new THREE.Group();
-    // Seated halfway inside the upper torso/clavicle edge (rx ~0.395) so raised overhead arms stay 100% cohesive!
-    pivot.position.set(side * 0.322, 0.0, -0.004);
+    const prefix = side < 0 ? 'left' : 'right';
+    const pivot = makeBone(`${prefix}Shoulder`, side * P.shoulderX, 0.0, -0.004);
 
-    // Sculpted overlapping deltoid shoulder sphere embedded halfway into both upper torso & upper arm capsule
+    // Sculpted overlapping deltoid shoulder sphere matched snugly to upperTorsoGeo & upperArmGeo
     const shoulderSphere = makeMesh(g.jointCapGeo, m.redMat, false);
-    shoulderSphere.scale.set(0.148, 0.142, 0.146);
+    shoulderSphere.scale.set(0.128, 0.124, 0.128);
     shoulderSphere.position.set(0, 0, 0);
     pivot.add(shoulderSphere);
 
-    // Subtle clavicle/trapezius bridge cap attached to chest (stays anchored seamlessly across shoulder top)
+    // Compact clavicle/trapezius bridge tucked smoothly along upper shoulder slope
     const trapBridge = makeMesh(g.jointCapGeo, m.redMat, false);
-    trapBridge.scale.set(0.146, 0.124, 0.138);
-    trapBridge.position.set(side * 0.265, 0.025, -0.004);
+    trapBridge.scale.set(0.114, 0.100, 0.112);
+    trapBridge.position.set(side * 0.255, 0.018, -0.004);
     chest.add(trapBridge);
 
-    const upperArm = makeMesh(g.upperArmGeo, m.sleeveMat, true);
-    if (side < 0) upperArm.scale.x = -1;
+    // Winding-safe mirrored left sleeve geometry (strictly positive scale (1,1,1) -> clean PBR normals!)
+    const upperArm = makeMesh(side < 0 ? g.upperArmLeftGeo : g.upperArmGeo, m.sleeveMat, true);
     pivot.add(upperArm);
 
-    const elbow = new THREE.Group();
-    elbow.position.set(0, 0.675, 0);
+    const elbow = makeBone(`${prefix}Elbow`, 0, P.upperArmLen, 0);
     const elbowCap = makeMesh(g.jointCapGeo, m.redMat, false);
-    elbowCap.scale.set(0.084, 0.084, 0.086);
+    elbowCap.scale.set(0.078, 0.078, 0.080);
     elbow.add(elbowCap);
     elbow.add(makeMesh(g.forearmGeo, m.redMat, false));
 
     // Low-profile brushed tactical alloy web-shooter wrist cuff
     const cuffCore = makeMesh(g.cuffCoreGeo, m.trimMat, false);
-    cuffCore.position.set(0, 0.545, 0);
+    cuffCore.position.set(0, 0.445, 0);
     const cuffR1 = makeMesh(g.cuffRingGeo, m.metalMat, false);
-    cuffR1.position.set(0, 0.515, 0);
+    cuffR1.position.set(0, 0.418, 0);
     const cuffR2 = makeMesh(g.cuffRingGeo, m.metalMat, false);
     cuffR2.scale.set(0.94, 0.88, 0.94);
-    cuffR2.position.set(0, 0.562, 0);
+    cuffR2.position.set(0, 0.460, 0);
     const nozzle = makeMesh(g.cuffNozzleGeo, m.metalMat, false);
-    nozzle.position.set(0, 0.565, -0.058);
+    nozzle.position.set(0, 0.464, -0.052);
     elbow.add(cuffCore, cuffR1, cuffR2, nozzle);
 
     // Exact wrist/palm web attachment point so white silk webs stay crisp & glued to wrists/palms!
     const wristAnchor = new THREE.Object3D();
-    wristAnchor.position.set(0, 0.625, -0.028);
+    wristAnchor.position.set(0, 0.515, -0.025);
     elbow.add(wristAnchor);
 
-    // Sculpted palm + 5 articulated 2-segment curved fingers
-    const hand = new THREE.Group();
-    hand.position.set(0, 0.635, 0);
-    hand.scale.setScalar(1.12);
+    // Sculpted palm + 5 articulated 2-segment inward-curling fingers (unit Bone scale = 1.0!)
+    const hand = makeBone(`${prefix}Hand`, 0, P.forearmLen, 0);
     hand.add(makeMesh(g.palmGeo, m.redMat, false));
 
     for (const [fx, fy, l1, l2, rz, c1, c2, rad] of fingerSpecs) {
@@ -1106,29 +1160,27 @@ export function createHeroMesh(heroIdx, anisotropy = 4, sharedGeos = null) {
   const leftArm = makeArm(-1);
   const rightArm = makeArm(1);
 
-  // 5. Longer Athletic Overlapping Capsule Legs with Spherical Hip & Knee Joint Caps
+  // 5. Balanced Athletic Leg Bones with Clean Inner-Thigh Separation & Concentric Hip/Knee/Ankle Caps
   const makeLeg = side => {
-    const hip = new THREE.Group();
-    hip.position.set(side * 0.132, -0.02, 0.008); // Relative to pelvis -> World y = -0.36
+    const prefix = side < 0 ? 'left' : 'right';
+    const hip = makeBone(`${prefix}Hip`, side * P.hipX, P.hipY, 0.006);
 
     const hipCap = makeMesh(g.jointCapGeo, m.navyMat, false);
-    hipCap.scale.set(0.148, 0.148, 0.156);
-    hipCap.position.set(0, 0.01, 0.008);
+    hipCap.scale.set(0.138, 0.138, 0.146);
+    hipCap.position.set(0, 0.01, 0.006);
     hip.add(hipCap);
     hip.add(makeMesh(g.thighGeo, m.navyMat, true));
 
-    const knee = new THREE.Group();
-    knee.position.set(0, -0.92, 0.0);
+    const knee = makeBone(`${prefix}Knee`, 0, -P.thighLen, 0.0);
     const kneeCap = makeMesh(g.jointCapGeo, m.navyMat, false);
-    kneeCap.scale.set(0.095, 0.096, 0.102);
+    kneeCap.scale.set(0.088, 0.089, 0.094);
     knee.add(kneeCap);
     // Cohesive calf texture transitions seamlessly from navy upper knee into webbed crimson shin/boot!
     knee.add(makeMesh(g.calfGeo, m.calfMat, false));
 
-    const ankle = new THREE.Group();
-    ankle.position.set(0, -0.92, 0.0);
+    const ankle = makeBone(`${prefix}Ankle`, 0, -P.calfLen, 0.0);
     const ankleCap = makeMesh(g.jointCapGeo, m.redMat, false);
-    ankleCap.scale.set(0.064, 0.064, 0.072);
+    ankleCap.scale.set(0.060, 0.060, 0.068);
     ankle.add(ankleCap);
     ankle.add(makeMesh(g.bootGeo, m.redMat, false));
     ankle.add(makeMesh(g.soleGeo, m.soleMat, false));
@@ -1147,7 +1199,9 @@ export function createHeroMesh(heroIdx, anisotropy = 4, sharedGeos = null) {
   leftRopeMesh.visible = false;
   rightRopeMesh.visible = false;
 
-  root.scale.setScalar(1.68);
+  root.scale.setScalar(P.rootScale);
+  root.updateMatrixWorld(true);
+  const skeleton = new THREE.Skeleton(bones);
 
   const anim = {
     initialized: false,
@@ -1168,6 +1222,8 @@ export function createHeroMesh(heroIdx, anisotropy = 4, sharedGeos = null) {
 
   return {
     root,
+    skeleton,
+    bones,
     pelvis,
     spine,
     chest,
@@ -1196,8 +1252,8 @@ function dampRot(rot, tx, ty, tz, rate, dt) {
 }
 
 // Dynamic Airborne/Gliding & Swinging Pose Blending:
-// Slight natural forward torso lean, bent athletic elbows (no stiff T-pose/straight sticks),
-// flight-aligned wrists/hands, and dynamically staggered mid-air legs with staggered follow-through.
+// Slight natural forward torso lean, anatomically forward-flexed athletic elbows (no backward hyperextension!),
+// flight-aligned wrists/hands, and dynamically staggered mid-air legs with smooth follow-through.
 export function updateHeroPose(hm, hr, g, twoP, canyonHalfW, heroZ, tmpA, tmpB, tmpDir, tmpUp) {
   if (!hr || hr.crashed) {
     hm.root.visible = false;
@@ -1294,7 +1350,7 @@ export function updateHeroPose(hm, hr, g, twoP, canyonHalfW, heroZ, tmpA, tmpB, 
   const rootRoll = -bank * (0.35 * wI + 0.72 * wM + 0.64 * wJ + 0.68 * wD + 0.88 * wS) + windFlutter * 0.35 * wD;
   dampRot(hm.root.rotation, rootPitch, rootYaw, rootRoll, 11.5, dt);
 
-  // 2. Pelvis Counter-Tilt + Agile Spine Forward Curve/Twist + Chest Breathing
+  // 2. Pelvis Counter-Tilt + Agile Spine Forward Curve/Twist + Chest Lock
   const pelvisPitch = wI * 0.08 + wJ * -0.06 + wD * 0.12 + wS * (0.04 + a.vyImpulse * 0.20);
   const pelvisRoll = bank * 0.14 + webBias * 0.08 * wS;
   dampRot(hm.pelvis.rotation, pelvisPitch, -webBias * 0.06 * wS, pelvisRoll, 10.5, dt);
@@ -1319,44 +1375,44 @@ export function updateHeroPose(hm, hr, g, twoP, canyonHalfW, heroZ, tmpA, tmpB, 
   dampRot(hm.neck.rotation, neckPitch, headYaw * 0.45, headRoll * 0.4, 10.5, dt);
   dampRot(hm.head.rotation, neckPitch * 0.45 - 0.05, headYaw * 0.55, headRoll * 0.6, 11.5, dt);
 
-  // 4. Raised Energetic V-Shaped Overhead Arms (matching IMG_6785.jpeg!) — no stiff downward/outward T-pose!
+  // 4. Raised Energetic V-Shaped Overhead Arms with Anatomically Correct Forward (-Z) Elbow Flexion!
   const updateArm = (arm, side, wWeb, recoil, otherWeb) => {
     const singleCounter = otherWeb * (1 - wWeb);
     // Airborne/flying/gliding free arms stay energetic and swept gracefully upward-outward (not stiff T-pose)
     const freePitch =
-      wI * 0.30 +
+      wI * 0.28 +
       wM * (-0.18 + windFlutter) +
       wJ * (-0.30 - 0.05 * side) +
-      wD * (0.48 + diveMag * 0.12 + windFlutter) +
-      singleCounter * 0.34;
+      wD * (0.44 + diveMag * 0.12 + windFlutter) +
+      singleCounter * 0.32;
     const freeYaw = side * (wI * 0.12 + wM * -0.10 + wJ * -0.16 + singleCounter * -0.18);
     const freeRoll = side * (
-      wI * -2.45 +
-      wM * -1.18 +
-      wJ * -0.96 +
-      wD * (-2.12 + windFlutter * 1.0) +
-      singleCounter * -1.78
+      wI * -2.42 +
+      wM * -1.16 +
+      wJ * -0.94 +
+      wD * (-2.08 + windFlutter * 1.0) +
+      singleCounter * -1.76
     );
 
-    // Active web-swinging arm: raised energetic V-shape overhead (~38° off vertical), slight bent-elbow tension!
-    const webPitch = -0.26 - recoil * 0.42 - vyNorm * 0.06;
+    // Active web-swinging arm: raised energetic V-shape overhead (~38° off vertical), slight forward bent-elbow tension!
+    const webPitch = -0.24 - recoil * 0.38 - vyNorm * 0.06;
     const webYaw = -side * (0.14 - recoil * 0.10);
-    const webRoll = -side * (0.66 - recoil * 0.12);
+    const webRoll = -side * (0.64 - recoil * 0.12);
 
     const pX = freePitch + (webPitch - freePitch) * wWeb;
     const pY = freeYaw + (webYaw - freeYaw) * wWeb;
     const pZ = freeRoll + (webRoll - freeRoll) * wWeb;
 
-    // Subtle athletic elbow bend so arms read strong and natural along the V web lines
-    const freeElbX = wI * 0.74 + wM * 0.44 + wJ * 0.42 + wD * (0.52 + windFlutter) + singleCounter * 0.68;
-    const freeElbZ = side * (wI * 0.22 + wM * 0.16 + wJ * 0.14 + wD * 0.24 + singleCounter * 0.20);
-    const webElbX = 0.22 + recoil * 0.30;
-    const webElbZ = -side * 0.08;
+    // Anatomically correct elbow flexion: negative X rotates +Y forearm toward -Z (forward/inward toward palm, never backward!)
+    const freeElbX = -(wI * 0.64 + wM * 0.46 + wJ * 0.44 + wD * (0.48 + windFlutter) + singleCounter * 0.62);
+    const freeElbZ = side * (wI * 0.16 + wM * 0.14 + wJ * 0.12 + wD * 0.18 + singleCounter * 0.16);
+    const webElbX = -(0.22 + recoil * 0.28);
+    const webElbZ = -side * 0.06;
 
-    // Hands splayed & angled outward cleanly toward the web lines
-    const handX = (0.18 + windFlutter * 1.1) * (1 - wWeb) + (-0.22 - recoil * 0.26) * wWeb;
-    const handY = -side * (0.20 * wWeb + 0.08 * (1 - wWeb));
-    const handZ = side * (-0.16 * wWeb - a.latVel * 0.14 * (1 - wWeb));
+    // Hands angled cleanly along wrist/web travel line
+    const handX = (-0.14 + windFlutter * 1.0) * (1 - wWeb) + (-0.20 - recoil * 0.24) * wWeb;
+    const handY = -side * (0.18 * wWeb + 0.08 * (1 - wWeb));
+    const handZ = side * (-0.14 * wWeb - a.latVel * 0.14 * (1 - wWeb));
 
     dampRot(arm.pivot.rotation, pX, pY, pZ, wWeb > 0.5 ? 16.0 : 11.0, dt);
     dampRot(arm.elbow.rotation, freeElbX + (webElbX - freeElbX) * wWeb, -side * 0.06 * wWeb, freeElbZ + (webElbZ - freeElbZ) * wWeb, 9.5, dt);

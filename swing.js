@@ -1,5 +1,5 @@
 import {panel} from './canvas-shapes.js';
-import {renderSwing3D, disposeSwing3D, preloadSwingVisionWorld} from './swing-3d.js?v=13';
+import {renderSwing3D, disposeSwing3D, preloadSwingVisionWorld} from './swing-3d.js?v=15';
 import {VISION_PCG_BIOMES, isVisionPcgEnv} from './visionpcg-host.js?v=2';
 
 // High-Altitude Urban/Nature Web-Swinging (高空穿梭 · SKY SWING):
@@ -1235,36 +1235,37 @@ function drawHeroesAndRopes(ctx, w, h, unit, g) {
   }
 }
 
-// Peripheral radial wind speed lines (strictly triggered on high-speed swing pull-up or passing through a golden ring)
+// Two-layer peripheral radial kinetic wind speed lines (responds smoothly to swing speed, dives & golden ring boosts; zero snow)
 function drawSpeedLines(ctx, w, h, g) {
+  if (g.allCrashed) return;
   const anyPulling = g.heroes.some(hr => !hr.crashed && (hr.leftRope.active || hr.rightRope.active));
   const ringBoost = clamp((g.ringBoostTimer || 0) / 0.50, 0, 1);
-  const pullSpeed = anyPulling ? clamp((g.vz - 36.5) / 14, 0, 1) : 0;
-  const diveSpeed = clamp((-g.camVy - 16) / 16, 0, 0.45);
-  const intensity = clamp(Math.max(pullSpeed * 0.85, diveSpeed) + ringBoost * 0.9, 0, 1);
+  const cruiseSpeed = clamp((g.vz - 27.5) / 20, 0, 1);
+  const pullBoost = anyPulling ? clamp((g.vz - 26) / 18, 0.22, 1) * 0.62 : 0;
+  const diveSpeed = clamp((-g.camVy - 9) / 18, 0, 0.52);
+  const intensity = clamp(Math.max(cruiseSpeed * 0.55 + pullBoost, diveSpeed) + ringBoost * 0.85, 0, 1);
   if (intensity <= 0.08) return;
 
   ctx.save();
-  const cx = w * 0.5;
-  const cy = h * 0.42;
+  const cx = w * (0.5 - clamp(g.camX || 0, -0.5, 0.5) * 0.08);
+  const cy = h * clamp(0.42 - (g.camVy || 0) * 0.0022, 0.34, 0.50);
   const diag = Math.hypot(w, h) * 0.5;
-  const count = 18;
   const isRingBurst = ringBoost > 0.15;
-  const strokeCol = isRingBurst
-    ? `rgba(255, 224, 152, ${(intensity * 0.34).toFixed(3)})`
-    : `rgba(255, 244, 228, ${(intensity * 0.28).toFixed(3)})`;
-  ctx.fillStyle = strokeCol;
 
-  for (let i = 0; i < count; i++) {
-    const a = (i / count) * tau + Math.sin(g.elapsed * 2.4 + i * 1.7) * 0.06;
-    const phase = (g.elapsed * (4.2 + intensity * 2.6) + i * 0.27) % 1;
-    // Keep inner 54% around the hero completely unobstructed!
-    const r1 = diag * (0.54 + phase * 0.34);
-    const len = diag * (0.14 + intensity * 0.18);
+  // Layer 1: Primary tapered radial speed streaks anchored cleanly around outer viewport periphery (inner 52% unobstructed)
+  const primaryCount = 24;
+  ctx.fillStyle = isRingBurst
+    ? `rgba(255, 222, 142, ${(0.08 + intensity * 0.30).toFixed(3)})`
+    : `rgba(255, 236, 210, ${(0.06 + intensity * 0.24).toFixed(3)})`;
+  for (let i = 0; i < primaryCount; i++) {
+    const a = (i / primaryCount) * tau + Math.sin(g.elapsed * 2.1 + i * 1.9) * 0.045;
+    const phase = (g.elapsed * (3.8 + intensity * 3.0) + i * 0.23) % 1;
+    const r1 = diag * (0.52 + phase * 0.32);
+    const len = diag * (0.14 + intensity * 0.20 + (i % 3) * 0.025);
     const r2 = r1 + len;
     const ca = Math.cos(a), sa = Math.sin(a);
     const px = -sa, py = ca;
-    const halfW = (1.1 + intensity * 1.4) * (0.65 + (i % 3) * 0.25);
+    const halfW = (1.0 + intensity * 1.45) * (0.65 + (i % 3) * 0.22);
 
     ctx.beginPath();
     ctx.moveTo(cx + ca * r1, cy + sa * r1);
@@ -1273,6 +1274,24 @@ function drawSpeedLines(ctx, w, h, g) {
     ctx.closePath();
     ctx.fill();
   }
+
+  // Layer 2: Crisp thin warm-gold secondary airflow filaments for added kinetic depth
+  const fineCount = 12;
+  ctx.strokeStyle = isRingBurst
+    ? `rgba(255, 240, 185, ${(0.12 + intensity * 0.34).toFixed(3)})`
+    : `rgba(255, 218, 172, ${(0.08 + intensity * 0.22).toFixed(3)})`;
+  ctx.lineWidth = 1.15;
+  ctx.beginPath();
+  for (let i = 0; i < fineCount; i++) {
+    const a = ((i + 0.5) / fineCount) * tau + Math.cos(g.elapsed * 1.8 + i * 2.3) * 0.05;
+    const phase = (g.elapsed * (5.2 + intensity * 3.4) + i * 0.37) % 1;
+    const r1 = diag * (0.56 + phase * 0.28);
+    const r2 = r1 + diag * (0.12 + intensity * 0.16);
+    const ca = Math.cos(a), sa = Math.sin(a);
+    ctx.moveTo(cx + ca * r1, cy + sa * r1);
+    ctx.lineTo(cx + ca * r2, cy + sa * r2);
+  }
+  ctx.stroke();
   ctx.restore();
 }
 
