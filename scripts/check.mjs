@@ -1309,4 +1309,102 @@ check('Sky Swing 3D enables world-space Triplanar + Vertex Displacement and wind
   }
 });
 
+const gwMod = await import(pathToFileURL(path.join(distDir, 'gift-wheel.js')).href);
+check('Gift Exchange Wheel enforces starter hold/return, cycle closure, deadlock swap protection & zero self-draws', () => {
+  // 1. Lobby registration & no-camera standalone stage
+  assert.equal(gwMod.giftWheelGame.id, 'giftwheel');
+  gwMod.giftWheelGame.start();
+  gwMod.giftWheelGame.stop();
+  const html = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(distDir, 'app.js'), 'utf8');
+  assert.ok(html.includes('id="gift-wheel-stage"') && html.includes('gift-wheel.css'), 'index.html must mount #gift-wheel-stage & gift-wheel.css');
+  assert.ok(appSrc.includes("id:'giftwheel'") && appSrc.includes('openGiftWheel'), 'app.js must register Gift Wheel card & direct open without camera');
+
+  // 2. Number parser: comma/space/newline/range/dedup & <2 guard
+  const pRange = gwMod.parseGiftNumbers('1-5, 3, 5\n8 10');
+  assert.equal(pRange.ok, true);
+  assert.deepEqual(pRange.numbers, [1, 2, 3, 4, 5, 8, 10]);
+  assert.equal(pRange.duplicatesRemoved, 2);
+  assert.equal(gwMod.parseGiftNumbers('7, 7').ok, false, 'fewer than 2 unique numbers must fail');
+  assert.equal(gwMod.parseGiftNumbers('').ok, false, 'empty input must fail');
+
+  // 3. Exact required scenario #1: [2, 6, 9, 10]
+  // Start 2 (2 removed) -> draw 6 (2 added back, 6 removed) -> 6 draws 2 (cycle closed)
+  // -> start 9 (9 removed, pool [10]) -> draw 10 (9 added back, pool [9]) -> 10 draws 9 -> finished, 0 self-draws
+  let st = gwMod.createGiftWheelState([2, 6, 9, 10]);
+  assert.equal(st.phase, 'pick_starter');
+  assert.deepEqual(st.wheelPool, [2, 6, 9, 10]);
+
+  st = gwMod.selectStarter(st, 2);
+  assert.equal(st.phase, 'ready_spin');
+  assert.equal(st.currentDrawer, 2);
+  assert.equal(st.chainStart, 2);
+  assert.deepEqual(st.wheelPool, [6, 9, 10], 'starter 2 must be temporarily removed from wheel');
+
+  st = gwMod.drawFromWheel(st, 6);
+  assert.equal(st.phase, 'ready_spin');
+  assert.equal(st.currentDrawer, 6);
+  assert.deepEqual(st.wheelPool, [2, 9, 10], '6 must be removed and starter 2 must be added back to wheel');
+  assert.equal(st.starterReturnedToWheel, true);
+  assert.deepEqual(st.pairs, [{from: 2, to: 6}]);
+
+  st = gwMod.drawFromWheel(st, 2);
+  assert.equal(st.phase, 'pick_starter', 'closing [2->6->2] with [9,10] left must start a new chain');
+  assert.deepEqual(st.cycles, [[2, 6, 2]]);
+  assert.deepEqual(st.remainingPlayers, [9, 10]);
+  assert.deepEqual(st.wheelPool, [9, 10]);
+
+  st = gwMod.selectStarter(st, 9);
+  assert.equal(st.phase, 'ready_spin');
+  assert.equal(st.currentDrawer, 9);
+  assert.deepEqual(st.wheelPool, [10], 'starter 9 must be temporarily removed leaving [10]');
+
+  st = gwMod.drawFromWheel(st, 10);
+  assert.equal(st.phase, 'ready_spin');
+  assert.equal(st.currentDrawer, 10);
+  assert.deepEqual(st.wheelPool, [9], '10 removed and starter 9 added back leaving [9]');
+
+  st = gwMod.drawFromWheel(st, 9);
+  assert.equal(st.phase, 'finished');
+  assert.deepEqual(st.cycles, [[2, 6, 2], [9, 10, 9]]);
+  assert.deepEqual(st.pairs, [
+    {from: 2, to: 6},
+    {from: 6, to: 2},
+    {from: 9, to: 10},
+    {from: 10, to: 9}
+  ]);
+  assert.equal(gwMod.verifyNoSelfDraws(st), true, 'all players must receive another player gift with 0 self-draws');
+
+  // Verify Undo reverts cleanly one step at a time
+  const undone = gwMod.undoGiftWheelStep(st);
+  assert.equal(undone.phase, 'ready_spin');
+  assert.equal(undone.currentDrawer, 10);
+  assert.deepEqual(undone.wheelPool, [9]);
+
+  // 4. Exact required scenario #2: Deadlock protection when only 1 player remains ([2, 6, 9])
+  let dl = gwMod.createGiftWheelState([2, 6, 9]);
+  dl = gwMod.selectStarter(dl, 2);
+  dl = gwMod.drawFromWheel(dl, 6);
+  dl = gwMod.drawFromWheel(dl, 2);
+  assert.equal(dl.phase, 'deadlock', 'only 1 player (9) left after [2->6->2] must trigger deadlock protection');
+  assert.equal(dl.currentDrawer, 9);
+  assert.deepEqual(dl.remainingPlayers, [9]);
+
+  // Resolve deadlock by splicing lone player 9 into pair 0 (2 -> 6) => 2 -> 9 and 9 -> 6
+  const resolved = gwMod.resolveDeadlock(dl, 0);
+  assert.equal(resolved.phase, 'finished');
+  assert.equal(gwMod.verifyNoSelfDraws(resolved), true, 'deadlock resolution must guarantee 0 self-draws & bijection');
+  assert.deepEqual(resolved.pairs.map(p => [p.from, p.to]), [[2, 9], [9, 6], [6, 2]]);
+  assert.deepEqual(resolved.cycles, [[2, 9, 6, 2]]);
+
+  // Undo deadlock resolution returns cleanly to deadlock state
+  const undoneDl = gwMod.undoGiftWheelStep(resolved);
+  assert.equal(undoneDl.phase, 'deadlock');
+  assert.equal(undoneDl.currentDrawer, 9);
+
+  // Result export formatting contains all pairs & verification line
+  const summaryText = gwMod.formatGiftWheelResults(resolved);
+  assert.ok(summaryText.includes('2 号 → 9 号') && summaryText.includes('9 号 → 6 号') && summaryText.includes('0 人自抽'));
+});
+
 console.log(`\nAll ${passed} checks passed.`);
