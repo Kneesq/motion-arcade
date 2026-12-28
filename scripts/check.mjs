@@ -1278,4 +1278,35 @@ check('Music Remote supports URL deep-link, local QR SVG, Supabase Realtime conf
   assert.equal(sync.tracks.length, 2);
 });
 
+check('Sky Swing 3D enables world-space Triplanar + Vertex Displacement and wind-animated GPU Instanced Foliage', () => {
+  const swing3dSrc = fs.readFileSync(path.join(distDir, 'swing-3d.js'), 'utf8');
+  const swingTexSrc = fs.readFileSync(path.join(distDir, 'swing-textures.js'), 'utf8');
+  // Displacement + Triplanar
+  for (const tok of ['displacementMap:', 'rockDisplacementMap:', 'rockNormalMap:', 'forestDisplacementMap:', 'grassTuftMap:']) {
+    assert.ok(swingTexSrc.includes(tok), `dist/swing-textures.js missing ${tok}`);
+  }
+  for (const tok of [
+    'function applyTriplanarDisplacement(',
+    'triSampleHeight(',
+    'sampleTriColor(',
+    'buildingBoxGeo',
+    'canyonCliffGeo',
+    'uTriWorldZ',
+    'collectTex(m.displacementMap)'
+  ]) {
+    assert.ok(swing3dSrc.includes(tok), `dist/swing-3d.js missing Triplanar/Displacement feature: ${tok}`);
+  }
+  // GPU Instanced Foliage + Wind Sway
+  for (const tok of [
+    'function createGrassTuftGeometry(',
+    'function applyInstancedFoliageWind(',
+    'this.shrubInst',
+    'this.forestFoliageInst',
+    'this.foliageWindUniform',
+    'setColorAt('
+  ]) {
+    assert.ok(swing3dSrc.includes(tok), `dist/swing-3d.js missing Instanced Foliage feature: ${tok}`);
+  }
+});
+
 console.log(`\nAll ${passed} checks passed.`);

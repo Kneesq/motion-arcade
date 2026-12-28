@@ -191,7 +191,8 @@ export function createAsphaltTextures(anisotropy = 8) {
   return {
     map: configureTex(colC, {srgb: true, repeatX: 1, repeatY: 10, anisotropy}),
     roughnessMap: configureTex(rghC, {srgb: false, repeatX: 1, repeatY: 10, anisotropy}),
-    normalMap: configureTex(normC, {srgb: false, repeatX: 1, repeatY: 10, anisotropy})
+    normalMap: configureTex(normC, {srgb: false, repeatX: 1, repeatY: 10, anisotropy}),
+    displacementMap: configureTex(bmpC, {srgb: false, repeatX: 1, repeatY: 10, anisotropy})
   };
 }
 
@@ -423,6 +424,7 @@ export function createBuildingTextureSet(variant, anisotropy = 8) {
     roughnessMap: configureTex(rghC, {srgb: false, repeatX: 2, repeatY: 4, anisotropy}),
     metalnessMap: configureTex(metC, {srgb: false, repeatX: 2, repeatY: 4, anisotropy}),
     normalMap: configureTex(normC, {srgb: false, repeatX: 2, repeatY: 4, anisotropy}),
+    displacementMap: configureTex(bmpC, {srgb: false, repeatX: 2, repeatY: 4, anisotropy}),
     glass: st.glass
   };
 }
@@ -601,11 +603,24 @@ export function createNatureTextures(anisotropy = 8) {
     pb.stroke();
   }
 
-  // 4. Mossy dappled forest floor texture
+  // 4. Mossy dappled forest floor texture + organic mound displacement heightfield
   const floorC = makeCanvas(size, size);
+  const floorD = makeCanvas(size, size);
   const fc = floorC.getContext('2d');
+  const fd = floorD.getContext('2d');
   fc.fillStyle = '#26381f';
   fc.fillRect(0, 0, size, size);
+  fd.fillStyle = 'rgb(120,120,120)';
+  fd.fillRect(0, 0, size, size);
+  for (let i = 0; i < 48; i++) {
+    const x = rand() * size, y = rand() * size, r = 18 + rand() * 34;
+    const v = Math.round(70 + rand() * 145);
+    const g = fd.createRadialGradient(x, y, 2, x, y, r);
+    g.addColorStop(0, `rgba(${v},${v},${v},0.55)`);
+    g.addColorStop(1, `rgba(${v},${v},${v},0)`);
+    fd.fillStyle = g;
+    fd.beginPath(); fd.arc(x, y, r, 0, Math.PI * 2); fd.fill();
+  }
   for (let i = 0; i < 1200; i++) {
     const x = rand() * size, y = rand() * size;
     const r = 2 + rand() * 7;
@@ -616,22 +631,37 @@ export function createNatureTextures(anisotropy = 8) {
     fc.beginPath(); fc.arc(x, y, r, 0, Math.PI * 2); fc.fill();
   }
 
-  // 5. Stratified red sandstone cliff texture for Canyon
+  // 5. Stratified red sandstone cliff texture + deep crag displacement & normal maps (designed for Triplanar!)
   const rockC = makeCanvas(size, size);
   const rockB = makeCanvas(size, size);
   const rc = rockC.getContext('2d');
   const rb = rockB.getContext('2d');
-  for (let y = 0; y < size; y += 8) {
-    const wave = Math.sin(y * 0.08) * 18;
-    const r = Math.min(240, Math.max(120, Math.round(188 + wave + (rand() - 0.5) * 26)));
-    const g = Math.min(180, Math.max(55, Math.round(96 + wave * 0.5 + (rand() - 0.5) * 18)));
-    const b = Math.min(130, Math.max(35, Math.round(58 + (rand() - 0.5) * 14)));
+  for (let y = 0; y < size; y += 6) {
+    const wave = Math.sin(y * 0.09) * 22 + Math.cos(y * 0.21) * 10;
+    const r = Math.min(242, Math.max(110, Math.round(186 + wave + (rand() - 0.5) * 26)));
+    const g = Math.min(180, Math.max(52, Math.round(94 + wave * 0.52 + (rand() - 0.5) * 18)));
+    const b = Math.min(130, Math.max(32, Math.round(56 + (rand() - 0.5) * 14)));
     rc.fillStyle = `rgb(${r},${g},${b})`;
-    rc.fillRect(0, y, size, 8);
-    const bv = 85 + Math.floor(rand() * 95);
+    rc.fillRect(0, y, size, 6);
+    const bv = Math.max(24, Math.min(242, Math.round(128 + wave * 2.1 + (rand() - 0.5) * 72)));
     rb.fillStyle = `rgb(${bv},${bv},${bv})`;
-    rb.fillRect(0, y, size, 8);
+    rb.fillRect(0, y, size, 6);
   }
+  // Sculptural rock crags & vertical cliff fissures so triplanar displacement pops on all faces
+  for (let i = 0; i < 65; i++) {
+    const rx = rand() * size, ry = rand() * size;
+    const rw = 10 + rand() * 32, rh = 6 + rand() * 18;
+    const out = rand() > 0.45;
+    const bv = out ? Math.round(180 + rand() * 68) : Math.round(28 + rand() * 58);
+    const rg = rb.createRadialGradient(rx, ry, 1, rx, ry, Math.max(rw, rh));
+    rg.addColorStop(0, `rgba(${bv},${bv},${bv},0.72)`);
+    rg.addColorStop(1, `rgba(${bv},${bv},${bv},0)`);
+    rb.fillStyle = rg;
+    rb.beginPath(); rb.ellipse(rx, ry, rw, rh, 0, 0, Math.PI * 2); rb.fill();
+    rc.fillStyle = out ? 'rgba(255,210,168,0.12)' : 'rgba(32,12,8,0.22)';
+    rc.beginPath(); rc.ellipse(rx, ry, rw * 0.85, rh * 0.85, 0, 0, Math.PI * 2); rc.fill();
+  }
+  const rockNormC = heightCanvasToNormalCanvas(rockB, 3.2);
 
   // 6. Rippled water bump/roughness for Canyon river & Forest stream
   const watB = makeCanvas(size, size);
@@ -646,14 +676,48 @@ export function createNatureTextures(anisotropy = 8) {
     wb.beginPath(); wb.ellipse(x, y, rw, rh, 0, 0, Math.PI * 2); wb.fill();
   }
 
+  // 7. Alpha-tested curved grass & undergrowth fern tuft texture for GPU-instanced foliage
+  const grassC = makeCanvas(size, size);
+  const gc = grassC.getContext('2d');
+  gc.clearRect(0, 0, size, size);
+  for (let i = 0; i < 44; i++) {
+    const baseX = size * (0.14 + rand() * 0.72);
+    const baseY = size * 0.99;
+    const tipX = baseX + (rand() - 0.5) * size * 0.48;
+    const tipY = size * (0.08 + rand() * 0.42);
+    const ctrlX = (baseX + tipX) * 0.5 + (rand() - 0.5) * 28;
+    const ctrlY = (baseY + tipY) * 0.5 - 12;
+    const w0 = 5 + rand() * 6;
+    const shade = Math.floor((rand() - 0.5) * 30);
+    const bg = gc.createLinearGradient(baseX, baseY, tipX, tipY);
+    bg.addColorStop(0, `rgb(${24 + Math.max(-10, shade)},${48 + shade},${20})`);
+    bg.addColorStop(0.55, `rgb(${48 + shade},${98 + Math.floor(shade * 1.1)},${34})`);
+    bg.addColorStop(1, `rgb(${92 + shade},${142 + shade},${48})`);
+    gc.fillStyle = bg;
+    gc.beginPath();
+    gc.moveTo(baseX - w0, baseY);
+    gc.quadraticCurveTo(ctrlX - w0 * 0.45, ctrlY, tipX, tipY);
+    gc.quadraticCurveTo(ctrlX + w0 * 0.45, ctrlY, baseX + w0, baseY);
+    gc.closePath();
+    gc.fill();
+  }
+  const grassTuftTex = new THREE.CanvasTexture(grassC);
+  grassTuftTex.colorSpace = THREE.SRGBColorSpace;
+  grassTuftTex.anisotropy = anisotropy;
+  grassTuftTex.needsUpdate = true;
+
   return {
     barkMap: configureTex(barkC, {srgb: true, repeatX: 2, repeatY: 6, anisotropy}),
     barkBump: configureTex(barkB, {srgb: false, repeatX: 2, repeatY: 6, anisotropy}),
     leafMap: leafTex,
+    grassTuftMap: grassTuftTex,
     pineMap: configureTex(pineC, {srgb: true, repeatX: 3, repeatY: 2, anisotropy}),
     pineBump: configureTex(pineB, {srgb: false, repeatX: 3, repeatY: 2, anisotropy}),
     forestFloorMap: configureTex(floorC, {srgb: true, repeatX: 4, repeatY: 16, anisotropy}),
+    forestDisplacementMap: configureTex(floorD, {srgb: false, repeatX: 4, repeatY: 16, anisotropy}),
     rockMap: configureTex(rockC, {srgb: true, repeatX: 2, repeatY: 3, anisotropy}),
+    rockNormalMap: configureTex(rockNormC, {srgb: false, repeatX: 2, repeatY: 3, anisotropy}),
+    rockDisplacementMap: configureTex(rockB, {srgb: false, repeatX: 2, repeatY: 3, anisotropy}),
     rockBump: configureTex(rockB, {srgb: false, repeatX: 2, repeatY: 3, anisotropy}),
     waterBump: configureTex(watB, {srgb: false, repeatX: 2, repeatY: 16, anisotropy})
   };

@@ -18,7 +18,7 @@ import {
   createSidewalkTextures,
   createBuildingTextureSet,
   createNatureTextures
-} from './swing-textures.js?v=5';
+} from './swing-textures.js?v=6';
 import {createHeroGeometrySet, createHeroMesh, updateHeroPose} from './swing-hero.js?v=14';
 import {
   VISION_PCG_BIOMES,
@@ -113,17 +113,17 @@ export const SCENE_LIGHTING_PRESETS = {
   }
 };
 
-// Volumetric 3-plane crossed foliage cluster geometry (12 triangles -> jagged organic leaves from any angle!)
+// Volumetric 4-plane crossed foliage cluster geometry with upward-biased hemispherical normals (smooth sunset wrap!)
 function createCrossedLeafGeometry() {
   const positions = [];
   const normals = [];
   const uvs = [];
   const indices = [];
-  const angles = [0, Math.PI / 3, (Math.PI * 2) / 3];
+  const angles = [0, Math.PI * 0.25, Math.PI * 0.5, Math.PI * 0.75];
   for (let p = 0; p < angles.length; p++) {
     const a = angles[p];
     const ca = Math.cos(a), sa = Math.sin(a);
-    const tilt = p === 1 ? 0.18 : p === 2 ? -0.18 : 0;
+    const tilt = p === 1 ? 0.20 : p === 2 ? -0.18 : p === 3 ? 0.14 : 0;
     const base = p * 4;
     const corners = [
       [-1, -1, 0, 0, 0],
@@ -135,7 +135,8 @@ function createCrossedLeafGeometry() {
       const rx = cx * ca - cy * tilt * sa;
       const rz = cx * sa + cy * tilt * ca;
       positions.push(rx, cy, rz);
-      normals.push(0, 0.72, 0.68);
+      const len = Math.hypot(rx * 0.45, 0.78 + cy * 0.18, rz * 0.45) || 1;
+      normals.push((rx * 0.45) / len, (0.78 + cy * 0.18) / len, (rz * 0.45) / len);
       uvs.push(u, v);
     }
     indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
@@ -146,6 +147,233 @@ function createCrossedLeafGeometry() {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   return geo;
+}
+
+// Root-anchored 3-plane crossed curved grass / fern undergrowth tuft geometry for GPU-instanced foliage
+function createGrassTuftGeometry() {
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const indices = [];
+  const angles = [0, Math.PI / 3, (Math.PI * 2) / 3];
+  for (let p = 0; p < angles.length; p++) {
+    const a = angles[p];
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const base = p * 6;
+    // 2 vertical segments per blade card so tips curve gracefully outward while roots stay planted at y=0
+    const rows = [
+      [0.0, 1.0, 0.0],
+      [0.52, 0.92, 0.10],
+      [1.0, 0.78, 0.26]
+    ];
+    for (let r = 0; r < rows.length; r++) {
+      const [y, hw, bend] = rows[r];
+      for (const s of [-1, 1]) {
+        const lx = s * hw;
+        const lz = bend * (p % 2 === 0 ? 1 : -1);
+        const rx = lx * ca - lz * sa;
+        const rz = lx * sa + lz * ca;
+        positions.push(rx, y, rz);
+        normals.push(rx * 0.25, 0.92, rz * 0.25);
+        uvs.push(s < 0 ? 0 : 1, y);
+      }
+    }
+    indices.push(
+      base, base + 1, base + 2, base + 1, base + 3, base + 2,
+      base + 2, base + 3, base + 4, base + 3, base + 5, base + 4
+    );
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  return geo;
+}
+
+// World-Space Triplanar Mapping + Watertight Vertex Displacement injector for InstancedMesh / static PBR materials.
+// Eliminates UV stretching on skyscrapers & canyon cliffs of arbitrary height/depth and adds physical 3D relief!
+function applyTriplanarDisplacement(mat, {
+  scale = 0.04,
+  dispScale = 0.45,
+  dispBias = -0.22,
+  sharpness = 7.0,
+  worldZUniform,
+  cacheKey = 'triplanar-disp-v1'
+} = {}) {
+  mat.customProgramCacheKey = () => cacheKey;
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.uTriScale = {value: scale};
+    shader.uniforms.uTriDispScale = {value: dispScale};
+    shader.uniforms.uTriDispBias = {value: dispBias};
+    shader.uniforms.uTriSharpness = {value: sharpness};
+    shader.uniforms.uTriWorldZ = worldZUniform;
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uTriScale;
+        uniform float uTriDispScale;
+        uniform float uTriDispBias;
+        uniform float uTriWorldZ;
+        varying vec3 vTriPos;
+        varying vec3 vTriNormal;
+        float triSampleHeight(sampler2D tex, vec3 p, vec3 w, float s) {
+          return texture2D(tex, p.zy * s).x * w.x
+               + texture2D(tex, p.xz * s).x * w.y
+               + texture2D(tex, p.xy * s).x * w.z;
+        }`
+      )
+      .replace(
+        '#include <displacementmap_vertex>',
+        `vec4 triWp = vec4(transformed, 1.0);
+        vec3 triWn = objectNormal;
+        vec3 triInstScale = vec3(1.0);
+        #ifdef USE_INSTANCING
+          triWp = instanceMatrix * triWp;
+          triInstScale = vec3(
+            max(length(instanceMatrix[0].xyz), 0.001),
+            max(length(instanceMatrix[1].xyz), 0.001),
+            max(length(instanceMatrix[2].xyz), 0.001)
+          );
+          triWn = mat3(instanceMatrix) * triWn;
+        #endif
+        triWp = modelMatrix * triWp;
+        triWn = normalize(mat3(modelMatrix) * triWn);
+        vec3 triCoord = vec3(triWp.x, triWp.y, triWp.z - uTriWorldZ);
+        #ifdef USE_DISPLACEMENTMAP
+          vec3 triVW = pow(abs(triWn), vec3(6.0));
+          triVW /= max(triVW.x + triVW.y + triVW.z, 1e-4);
+          float triH = triSampleHeight(displacementMap, triCoord, triVW, uTriScale);
+          // Taper displacement smoothly to 0 along box edges so adjacent faces stay 100% watertight
+          vec3 edgeTang = abs(position) * (vec3(1.0) - abs(normalize(objectNormal)));
+          float edgeMask = 1.0 - smoothstep(0.41, 0.50, max(edgeTang.x, max(edgeTang.y, edgeTang.z)));
+          float worldOff = (triH * uTriDispScale + uTriDispBias) * edgeMask;
+          vec3 localOff = normalize(objectNormal) * worldOff / triInstScale;
+          transformed += localOff;
+          triCoord += triWn * worldOff;
+        #endif
+        vTriPos = triCoord;
+        vTriNormal = triWn;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uTriScale;
+        uniform float uTriSharpness;
+        varying vec3 vTriPos;
+        varying vec3 vTriNormal;
+        vec3 getTriWeights(vec3 wn) {
+          vec3 w = pow(abs(normalize(wn)), vec3(uTriSharpness));
+          return w / max(w.x + w.y + w.z, 1e-4);
+        }
+        vec4 sampleTriColor(sampler2D tex, vec3 p, vec3 w, float s) {
+          return texture2D(tex, p.zy * s) * w.x
+               + texture2D(tex, p.xz * s) * w.y
+               + texture2D(tex, p.xy * s) * w.z;
+        }`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `vec3 triW = getTriWeights(vTriNormal);
+        #ifdef USE_MAP
+          diffuseColor *= sampleTriColor(map, vTriPos, triW, uTriScale);
+        #endif`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `float roughnessFactor = roughness;
+        #ifdef USE_ROUGHNESSMAP
+          roughnessFactor *= sampleTriColor(roughnessMap, vTriPos, triW, uTriScale).g;
+        #endif`
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `float metalnessFactor = metalness;
+        #ifdef USE_METALNESSMAP
+          metalnessFactor *= sampleTriColor(metalnessMap, vTriPos, triW, uTriScale).b;
+        #endif`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#if defined( USE_NORMALMAP_TANGENTSPACE )
+          vec3 wnNorm = normalize(vTriNormal);
+          vec3 tX = texture2D(normalMap, vTriPos.zy * uTriScale).xyz * 2.0 - 1.0;
+          vec3 tY = texture2D(normalMap, vTriPos.xz * uTriScale).xyz * 2.0 - 1.0;
+          vec3 tZ = texture2D(normalMap, vTriPos.xy * uTriScale).xyz * 2.0 - 1.0;
+          tX.xy *= normalScale;
+          tY.xy *= normalScale;
+          tZ.xy *= normalScale;
+          vec3 nX = vec3(tX.z * (wnNorm.x >= 0.0 ? 1.0 : -1.0), tX.y, tX.x);
+          vec3 nY = vec3(tY.x, tY.z * (wnNorm.y >= 0.0 ? 1.0 : -1.0), tY.y);
+          vec3 nZ = vec3(tZ.x, tZ.y, tZ.z * (wnNorm.z >= 0.0 ? 1.0 : -1.0));
+          vec3 triWorldN = normalize(nX * triW.x + nY * triW.y + nZ * triW.z);
+          normal = normalize((viewMatrix * vec4(triWorldN, 0.0)).xyz);
+        #elif defined( USE_BUMPMAP )
+          normal = perturbNormalArb( - vViewPosition, normal, dHdxy_fwd(), faceDirection );
+        #endif`
+      );
+  };
+  return mat;
+}
+
+// GPU Instanced Foliage Wind Sway + Sunset Backlit Translucency injector (zero extra draw calls!)
+function applyInstancedFoliageWind(mat, {
+  timeUniform,
+  windUniform,
+  swayAmp = 0.24,
+  sssHex = '#b8943a',
+  cacheKey = 'instanced-foliage-wind-v1'
+} = {}) {
+  const sssColor = new THREE.Color(sssHex);
+  mat.customProgramCacheKey = () => cacheKey;
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.uFoliageTime = timeUniform;
+    shader.uniforms.uFoliageWind = windUniform;
+    shader.uniforms.uSwayAmp = {value: swayAmp};
+    shader.uniforms.uSssTint = {value: sssColor};
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uFoliageTime;
+        uniform float uFoliageWind;
+        uniform float uSwayAmp;
+        varying float vFoliageTip;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vec3 fInstPos = vec3(0.0);
+        #ifdef USE_INSTANCING
+          fInstPos = instanceMatrix[3].xyz;
+        #endif
+        float fTip = clamp(uv.y, 0.0, 1.0);
+        vFoliageTip = fTip;
+        float fPhase = uFoliageTime * 2.4 + fInstPos.x * 0.29 + fInstPos.z * 0.17;
+        float fGust = (sin(fPhase) * 0.65 + sin(fPhase * 2.3 + 1.1) * 0.35) * uFoliageWind * uSwayAmp * fTip * fTip;
+        transformed.x += fGust;
+        transformed.z += fGust * 0.55;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform vec3 uSssTint;
+        varying float vFoliageTip;`
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `outgoingLight += uSssTint * diffuseColor.rgb * (0.14 * vFoliageTip);
+        #include <opaque_fragment>`
+      );
+  };
+  return mat;
 }
 
 // Procedural golden-hour sunset sky dome with purple-blue zenith -> warm amber horizon, scattering haze & backlit clouds
@@ -493,15 +721,21 @@ class Swing3DRenderer {
     this.skyDome = createSkyDome(SCENE_LIGHTING_PRESETS.city);
     this.scene.add(this.skyDome);
 
-    // 4. Procedural PBR Textures & Shared Materials/Geometries
+    // 4. Procedural PBR Textures & Shared Uniforms/Materials/Geometries
     const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy?.() || 4);
     this.asphaltTex = createAsphaltTextures(maxAniso);
     this.sidewalkTex = createSidewalkTextures(maxAniso);
     this.natureTex = createNatureTextures(maxAniso);
     this.buildingTexSets = [0, 1, 2, 3].map(v => createBuildingTextureSet(v, maxAniso));
+    this.worldZUniform = {value: 0};
+    this.foliageTimeUniform = {value: 0};
+    this.foliageWindUniform = {value: 1.0};
+    this.tmpColor = new THREE.Color();
 
     this.shared = {
       boxGeo: new THREE.BoxGeometry(1, 1, 1),
+      buildingBoxGeo: new THREE.BoxGeometry(1, 1, 1, 6, 12, 6),
+      canyonCliffGeo: new THREE.BoxGeometry(1, 1, 1, 8, 14, 10),
       cylGeo: new THREE.CylinderGeometry(0.5, 0.5, 1, 12),
       sphereGeo: new THREE.SphereGeometry(1, 14, 12),
       coneGeo: new THREE.ConeGeometry(0.7, 1, 6),
@@ -510,15 +744,19 @@ class Swing3DRenderer {
       trunkGeo: new THREE.CylinderGeometry(0.42, 0.68, 1, 10),
       pineConeGeo: new THREE.ConeGeometry(1, 1, 9),
       leafCardGeo: createCrossedLeafGeometry(),
+      grassTuftGeo: createGrassTuftGeometry(),
       ringGeo: new THREE.TorusGeometry(3.8, 0.48, 16, 40),
       speedRibbonGeo: new THREE.PlaneGeometry(0.14, 1.0),
 
-      // Asphalt PBR road with procedural noise roughness & tangent-space normalMap (zero giant glare puddles!)
+      // Asphalt PBR road with procedural noise roughness, tangent-space normalMap & micro-relief displacementMap
       asphaltMat: new THREE.MeshStandardMaterial({
         map: this.asphaltTex.map,
         roughnessMap: this.asphaltTex.roughnessMap,
         normalMap: this.asphaltTex.normalMap,
         normalScale: new THREE.Vector2(0.85, 0.85),
+        displacementMap: this.asphaltTex.displacementMap,
+        displacementScale: 0.14,
+        displacementBias: -0.07,
         roughness: 1.0, // Driven per-pixel by roughnessMap (0.58-0.92 organic asphalt noise)
         metalness: 0.08,
         envMapIntensity: 0.85
@@ -533,6 +771,9 @@ class Swing3DRenderer {
       }),
       forestFloorMat: new THREE.MeshStandardMaterial({
         map: this.natureTex.forestFloorMap,
+        displacementMap: this.natureTex.forestDisplacementMap,
+        displacementScale: 0.55,
+        displacementBias: -0.25,
         roughness: 0.94,
         metalness: 0.02
       }),
@@ -614,31 +855,65 @@ class Swing3DRenderer {
         roughness: 0.94,
         metalness: 0.02
       }),
-      pineMat: new THREE.MeshStandardMaterial({
+      pineMat: applyInstancedFoliageWind(new THREE.MeshStandardMaterial({
         map: this.natureTex.pineMap,
         bumpMap: this.natureTex.pineBump,
         bumpScale: 0.35,
         roughness: 0.88,
         metalness: 0.02
+      }), {
+        timeUniform: this.foliageTimeUniform,
+        windUniform: this.foliageWindUniform,
+        swayAmp: 0.18,
+        sssHex: '#98a846',
+        cacheKey: 'instanced-pine-wind-v1'
       }),
-      streetLeafMat: new THREE.MeshStandardMaterial({
+      streetLeafMat: applyInstancedFoliageWind(new THREE.MeshStandardMaterial({
         map: this.natureTex.leafMap,
-        alphaTest: 0.35,
+        alphaTest: 0.34,
         side: THREE.DoubleSide,
-        roughness: 0.86,
+        roughness: 0.84,
         metalness: 0.02
+      }), {
+        timeUniform: this.foliageTimeUniform,
+        windUniform: this.foliageWindUniform,
+        swayAmp: 0.26,
+        sssHex: '#d49a3a',
+        cacheKey: 'instanced-leaf-wind-v1'
+      }),
+      shrubMat: applyInstancedFoliageWind(new THREE.MeshStandardMaterial({
+        map: this.natureTex.grassTuftMap,
+        alphaTest: 0.30,
+        side: THREE.DoubleSide,
+        roughness: 0.82,
+        metalness: 0.02
+      }), {
+        timeUniform: this.foliageTimeUniform,
+        windUniform: this.foliageWindUniform,
+        swayAmp: 0.38,
+        sssHex: '#c8a642',
+        cacheKey: 'instanced-shrub-wind-v1'
       }),
       medianMat: new THREE.MeshStandardMaterial({
         color: '#34422c',
         roughness: 0.92,
         metalness: 0.02
       }),
-      rockMat: new THREE.MeshStandardMaterial({
+      // Stratified Canyon Cliff PBR material with World-Space Triplanar Mapping + Deep Crag Vertex Displacement
+      rockMat: applyTriplanarDisplacement(new THREE.MeshStandardMaterial({
         map: this.natureTex.rockMap,
-        bumpMap: this.natureTex.rockBump,
-        bumpScale: 0.35,
+        normalMap: this.natureTex.rockNormalMap,
+        normalScale: new THREE.Vector2(1.45, 1.45),
+        displacementMap: this.natureTex.rockDisplacementMap,
         roughness: 0.88,
         metalness: 0.04
+      }), {
+        scale: 1 / 22,
+        dispScale: 2.6,
+        dispBias: -1.15,
+        sharpness: 4.5,
+        worldZUniform: this.worldZUniform,
+        cacheKey: 'triplanar-canyon-rock-v1'
       }),
       cloudMat: new THREE.MeshStandardMaterial({
         color: '#f8fbff',
@@ -658,7 +933,7 @@ class Swing3DRenderer {
         emissiveIntensity: 3.0,
         roughness: 0.2
       }),
-      // Tapered additive 3D airflow speed-line ribbon shader (zero shadows, strictly wind streaks - zero snow!)
+      // Tapered additive 3D airflow speed-line ribbon shader (zero shadows, strictly wind streaks)
       speedLineMat: new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
@@ -692,12 +967,13 @@ class Swing3DRenderer {
     };
     this.shared.speedRibbonGeo.rotateX(Math.PI * 0.5);
 
-    // 4 PBR Skyscraper Facade Materials — MeshPhysicalMaterial with clearcoat Fresnel glass + metalnessMap + normalMap
-    this.buildingMats = this.buildingTexSets.map(set => new THREE.MeshPhysicalMaterial({
+    // 4 PBR Skyscraper Facade Materials — MeshPhysicalMaterial with World-Space Triplanar + Architectural Relief Displacement
+    this.buildingMats = this.buildingTexSets.map((set, idx) => applyTriplanarDisplacement(new THREE.MeshPhysicalMaterial({
       map: set.map,
       roughnessMap: set.roughnessMap,
       metalnessMap: set.metalnessMap,
       normalMap: set.normalMap,
+      displacementMap: set.displacementMap,
       normalScale: new THREE.Vector2(set.glass ? 1.35 : 1.40, set.glass ? 1.35 : 1.40),
       roughness: 1.0, // Per-pixel driven by roughnessMap (glass ~0.04-0.11, mullions ~0.40, stone/brick ~0.85)
       metalness: 1.0, // Per-pixel driven by metalnessMap (glass ~0.77-0.92, stone/brick ~0.04-0.06)
@@ -705,17 +981,25 @@ class Swing3DRenderer {
       clearcoatRoughness: set.glass ? 0.06 : 0.10,
       reflectivity: 0.95,
       envMapIntensity: set.glass ? 1.85 : 1.35
+    }), {
+      scale: 1 / 28,
+      dispScale: set.glass ? 0.36 : 0.48,
+      dispBias: set.glass ? -0.18 : -0.24,
+      sharpness: 8.0,
+      worldZUniform: this.worldZUniform,
+      cacheKey: `triplanar-building-${idx}`
     }));
 
-    // 5. Ground Road, Sidewalks, Landscaped Median, Stream/River & Cloud Deck (tightened to camera.far)
+    // 5. Ground Road, Sidewalks, Landscaped Median, Stream/River & Cloud Deck (subdivided for vertex displacement!)
     this.asphaltTex.map.repeat.y = 6;
     this.asphaltTex.roughnessMap.repeat.y = 6;
     this.asphaltTex.normalMap.repeat.y = 6;
+    this.asphaltTex.displacementMap.repeat.y = 6;
     this.sidewalkTex.map.repeat.y = 10;
     this.sidewalkTex.roughnessMap.repeat.y = 10;
     this.sidewalkTex.bumpMap.repeat.y = 10;
 
-    this.roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(CANYON_HALF_W * 1.62, 270), this.shared.asphaltMat);
+    this.roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(CANYON_HALF_W * 1.62, 270, 20, 48), this.shared.asphaltMat);
     this.roadMesh.rotation.x = -Math.PI * 0.5;
     this.roadMesh.position.set(0, 0, -120);
     this.roadMesh.receiveShadow = true;
@@ -741,7 +1025,7 @@ class Swing3DRenderer {
     this.streamMesh.visible = false;
     this.scene.add(this.streamMesh);
 
-    // 6. InstancedMesh Batches (4 skyscraper batches + canyon walls + rooftops + trees -> cuts ~220+ draw calls!)
+    // 6. InstancedMesh Batches (triplanar displaced skyscrapers & canyon cliffs + GPU-instanced foliage!)
     const makeInst = (geo, mat, maxCount, receiveShadow = false, castShadow = false) => {
       const inst = new THREE.InstancedMesh(geo, mat, maxCount);
       inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -753,13 +1037,13 @@ class Swing3DRenderer {
       return inst;
     };
 
-    this.buildingInsts = this.buildingMats.map(mat => makeInst(this.shared.boxGeo, mat, 24, true, true));
-    this.canyonWallInst = makeInst(this.shared.boxGeo, this.shared.rockMat, 24, true, true);
+    this.buildingInsts = this.buildingMats.map(mat => makeInst(this.shared.buildingBoxGeo, mat, 24, true, true));
+    this.canyonWallInst = makeInst(this.shared.canyonCliffGeo, this.shared.rockMat, 24, true, true);
 
     // Batched city rooftops, stepped setback crowns, rooftop antennas, HVAC, beacons, clouds, spires,
-    // realistic cylindrical redwood trunks + multi-tier conifer pine canopies, and jagged leafy street trees!
+    // cylindrical redwood trunks + wind-swaying pine tiers + GPU-instanced volumetric canopy & undergrowth foliage!
     this.roofInst = makeInst(this.shared.boxGeo, this.shared.roofMat, 24, true);
-    this.setbackInst = makeInst(this.shared.boxGeo, this.buildingMats[0], 24, true);
+    this.setbackInst = makeInst(this.shared.buildingBoxGeo, this.buildingMats[0], 24, true);
     this.hvacInst = makeInst(this.shared.boxGeo, this.shared.metalDarkMat, 24);
     this.antennaInst = makeInst(this.shared.cylGeo, this.shared.metalDarkMat, 24);
     this.beaconInst = makeInst(this.shared.sphereGeo, this.shared.beaconMat, 24);
@@ -767,8 +1051,10 @@ class Swing3DRenderer {
     this.spireInst = makeInst(this.shared.coneGeo, this.shared.spireMat, 24);
     this.forestTrunkInst = makeInst(this.shared.trunkGeo, this.shared.barkMat, 24, true, true);
     this.forestPineInst = makeInst(this.shared.pineConeGeo, this.shared.pineMat, 96, true);
-    this.streetTreeTrunkInst = makeInst(this.shared.trunkGeo, this.shared.barkMat, 36);
-    this.streetTreeCrownInst = makeInst(this.shared.leafCardGeo, this.shared.streetLeafMat, 96);
+    this.forestFoliageInst = makeInst(this.shared.leafCardGeo, this.shared.streetLeafMat, 160);
+    this.streetTreeTrunkInst = makeInst(this.shared.trunkGeo, this.shared.barkMat, 40);
+    this.streetTreeCrownInst = makeInst(this.shared.leafCardGeo, this.shared.streetLeafMat, 180);
+    this.shrubInst = makeInst(this.shared.grassTuftGeo, this.shared.shrubMat, 220);
 
     // Batched distant skyline backdrop silhouettes (6 towers -> 1 draw call at Z = -235)
     this.tmpObj = new THREE.Object3D();
@@ -1162,7 +1448,7 @@ class Swing3DRenderer {
         wh.reflectRiver(this.scene, this.camera, this.renderer);
       }
 
-      // Hide procedural canyon props, street trees & vehicles when Vision PCG world is active
+      // Hide procedural canyon props, instanced foliage & vehicles when Vision PCG world is active
       for (let b = 0; b < this.buildingInsts.length; b++) commitInst(this.buildingInsts[b], 0);
       commitInst(this.canyonWallInst, 0);
       commitInst(this.roofInst, 0);
@@ -1172,6 +1458,7 @@ class Swing3DRenderer {
       commitInst(this.beaconInst, 0);
       commitInst(this.forestTrunkInst, 0);
       commitInst(this.forestPineInst, 0);
+      commitInst(this.forestFoliageInst, 0);
       commitInst(this.crownInst, 0);
       commitInst(this.spireInst, 0);
       commitInst(this.lampPoleInst, 0);
@@ -1179,8 +1466,14 @@ class Swing3DRenderer {
       commitInst(this.lampGlobeInst, 0);
       commitInst(this.streetTreeTrunkInst, 0);
       commitInst(this.streetTreeCrownInst, 0);
+      commitInst(this.shrubInst, 0);
       for (let i = 0; i < this.vehiclePool.length; i++) this.vehiclePool[i].group.visible = false;
     } else {
+      // Update world-space Triplanar scroll anchor & GPU foliage wind uniforms
+      this.worldZUniform.value = g.worldZ;
+      this.foliageTimeUniform.value = g.elapsed;
+      this.foliageWindUniform.value = 0.75 + speedFrac * 1.15 + ringBoost * 0.65;
+
       // Keep sky dome, directional shadow frustum & dusk horizon rim light anchored to camera
       this.skyDome.position.set(camX, camY * 0.3, -10);
       this.sunLight.position.set(camX + preset.sunPos[0], camY + preset.sunPos[1], -55 + preset.sunPos[2]);
@@ -1190,25 +1483,31 @@ class Swing3DRenderer {
       this.rimLight.target.position.set(camX, camY - 2, HERO_Z);
       this.rimLight.target.updateMatrixWorld();
 
-      // Lock road, sidewalk, and forest floor UV coordinates 1:1 with worldZ (270m mesh length:
-      // PlaneGeometry rotated -PI/2 & BoxGeometry +Y both map far -Z -> v=1, near +Z -> v=0,
-      // so positive offset.y keeps crosswalks, grain, and slabs solidly glued to buildings & trees!)
+      // Lock road, sidewalk, and forest floor UV & displacement coordinates 1:1 with worldZ
       const roadScroll = (g.worldZ / 45) % 1;        // 270m / repeatY(6) = 45m per tile
       this.asphaltTex.map.offset.y = roadScroll;
       this.asphaltTex.roughnessMap.offset.y = roadScroll;
       this.asphaltTex.normalMap.offset.y = roadScroll;
+      this.asphaltTex.displacementMap.offset.y = roadScroll;
       const sidewalkScroll = (g.worldZ / 27) % 1;    // 270m / repeatY(10) = 27m per tile
       this.sidewalkTex.map.offset.y = sidewalkScroll;
       this.sidewalkTex.roughnessMap.offset.y = sidewalkScroll;
       this.sidewalkTex.bumpMap.offset.y = sidewalkScroll;
-      this.natureTex.forestFloorMap.offset.y = (g.worldZ / 16.875) % 1;
-      this.natureTex.waterBump.offset.y = (g.worldZ / 16.875 + g.elapsed * 0.06) % 1;
+      const forestScroll = (g.worldZ / 16.875) % 1;
+      this.natureTex.forestFloorMap.offset.y = forestScroll;
+      this.natureTex.forestDisplacementMap.offset.y = forestScroll;
+      this.natureTex.waterBump.offset.y = (forestScroll + g.elapsed * 0.06) % 1;
+
+      const setInstTint = (inst, idx, h, s, l) => {
+        this.tmpColor.setHSL(h, s, l);
+        inst.setColorAt(idx, this.tmpColor);
+      };
 
       // 1. Sync Batched Skyscrapers / Cylindrical Redwoods + Layered Pines / Canyon Cliffs / Cloud Pillars
       const bCounts = [0, 0, 0, 0];
       let canyonWallN = 0;
       let roofN = 0, setbackN = 0, hvacN = 0, antennaN = 0, beaconN = 0;
-      let forestTrunkN = 0, forestPineN = 0, crownN = 0, spireN = 0;
+      let forestTrunkN = 0, forestPineN = 0, forestFoliageN = 0, crownN = 0, spireN = 0;
       const propLimit = Math.min(24, g.props.length);
       for (let i = 0; i < propLimit; i++) {
         const prop = g.props[i];
@@ -1242,7 +1541,7 @@ class Swing3DRenderer {
             pushInst(this.beaconInst, beaconN++, px - s * 5.0, prop.height + 4.8, pz, 0.55, 0.55, 0.55);
           }
         } else if (fallbackEnv === 'forest') {
-          // Real cylindrical tapered redwood trunks + 4 stacked textured pine tiers (ZERO square boxes or smooth balls!)
+          // Real cylindrical tapered redwood trunks + 4 stacked textured pine tiers + volumetric instanced foliage clusters!
           const tx = s * (innerEdge + 4.2);
           const th = prop.height * 0.92;
           if (forestTrunkN < 24) {
@@ -1258,6 +1557,16 @@ class Swing3DRenderer {
             const tier = tiers[t];
             const jx = (t % 2 === 0 ? -1.4 : 1.1) * s;
             pushInst(this.forestPineInst, forestPineN++, tx + jx, th * tier.y, pz, tier.r, tier.h, tier.r, prop.seed + t * 0.9);
+          }
+          // Volumetric instanced sunlit canopy boughs around lower/mid redwood heights
+          for (let b = 0; b < 5 && forestFoliageN < 160; b++) {
+            const ang = prop.seed * 1.7 + b * 1.25;
+            const rad = 5.2 + (b % 3) * 3.1;
+            const fy = th * (0.28 + b * 0.13);
+            const fsc = 5.4 + ((b * 13 + Math.floor(prop.seed)) % 4) * 1.1;
+            const idx = forestFoliageN++;
+            pushInst(this.forestFoliageInst, idx, tx - s * 3.0 + Math.cos(ang) * rad, fy, pz + Math.sin(ang) * rad, fsc, fsc * 0.82, fsc, ang);
+            setInstTint(this.forestFoliageInst, idx, 0.27 + (b % 3) * 0.025, 0.44, 0.46 + (b % 2) * 0.08);
           }
         } else if (fallbackEnv === 'canyon') {
           if (canyonWallN < 24) {
@@ -1280,11 +1589,13 @@ class Swing3DRenderer {
       commitInst(this.beaconInst, beaconN);
       commitInst(this.forestTrunkInst, forestTrunkN);
       commitInst(this.forestPineInst, forestPineN);
+      commitInst(this.forestFoliageInst, forestFoliageN);
+      if (forestFoliageN > 0 && this.forestFoliageInst.instanceColor) this.forestFoliageInst.instanceColor.needsUpdate = true;
       commitInst(this.crownInst, crownN);
       commitInst(this.spireInst, spireN);
 
-      // 2. Sync Roadside Streetlamps & Realistic Organic-Leaf Boulevard Street Trees in City Mode
-      let lampN = 0, treeTrunkN = 0, treeCrownN = 0;
+      // 2. Sync Roadside Streetlamps & GPU-Instanced Foliage (Trees + Wind-Swaying Shrubs/Grass across City/Forest/Canyon)
+      let lampN = 0, treeTrunkN = 0, treeCrownN = 0, shrubN = 0;
       if (fallbackEnv === 'city') {
         const lampSpacing = 34;
         const lampBase = Math.floor(g.worldZ / lampSpacing) * lampSpacing;
@@ -1301,28 +1612,83 @@ class Swing3DRenderer {
           lampN++;
         }
 
-        // Organic leafy boulevard trees along both sidewalks + center landscaped median (no cars/people!)
-        const treeSpacing = 22;
+        // Lush GPU-instanced boulevard trees + sunset-tinted multi-lobe canopies + sidewalk/median planter shrubs!
+        const treeSpacing = 20;
         const treeBase = Math.floor(g.worldZ / treeSpacing) * treeSpacing;
-        for (let row = 0; row < 10; row++) {
+        for (let row = 0; row < 11; row++) {
           const tz = treeBase + (row + 1) * treeSpacing - g.worldZ;
           if (tz < -6 || tz > 225) continue;
           const pz = -tz;
           const worldIdx = Math.round((treeBase + (row + 1) * treeSpacing) / treeSpacing);
           for (const side of [-1, 1]) {
-            if (treeTrunkN >= 36 || treeCrownN >= 93) break;
+            if (treeTrunkN >= 40 || treeCrownN >= 175) break;
             const tx = side * (CANYON_HALF_W * 0.78);
             const sc = 0.92 + ((worldIdx * 37 + (side > 0 ? 11 : 0)) % 7) * 0.06;
+            const hue = 0.22 + ((worldIdx * 19 + (side > 0 ? 5 : 0)) % 6) * 0.018;
             pushInst(this.streetTreeTrunkInst, treeTrunkN++, tx, 3.2 * sc, pz, 0.72, 6.4 * sc, 0.72, worldIdx);
-            pushInst(this.streetTreeCrownInst, treeCrownN++, tx, 8.2 * sc, pz, 4.4 * sc, 4.2 * sc, 4.4 * sc, worldIdx * 0.7);
-            pushInst(this.streetTreeCrownInst, treeCrownN++, tx - side * 1.1, 10.2 * sc, pz + 0.6, 3.4 * sc, 3.2 * sc, 3.4 * sc, worldIdx * 1.4);
-            pushInst(this.streetTreeCrownInst, treeCrownN++, tx + side * 0.6, 6.8 * sc, pz - 0.8, 3.2 * sc, 3.0 * sc, 3.2 * sc, worldIdx * 2.1);
+            const lobes = [
+              [0, 8.2 * sc, 0, 4.5 * sc, 4.3 * sc, 0.7],
+              [-side * 1.1, 10.3 * sc, 0.6, 3.5 * sc, 3.3 * sc, 1.4],
+              [side * 0.7, 7.0 * sc, -0.8, 3.3 * sc, 3.1 * sc, 2.1],
+              [-side * 0.5, 7.5 * sc, 1.1, 2.9 * sc, 2.7 * sc, 2.9]
+            ];
+            for (let l = 0; l < lobes.length && treeCrownN < 180; l++) {
+              const [ox, oy, oz, sx, sy, rotM] = lobes[l];
+              const ci = treeCrownN++;
+              pushInst(this.streetTreeCrownInst, ci, tx + ox, oy, pz + oz, sx, sy, sx, worldIdx * rotM);
+              setInstTint(this.streetTreeCrownInst, ci, hue, 0.42, 0.44 + l * 0.035);
+            }
+            // Instanced sidewalk tree-pit shrubs & ornamental grasses
+            for (let gIdx = 0; gIdx < 3 && shrubN < 220; gIdx++) {
+              const si = shrubN++;
+              const sx = tx + (gIdx - 1) * 1.35 * side;
+              const sz = pz + (gIdx === 1 ? 2.4 : -2.2) + ((worldIdx * 13 + gIdx) % 3) * 0.5;
+              const gsc = 1.15 + ((worldIdx + gIdx) % 3) * 0.28;
+              pushInst(this.shrubInst, si, sx, 0.42, sz, gsc, gsc * 1.25, gsc, worldIdx * 0.8 + gIdx);
+              setInstTint(this.shrubInst, si, 0.24 + (gIdx % 2) * 0.03, 0.46, 0.46 + (gIdx % 3) * 0.05);
+            }
           }
-          // Compact center median trees every second block
-          if (worldIdx % 2 === 0 && treeTrunkN < 36 && treeCrownN < 94) {
+          // Center landscaped median trees & continuous instanced grass/hedges
+          if (worldIdx % 2 === 0 && treeTrunkN < 40 && treeCrownN < 177) {
             pushInst(this.streetTreeTrunkInst, treeTrunkN++, 0, 2.5, pz, 0.55, 5.0, 0.55, worldIdx);
-            pushInst(this.streetTreeCrownInst, treeCrownN++, 0, 6.4, pz, 3.0, 2.9, 3.0, worldIdx * 0.9);
-            pushInst(this.streetTreeCrownInst, treeCrownN++, 0.2, 8.0, pz - 0.3, 2.3, 2.2, 2.3, worldIdx * 1.7);
+            const c1 = treeCrownN++;
+            pushInst(this.streetTreeCrownInst, c1, 0, 6.4, pz, 3.1, 3.0, 3.1, worldIdx * 0.9);
+            setInstTint(this.streetTreeCrownInst, c1, 0.24, 0.44, 0.48);
+            const c2 = treeCrownN++;
+            pushInst(this.streetTreeCrownInst, c2, 0.2, 8.1, pz - 0.3, 2.4, 2.3, 2.4, worldIdx * 1.7);
+            setInstTint(this.streetTreeCrownInst, c2, 0.20, 0.46, 0.52);
+          }
+          for (let m = 0; m < 4 && shrubN < 220; m++) {
+            const si = shrubN++;
+            const mz = pz - 7.5 + m * 5.0;
+            const mx = ((worldIdx + m) % 2 === 0 ? -0.32 : 0.32);
+            const msc = 0.95 + ((worldIdx + m) % 3) * 0.22;
+            pushInst(this.shrubInst, si, mx, 0.34, mz, msc, msc * 1.15, msc, m * 1.1 + worldIdx);
+            setInstTint(this.shrubInst, si, 0.26, 0.48, 0.44 + (m % 2) * 0.06);
+          }
+        }
+      } else if (fallbackEnv === 'forest' || fallbackEnv === 'canyon') {
+        // Dense instanced fern/grass undergrowth along Forest stream banks or Canyon river ledges
+        const grassSpacing = 11;
+        const grassBase = Math.floor(g.worldZ / grassSpacing) * grassSpacing;
+        for (let row = 0; row < 20 && shrubN < 216; row++) {
+          const gz = grassBase + (row + 1) * grassSpacing - g.worldZ;
+          if (gz < -4 || gz > 215) continue;
+          const pz = -gz;
+          const wIdx = Math.round((grassBase + (row + 1) * grassSpacing) / grassSpacing);
+          for (const side of [-1, 1]) {
+            for (let k = 0; k < 2 && shrubN < 220; k++) {
+              const si = shrubN++;
+              const bankX = fallbackEnv === 'forest'
+                ? side * (9.5 + k * 5.5 + ((wIdx * 17 + k * 7) % 5) * 0.9)
+                : side * (CANYON_HALF_W * 0.86 + (k === 0 ? -0.8 : 1.1));
+              const gsc = fallbackEnv === 'forest'
+                ? (1.9 + ((wIdx + k) % 4) * 0.45)
+                : (1.4 + ((wIdx + k) % 3) * 0.35);
+              pushInst(this.shrubInst, si, bankX, 0.25, pz + (k - 0.5) * 3.8, gsc, gsc * 1.3, gsc, wIdx * 0.9 + k * 1.7);
+              const hue = fallbackEnv === 'forest' ? 0.28 + (k % 2) * 0.03 : 0.16 + (k % 2) * 0.04;
+              setInstTint(this.shrubInst, si, hue, 0.46, 0.46 + ((wIdx + k) % 3) * 0.05);
+            }
           }
         }
       }
@@ -1331,6 +1697,9 @@ class Swing3DRenderer {
       commitInst(this.lampGlobeInst, lampN);
       commitInst(this.streetTreeTrunkInst, treeTrunkN);
       commitInst(this.streetTreeCrownInst, treeCrownN);
+      if (treeCrownN > 0 && this.streetTreeCrownInst.instanceColor) this.streetTreeCrownInst.instanceColor.needsUpdate = true;
+      commitInst(this.shrubInst, shrubN);
+      if (shrubN > 0 && this.shrubInst.instanceColor) this.shrubInst.instanceColor.needsUpdate = true;
 
       // 3. Sync Non-City Movers (City mode stays clean: trees & street only, zero cars/people!)
       for (let i = 0; i < this.vehiclePool.length; i++) {
@@ -1473,6 +1842,7 @@ class Swing3DRenderer {
           collectTex(m.normalMap);
           collectTex(m.roughnessMap);
           collectTex(m.metalnessMap);
+          collectTex(m.displacementMap);
           collectTex(m.bumpMap);
           collectTex(m.emissiveMap);
         }

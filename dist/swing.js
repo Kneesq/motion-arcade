@@ -1,5 +1,5 @@
 import {panel} from './canvas-shapes.js';
-import {renderSwing3D, disposeSwing3D, preloadSwingVisionWorld} from './swing-3d.js?v=14';
+import {renderSwing3D, disposeSwing3D, preloadSwingVisionWorld} from './swing-3d.js?v=15';
 import {VISION_PCG_BIOMES, isVisionPcgEnv} from './visionpcg-host.js?v=2';
 
 // High-Altitude Urban/Nature Web-Swinging (高空穿梭 · SKY SWING):
