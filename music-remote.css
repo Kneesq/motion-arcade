@@ -382,19 +382,226 @@
 }
 
 .mr-progress-bar {
+  position: relative;
   flex: 1;
-  height: 7px;
+  height: 8px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.12);
   overflow: hidden;
   cursor: pointer;
 }
 
+.mr-progress-trim {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(213, 247, 90, 0.24);
+  pointer-events: none;
+}
+
 .mr-progress-fill {
+  position: relative;
   height: 100%;
   width: 0%;
   border-radius: 999px;
   background: linear-gradient(90deg, #38b6ff, #d5f75a);
+}
+
+/* Second Progress Row: Song Start / End Trim Bar */
+.mr-trim-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(11, 19, 34, 0.78);
+  border: 1px solid rgba(118, 166, 232, 0.22);
+}
+
+.mr-trim-box.is-trimmed {
+  border-color: rgba(213, 247, 90, 0.44);
+  background: rgba(16, 29, 36, 0.86);
+}
+
+.mr-trim-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mr-trim-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #cfe3ff;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mr-trim-summary {
+  font-size: 12px;
+  font-weight: 800;
+  color: #d5f75a;
+  font-variant-numeric: tabular-nums;
+}
+
+.mr-trim-reset {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(155, 192, 244, 0.34);
+  background: rgba(255, 255, 255, 0.06);
+  color: #cfe3ff;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.mr-trim-reset:hover:not(:disabled) {
+  border-color: #d5f75a;
+  color: #ffffff;
+}
+
+.mr-trim-reset:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.mr-trim-track {
+  position: relative;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+
+.mr-trim-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.mr-trim-fill {
+  position: absolute;
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38b6ff 0%, #7be8b3 55%, #d5f75a 100%);
+  pointer-events: none;
+}
+
+.mr-trim-playhead {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 2.5px;
+  border-radius: 2px;
+  background: #ffffff;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.mr-trim-handle {
+  position: absolute;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  border: 2.5px solid #0b1220;
+  background: #38b6ff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+  cursor: ew-resize;
+  z-index: 3;
+  touch-action: none;
+  padding: 0;
+}
+
+.mr-trim-handle.is-end {
+  background: #d5f75a;
+}
+
+.mr-trim-handle.is-dragging,
+.mr-trim-handle:focus-visible {
+  transform: translate(-50%, -50%) scale(1.16);
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.mr-trim-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.mr-trim-edge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(130, 170, 230, 0.18);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mr-trim-edge-label {
+  font-weight: 800;
+  color: #8ccaff;
+  white-space: nowrap;
+}
+
+.mr-trim-edge.is-end .mr-trim-edge-label {
+  color: #d5f75a;
+}
+
+.mr-trim-edge-time {
+  font-weight: 900;
+  color: #ffffff;
+}
+
+.mr-trim-step-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.mr-trim-step {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 7px;
+  border: 1px solid rgba(145, 184, 240, 0.28);
+  background: rgba(24, 38, 64, 0.9);
+  color: #eef5ff;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mr-trim-step:hover:not(:disabled) {
+  border-color: #d5f75a;
+  color: #d5f75a;
+}
+
+.mr-trim-step:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+  .mr-trim-controls {
+    grid-template-columns: 1fr;
+  }
 }
 
 .mr-deck-controls {
