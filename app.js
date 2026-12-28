@@ -235,7 +235,7 @@ function closeMusicRemote() {
   document.body.style.overflow = '';
   phase = 'lobby';
   lobbySnow.setActive(true);
-  gestureControl.resume();
+  gestureControl.resumeAfterGame();
 }
 function openMusicRemote({initialRole = '', initialRoom = ''} = {}) {
   if (panel.open) panel.close();
@@ -250,7 +250,7 @@ function openMusicRemote({initialRole = '', initialRoom = ''} = {}) {
     musicRemoteHandle = null;
   }
   gameAudio.stop();
-  gestureControl.suspend();
+  gestureControl.suspendForGame();
   lobbySnow.setActive(false);
   $('lobby').hidden = true;
   stage.hidden = true;
@@ -277,7 +277,7 @@ function closeGiftWheel() {
   document.body.style.overflow = '';
   phase = 'lobby';
   lobbySnow.setActive(true);
-  gestureControl.resume();
+  gestureControl.resumeAfterGame();
 }
 function openGiftWheel() {
   if (panel.open) panel.close();
@@ -292,7 +292,7 @@ function openGiftWheel() {
     giftWheelHandle = null;
   }
   gameAudio.stop();
-  gestureControl.suspend();
+  gestureControl.suspendForGame();
   lobbySnow.setActive(false);
   $('lobby').hidden = true;
   stage.hidden = true;
