@@ -1265,6 +1265,15 @@ check('Music Remote supports URL deep-link, local QR SVG, Supabase Realtime conf
   assert.equal(st.loop, true);
   assert.equal(mrMod.applyControlCommand(st, {type: 'SELECT_TRACK', index: 1}).effect, 'select');
   assert.equal(st.currentIndex, 1);
+  assert.equal(mrMod.applyControlCommand(st, {type: 'SET_TRIM', start: 20, end: 95}).effect, 'trim');
+  assert.equal(st.trimmed, true);
+  assert.equal(st.trimStart, 20);
+  assert.equal(st.trimEnd, 95);
+  assert.equal(st.currentTime, 20, 'setting trim must move playhead inside [trimStart, trimEnd]');
+  assert.equal(mrMod.applyControlCommand(st, {type: 'SEEK', time: 150}).effect, 'seek');
+  assert.equal(st.currentTime, 95, 'seek must clamp inside active trim range');
+  assert.equal(mrMod.applyControlCommand(st, {type: 'RESTART'}).effect, 'restart');
+  assert.equal(st.currentTime, 20, 'restart must jump to trimStart when trimmed');
   assert.equal(mrMod.applyControlCommand(st, {type: 'SET_VOLUME', volume: 0.65}).effect, 'volume');
   assert.equal(st.volume, 0.65);
   assert.equal(mrMod.applyControlCommand(st, {type: 'PAUSE'}).effect, 'pause');
@@ -1275,7 +1284,15 @@ check('Music Remote supports URL deep-link, local QR SVG, Supabase Realtime conf
   assert.equal(sync.roomCode, '4829');
   assert.equal(sync.currentTrackName, 'Track B');
   assert.equal(sync.loop, true);
+  assert.equal(sync.trimmed, true);
+  assert.equal(sync.trimStart, 20);
+  assert.equal(sync.trimEnd, 95);
   assert.equal(sync.tracks.length, 2);
+
+  assert.equal(mrMod.applyControlCommand(st, {type: 'SET_TRIM', reset: true}).effect, 'trim');
+  assert.equal(st.trimmed, false);
+  assert.equal(st.trimStart, 0);
+  assert.equal(st.trimEnd, 180);
 });
 
 check('Sky Swing 3D enables world-space Triplanar + Vertex Displacement and wind-animated GPU Instanced Foliage', () => {
