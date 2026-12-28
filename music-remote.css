@@ -695,6 +695,27 @@
   color: #e4efff;
   text-align: left;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform .14s ease, opacity .14s ease, background-color .14s ease;
+}
+
+.mr-track-item.is-drag-placeholder {
+  opacity: .32;
+}
+
+.mr-track-item.is-dragging-ghost {
+  opacity: .96;
+  transform: scale(1.03);
+  border-color: #d5f75a;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .48);
+  background: rgba(24, 42, 74, .96);
+}
+
+.mr-track-list.is-reordering, .mr-track-list.is-reordering * {
+  touch-action: none !important;
+  cursor: grabbing !important;
 }
 
 .mr-track-item:hover {

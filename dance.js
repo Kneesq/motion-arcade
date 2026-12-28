@@ -6,10 +6,10 @@ import {
   listSongs, addSongFile, removeSong, getSongPreviewUrl, getSongBuffer,
   getSelectedSongId, setSelectedSongId, onLibraryChange, formatSongTime,
   getSongTrim, onTrimChange
-} from './song-library.js?v=8';
-import {mountSongTrimmer} from './song-trimmer.js?v=8';
-import {mountSongListUI} from './song-list-ui.js?v=8';
-import {enablePlaybackAudioSession, getSharedAudioContext, onAudioContextReset, gameAudio} from './sound.js?v=16';
+} from './song-library.js?v=9';
+import {mountSongTrimmer} from './song-trimmer.js?v=9';
+import {mountSongListUI} from './song-list-ui.js?v=9';
+import {enablePlaybackAudioSession, getSharedAudioContext, onAudioContextReset, gameAudio} from './sound.js?v=17';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const colors = ['#c6fa69', '#74d8ff', '#ff9dc6', '#ffcc72'];
@@ -120,7 +120,7 @@ export function mountDanceEditor(container) {
   container.innerHTML = '<section class="de-audio"><div class="de-heading"><h3>舞曲</h3><span class="de-song"></span></div>' +
     '<div class="de-source"><label class="de-upload">上传到云端歌单<input type="file" multiple accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac"></label>' +
     '<button class="de-default" type="button">用内置节拍</button></div>' +
-    '<div class="de-saved-wrap" hidden><div class="de-saved-title">☁ 云端共享歌单（所有设备打开直接可用）</div><div class="de-saved"></div></div>' +
+    '<div class="de-saved-wrap" hidden><div class="de-saved-title">☁ 云端共享歌单（长按歌曲可拖动排序）</div><div class="de-saved"></div></div>' +
     '<audio class="de-preview" controls preload="none" hidden></audio>' +
     '<div class="de-trim-slot"></div>' +
     '<p class="de-notice" role="status"></p></section>' +

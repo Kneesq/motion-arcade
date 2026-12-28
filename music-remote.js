@@ -4,6 +4,8 @@
 import {
   listSongs,
   addSongFile,
+  reorderSongs,
+  attachLongPressReorder,
   getSongStreamUrl,
   formatSongTime,
   onLibraryChange,
@@ -11,10 +13,10 @@ import {
   setSongTrim,
   clearSongTrim,
   normalizeTrim
-} from './song-library.js?v=8';
+} from './song-library.js?v=9';
 import {renderQrSvg} from './qr-svg.js?v=1';
-import {createMusicRemoteChannel, resolveSupabaseConfig} from './music-remote-realtime.js?v=1';
-import {enablePlaybackAudioSession} from './sound.js?v=16';
+import {createMusicRemoteChannel, resolveSupabaseConfig} from './music-remote-realtime.js?v=2';
+import {enablePlaybackAudioSession} from './sound.js?v=17';
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const ROOM_STORAGE_KEY = 'motion-arcade.music-remote.room';
@@ -894,6 +896,37 @@ export function mountMusicRemote(container, {onExit, initialRole = '', initialRo
     }
   }
 
+  let detachMrReorder = null;
+
+  function bindPlayerListReorder() {
+    detachMrReorder?.();
+    detachMrReorder = null;
+    const listEl = elView.querySelector('.mr-track-list');
+    if (!listEl || playerState.tracks.length < 2) return;
+    detachMrReorder = attachLongPressReorder(listEl, {
+      itemSelector: '.mr-track-item',
+      getId: el => el.dataset.mrTrackId || '',
+      async onReorder(ids) {
+        const curId = playerState.tracks[playerState.currentIndex]?.id || '';
+        const byId = new Map(playerState.tracks.map(t => [t.id, t]));
+        const nextTracks = ids.map(id => byId.get(id)).filter(Boolean);
+        for (const t of playerState.tracks) {
+          if (!nextTracks.includes(t)) nextTracks.push(t);
+        }
+        playerState.tracks = nextTracks;
+        if (curId) {
+          const idx = playerState.tracks.findIndex(t => t.id === curId);
+          if (idx >= 0) playerState.currentIndex = idx;
+        }
+        uploadNotice = '☁ 已保存新的歌单排序并同步给遥控器！';
+        broadcastPlayerState();
+        renderView();
+        const cloudIds = playerState.tracks.filter(t => !t.localOnly).map(t => t.id);
+        if (cloudIds.length) await reorderSongs(cloudIds);
+      }
+    });
+  }
+
   function renderPlayerView() {
     const cur = playerState.tracks[playerState.currentIndex] || null;
     const pairUrl = buildPairingUrl(playerState.roomCode);
@@ -904,7 +937,7 @@ export function mountMusicRemote(container, {onExit, initialRole = '', initialRo
 
     const listHtml = playerState.tracks.length
       ? playerState.tracks.map((t, idx) => `
-          <button type="button" class="mr-track-item" data-mr-track="${idx}" aria-current="${idx === playerState.currentIndex ? 'true' : 'false'}">
+          <button type="button" class="mr-track-item" data-mr-track="${idx}" data-mr-track-id="${escapeHtml(t.id)}" aria-current="${idx === playerState.currentIndex ? 'true' : 'false'}">
             <span class="mr-track-name">${idx === playerState.currentIndex && playerState.playing ? '▶ ' : ''}${t.cloud ? '☁ ' : '♪ '}${escapeHtml(t.name)}</span>
             <span class="mr-track-dur">${t.duration > 0 ? formatSongTime(t.duration) : '本地'}</span>
           </button>
@@ -972,19 +1005,20 @@ export function mountMusicRemote(container, {onExit, initialRole = '', initialRo
 
         <div class="mr-card">
           <div class="mr-card-head">
-            <h3>🎵 播放歌单（${playerState.tracks.length} 首）</h3>
+            <h3>🎵 播放歌单（${playerState.tracks.length} 首 · 长按拖动排序）</h3>
           </div>
           <div class="mr-upload-row">
             <label class="mr-upload-label">
               <span>＋ 上传 / 选取多首本地音乐</span>
               <input type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac" multiple hidden data-mr="file-input">
             </label>
-            <span class="mr-upload-status">${escapeHtml(uploadNotice || '已复用现有云端/本地歌库，支持多选 MP3/WAV/OGG')}</span>
+            <span class="mr-upload-status">${escapeHtml(uploadNotice || '已复用现有云端/本地歌库，长按歌曲可拖动换排序')}</span>
           </div>
           <div class="mr-track-list">${listHtml}</div>
         </div>
       </div>
     `;
+    bindPlayerListReorder();
   }
 
   function renderRemoteView() {
@@ -1349,6 +1383,8 @@ export function mountMusicRemote(container, {onExit, initialRole = '', initialRo
       boundaryTimer = 0;
       unsubLibrary?.();
       unsubLibrary = null;
+      detachMrReorder?.();
+      detachMrReorder = null;
       channel?.close();
       channel = null;
       audio.pause();

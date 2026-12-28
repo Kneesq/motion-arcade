@@ -1,7 +1,7 @@
 import {balloonPalette} from './arcade.js?v=3';
-import {gameAudio, nurserySongList} from './sound.js?v=16';
-import {listSongs, onLibraryChange, onTrimChange} from './song-library.js?v=8';
-import {mountSongListUI} from './song-list-ui.js?v=8';
+import {gameAudio, nurserySongList} from './sound.js?v=17';
+import {listSongs, onLibraryChange, onTrimChange} from './song-library.js?v=9';
+import {mountSongListUI} from './song-list-ui.js?v=9';
 import {getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=7';
 
 const storageKey = 'motion-arcade-game-options-v1';
@@ -194,7 +194,7 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
         <button type="button" data-choice="off">关闭</button>
       </div>
       <div class="go-cloud-wrap" hidden>
-        <div class="go-cloud-title">☁ 云端共享歌单（自由热舞上传的歌这里也能选）</div>
+        <div class="go-cloud-title">☁ 云端共享歌单（长按歌曲可拖动排序）</div>
         <div class="go-cloud-grid"></div>
         <p class="go-cloud-notice" role="status"></p>
       </div>
