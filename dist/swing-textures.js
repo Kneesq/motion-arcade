@@ -369,12 +369,12 @@ export function createBuildingTextureSet(variant, anisotropy = 8) {
       cCtx.fillStyle = dg;
       cCtx.fillRect(wx, wy, ww, wh);
 
-      // Subtle interior recessed spandrel / ceiling slab parallax & diagonal glass sheen layer
-      cCtx.fillStyle = 'rgba(12, 16, 24, 0.28)';
+      // Subtle interior recessed spandrel / ceiling slab parallax & soft morning sky sheen layer
+      cCtx.fillStyle = 'rgba(12, 16, 24, 0.24)';
       cCtx.fillRect(wx, wy, ww, wh * 0.16);
-      if (rand() < 0.48) {
+      if (rand() < 0.44) {
         const reflG = cCtx.createLinearGradient(wx, wy, wx + ww, wy + wh * 0.65);
-        reflG.addColorStop(0, rand() > 0.45 ? 'rgba(255, 178, 118, 0.12)' : 'rgba(150, 186, 232, 0.11)');
+        reflG.addColorStop(0, 'rgba(176, 214, 246, 0.10)');
         reflG.addColorStop(1, 'rgba(255, 255, 255, 0)');
         cCtx.fillStyle = reflG;
         cCtx.fillRect(wx, wy, ww, wh * (0.34 + rand() * 0.34));
@@ -385,12 +385,12 @@ export function createBuildingTextureSet(variant, anisotropy = 8) {
         cCtx.fillRect(wx + ww * 0.08, wy + wh * 0.56, ww * 0.84, wh * 0.09);
       }
 
-      // Per-pane ultra-smooth roughness (0.04 - 0.11) + high metallic Fresnel reflectivity for crisp sunset reflections!
-      const paneRough = Math.round((st.glass ? 10 : 14) + rand() * 14);
+      // Smooth satin architectural glass roughness (0.32 - 0.46) + balanced tint metalness (0.24 - 0.38) — soft morning sky depth with zero blinding glare
+      const paneRough = Math.round((st.glass ? 82 : 98) + rand() * 36);
       rCtx.fillStyle = `rgb(${paneRough},${paneRough},${paneRough})`;
       rCtx.fillRect(wx, wy, ww, wh);
 
-      const paneMetal = Math.round((st.glass ? 196 : 162) + rand() * 38);
+      const paneMetal = Math.round((st.glass ? 62 : 44) + rand() * 34);
       mCtx.fillStyle = `rgb(${paneMetal},${paneMetal},${paneMetal})`;
       mCtx.fillRect(wx, wy, ww, wh);
 

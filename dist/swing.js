@@ -1,5 +1,5 @@
 import {panel} from './canvas-shapes.js';
-import {renderSwing3D, disposeSwing3D, preloadSwingVisionWorld} from './swing-3d.js?v=15';
+import {renderSwing3D, disposeSwing3D, preloadSwingVisionWorld} from './swing-3d.js?v=16';
 import {VISION_PCG_BIOMES, isVisionPcgEnv} from './visionpcg-host.js?v=2';
 
 // High-Altitude Urban/Nature Web-Swinging (高空穿梭 · SKY SWING):
@@ -338,38 +338,25 @@ function drawSkyBackdrop(ctx, w, h, g) {
     sky.addColorStop(0.84, '#ffe6c9');
     sky.addColorStop(1, '#fff6df');
   } else {
-    sky.addColorStop(0, '#5a99d6');
-    sky.addColorStop(0.50, '#b5daf6');
-    sky.addColorStop(0.88, '#eef5fa');
-    sky.addColorStop(1, '#fff4da');
+    sky.addColorStop(0, '#3a84ce');
+    sky.addColorStop(0.52, '#8ac4ee');
+    sky.addColorStop(0.88, '#d8ecfa');
+    sky.addColorStop(1, '#eaf5fc');
   }
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, h);
 
-  // Radiant sunbeam glow + soft volumetric sunlight shafts pouring down into the canyon
-  const sunX = w * (g.env === 'clouds' ? 0.50 : 0.36);
-  const sunY = h * (g.env === 'clouds' ? 0.14 : 0.06);
-  const glow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, Math.max(w, h) * 0.62);
-  glow.addColorStop(0, 'rgba(255, 254, 242, 0.98)');
-  glow.addColorStop(0.28, g.env === 'clouds' ? 'rgba(255, 234, 178, 0.58)' : 'rgba(255, 246, 215, 0.46)');
-  glow.addColorStop(1, 'rgba(255, 246, 215, 0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, w, h * 0.68);
-
-  // Diagonal volumetric god-rays
-  ctx.save();
-  ctx.fillStyle = g.env === 'forest' ? 'rgba(246, 255, 214, 0.10)' : 'rgba(255, 250, 224, 0.09)';
-  for (let i = 0; i < 3; i++) {
-    const rayX = sunX + (i - 1) * w * 0.14;
-    ctx.beginPath();
-    ctx.moveTo(rayX - w * 0.03, 0);
-    ctx.lineTo(rayX + w * 0.04, 0);
-    ctx.lineTo(rayX + w * 0.22, horizonY + h * 0.18);
-    ctx.lineTo(rayX + w * 0.06, horizonY + h * 0.18);
-    ctx.closePath();
-    ctx.fill();
+  if (g.env !== 'city') {
+    // Soft sky glow + light volumetric shafts for non-city fallback scenes
+    const sunX = w * (g.env === 'clouds' ? 0.50 : 0.36);
+    const sunY = h * (g.env === 'clouds' ? 0.14 : 0.06);
+    const glow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, Math.max(w, h) * 0.52);
+    glow.addColorStop(0, 'rgba(255, 254, 242, 0.42)');
+    glow.addColorStop(0.32, 'rgba(255, 246, 215, 0.18)');
+    glow.addColorStop(1, 'rgba(255, 246, 215, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h * 0.62);
   }
-  ctx.restore();
 
   // Distant 3D dual-face horizon silhouettes tailored per environment
   const midLeft = w * 0.20;
