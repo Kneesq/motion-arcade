@@ -686,8 +686,6 @@ export function mountMusicRemote(container, {onExit, initialRole = '', initialRo
         audio.play().catch(() => {});
         broadcastPlayerState();
         updateLiveProgressBar();
-      } else if (playerState.tracks.length > 1) {
-        executePlayerControl({type: 'NEXT_TRACK'}, false);
       } else {
         audio.pause();
         seekAudioSafely(playerState.trimStart);
@@ -747,14 +745,10 @@ export function mountMusicRemote(container, {onExit, initialRole = '', initialRo
       audio.play().catch(() => {});
       return;
     }
-    if (playerState.tracks.length > 1) {
-      executePlayerControl({type: 'NEXT_TRACK'}, false);
-    } else {
-      playerState.playing = false;
-      seekAudioSafely(playerState.trimmed ? playerState.trimStart : 0);
-      broadcastPlayerState();
-      renderView();
-    }
+    playerState.playing = false;
+    seekAudioSafely(playerState.trimmed ? playerState.trimStart : 0);
+    broadcastPlayerState();
+    renderView();
   });
 
   function getActiveState() {
@@ -976,7 +970,7 @@ export function mountMusicRemote(container, {onExit, initialRole = '', initialRo
             <div class="mr-now-title">${cur ? escapeHtml(cur.name) : '尚未选择曲目'}</div>
             <div class="mr-badges">
               <span class="mr-badge ${playerState.playing ? 'is-playing' : ''}">${playerState.playing ? '▶ 播放中' : '⏸ 已暂停'}</span>
-              <span class="mr-badge ${playerState.loop ? 'is-loop' : ''}">${playerState.loop ? '🔂 单曲重复开' : '➡ 顺序播放'}</span>
+              <span class="mr-badge ${playerState.loop ? 'is-loop' : ''}">${playerState.loop ? '🔂 单曲重复开' : '⏹ 播完即停'}</span>
               ${tm.trimmed ? `<span class="mr-badge is-loop">✂ ${formatSongTime(tm.start)}–${formatSongTime(tm.end)}</span>` : ''}
             </div>
             <div class="mr-progress-row">
