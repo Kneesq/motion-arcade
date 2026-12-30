@@ -13,6 +13,17 @@ function normalizeAngle(rad) {
   return m < 0 ? m + TAU : m;
 }
 
+export const GIFT_WHEEL_MODES = {
+  IMMEDIATE: 'immediate',
+  HOLD_UNTIL_LAST: 'hold_until_last'
+};
+
+function normalizeMode(raw) {
+  return raw === GIFT_WHEEL_MODES.HOLD_UNTIL_LAST
+    ? GIFT_WHEEL_MODES.HOLD_UNTIL_LAST
+    : GIFT_WHEEL_MODES.IMMEDIATE;
+}
+
 function escapeHtml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -23,6 +34,7 @@ function escapeHtml(str) {
 
 function cloneSnapshot(st) {
   return {
+    mode: normalizeMode(st.mode),
     allNumbers: [...st.allNumbers],
     remainingPlayers: [...st.remainingPlayers],
     unclaimedGifts: [...st.unclaimedGifts],
@@ -175,8 +187,10 @@ export function verifyNoSelfDraws(state) {
 
 /**
  * Create initial Gift Exchange Wheel state from validated gift numbers (>= 2 unique).
+ * @param {number[]} numbers
+ * @param {{mode?: string}|string} [options] - 'immediate' (classic) or 'hold_until_last' (starter returns only when 1 other gift remains)
  */
-export function createGiftWheelState(numbers) {
+export function createGiftWheelState(numbers, options = {}) {
   const unique = [];
   const seen = new Set();
   for (const raw of numbers || []) {
@@ -189,7 +203,9 @@ export function createGiftWheelState(numbers) {
   if (unique.length < 2) {
     throw new Error('Gift Wheel requires at least 2 unique numbers');
   }
+  const rawMode = typeof options === 'string' ? options : options?.mode;
   return {
+    mode: normalizeMode(rawMode),
     allNumbers: [...unique],
     remainingPlayers: [...unique],
     unclaimedGifts: [...unique],
@@ -237,8 +253,10 @@ export function selectStarter(state, starterNumber) {
 /**
  * Step 3: Commit a wheel spin result (`currentDrawer -> targetNumber`).
  * - Removes `targetNumber` from unclaimed gifts (and wheel).
- * - If `targetNumber !== chainStart`, puts `chainStart` back onto the wheel (`wheelPool = unclaimedGifts`)
- *   and passes the turn to `targetNumber`.
+ * - If `targetNumber !== chainStart`:
+ *   - In `immediate` mode: puts `chainStart` back onto the wheel immediately (`wheelPool = unclaimedGifts`).
+ *   - In `hold_until_last` mode: keeps `chainStart` held off until only 1 other unclaimed gift remains,
+ *     then adds `chainStart` back so the last 2 gifts spin together!
  * - If `targetNumber === chainStart`, closes the cycle and checks remaining players
  *   (0 -> finished, 1 -> deadlock protection, >=2 -> pick_starter).
  */
@@ -285,19 +303,41 @@ export function drawFromWheel(state, targetNumber) {
       next.lastEvent = {type: 'cycle_closed', from: drawer, to: targetNumber, closedChain};
     }
   } else {
-    const justReturnedStarter = !next.starterReturnedToWheel;
     next.currentDrawer = targetNumber;
-    // Key rule: chainStart remains in unclaimedGifts so it returns to wheelPool,
-    // while targetNumber was removed from unclaimedGifts (and cannot self-draw).
-    next.wheelPool = [...next.unclaimedGifts];
-    next.starterReturnedToWheel = true;
-    next.phase = 'ready_spin';
-    next.lastEvent = {
-      type: 'drawn',
-      from: drawer,
-      to: targetNumber,
-      returnedStarter: justReturnedStarter ? next.chainStart : null
-    };
+    const otherUnclaimed = next.unclaimedGifts.filter(n => n !== next.chainStart);
+    const shouldReturnStarter = next.mode !== GIFT_WHEEL_MODES.HOLD_UNTIL_LAST || otherUnclaimed.length <= 1;
+
+    if (shouldReturnStarter) {
+      const justReturnedStarter = !next.starterReturnedToWheel;
+      // chainStart joins back into wheelPool (with the last remaining number in hold_until_last mode)
+      next.wheelPool = [...next.unclaimedGifts];
+      next.starterReturnedToWheel = true;
+      next.phase = 'ready_spin';
+      next.lastEvent = {
+        type: 'drawn',
+        from: drawer,
+        to: targetNumber,
+        returnedStarter: justReturnedStarter ? next.chainStart : null,
+        finalTwoTogether: Boolean(
+          justReturnedStarter &&
+          next.mode === GIFT_WHEEL_MODES.HOLD_UNTIL_LAST &&
+          next.wheelPool.length === 2
+        )
+      };
+    } else {
+      // hold_until_last: keep chainStart held off until only 1 other gift remains
+      next.wheelPool = otherUnclaimed;
+      next.starterReturnedToWheel = false;
+      next.phase = 'ready_spin';
+      next.lastEvent = {
+        type: 'drawn',
+        from: drawer,
+        to: targetNumber,
+        returnedStarter: null,
+        heldStarter: next.chainStart,
+        remainingOthers: otherUnclaimed.length
+      };
+    }
   }
 
   next.history = [...state.history, prev];
@@ -362,8 +402,12 @@ export function undoGiftWheelStep(state) {
  */
 export function formatGiftWheelResults(state) {
   if (!state) return '';
+  const modeLabel = state.mode === GIFT_WHEEL_MODES.HOLD_UNTIL_LAST
+    ? '首号压轴模式（最后剩 1 号时双号一起抽）'
+    : '经典即时回填模式';
   const lines = [
     '🎄 圣诞交换礼物轮盘结果',
+    `抽签模式：${modeLabel}`,
     `参与编号（共 ${state.allNumbers.length} 人）：${state.allNumbers.join(', ')}`,
     '',
     '【配对明细】'
@@ -661,6 +705,7 @@ export function mountGiftWheel(container, {onExit} = {}) {
   const sfx = createWheelSfx();
   let view = 'setup'; // 'setup' | 'play'
   let rawInput = '2, 6, 9, 10';
+  let selectedMode = GIFT_WHEEL_MODES.IMMEDIATE;
   let state = null;
   let spinning = false;
   let wheelAngle = -Math.PI / 2;
@@ -763,9 +808,15 @@ export function mountGiftWheel(container, {onExit} = {}) {
         } else if (state.lastEvent?.type === 'cycle_closed') {
           sfx.cycleClosed();
           toastText = `🎊 ${prevDrawer} 号抽中 ${winVal} 号，形成完整闭环 [${state.lastEvent.closedChain.join(' → ')}]！请挑选下一条链的起始玩家。`;
+        } else if (state.lastEvent?.finalTwoTogether) {
+          sfx.win();
+          toastText = `🔥 ${prevDrawer} 号抽中 ${winVal} 号！仅剩最后 1 个号码，首号 ${state.lastEvent.returnedStarter} 号礼物正式加入轮盘，现在【${state.wheelPool.join(' 号 + ')} 号】两个一起抽！请 ${winVal} 号来抽！`;
         } else if (state.lastEvent?.returnedStarter != null) {
           sfx.win();
-          toastText = `🎁 ${prevDrawer} 号抽中 ${winVal} 号！（${winVal} 号移出轮盘，起點 ${state.lastEvent.returnedStarter} 号已加回轮盘）现在请 ${winVal} 号来抽！`;
+          toastText = `🎁 ${prevDrawer} 号抽中 ${winVal} 号！（${winVal} 号移出轮盘，起点 ${state.lastEvent.returnedStarter} 号已加回轮盘）现在请 ${winVal} 号来抽！`;
+        } else if (state.lastEvent?.heldStarter != null) {
+          sfx.win();
+          toastText = `🎁 ${prevDrawer} 号抽中 ${winVal} 号！（首号 ${state.lastEvent.heldStarter} 号礼物继续保留，剩最后 1 个号码时加入一起抽）现在请 ${winVal} 号来抽！`;
         } else {
           sfx.win();
           toastText = `🎁 ${prevDrawer} 号抽中 ${winVal} 号！现在请 ${winVal} 号来抽！`;
@@ -780,6 +831,7 @@ export function mountGiftWheel(container, {onExit} = {}) {
 
   const renderSetup = () => {
     const parsed = parseGiftNumbers(rawInput);
+    const isHoldLast = selectedMode === GIFT_WHEEL_MODES.HOLD_UNTIL_LAST;
     const previewHtml = parsed.ok
       ? `<div class="gw-chips">${parsed.numbers.map(n => `<span class="gw-chip">#${n}</span>`).join('')}</div>
          <p style="margin:8px 0 0;font-size:13px;color:rgba(255,235,195,.78)">共解析 <strong>${parsed.numbers.length}</strong> 个有效礼物编号${parsed.duplicatesRemoved > 0 ? `（已自动去重 ${parsed.duplicatesRemoved} 项）` : ''}。</p>`
@@ -788,7 +840,7 @@ export function mountGiftWheel(container, {onExit} = {}) {
     return `
       <div class="gw-card gw-setup-card">
         <div class="gw-card-title">
-          <h2>🎄 步骤 1：输入参与交换的礼物编号</h2>
+          <h2>🎄 步骤 1：输入参与交换的礼物编号与玩法模式</h2>
           <span class="gw-badge">纯前端 · 无需相机</span>
         </div>
         <p class="gw-setup-lead">
@@ -805,14 +857,35 @@ export function mountGiftWheel(container, {onExit} = {}) {
           </div>
         </div>
         <div class="gw-preview-box" id="gw-preview">${previewHtml}</div>
+
+        <div class="gw-mode-section">
+          <div class="gw-mode-label">🎯 选择首号回填模式：</div>
+          <div class="gw-mode-grid" role="group" aria-label="轮盘抽签模式">
+            <button type="button" class="gw-mode-card" data-mode="${GIFT_WHEEL_MODES.IMMEDIATE}" aria-pressed="${!isHoldLast}">
+              <strong>🔁 经典即时回填模式</strong>
+              <span>第一位抽完后，他的礼物立刻放回轮盘；中途抽回首号即形成闭环，剩余玩家开新链。</span>
+            </button>
+            <button type="button" class="gw-mode-card" data-mode="${GIFT_WHEEL_MODES.HOLD_UNTIL_LAST}" aria-pressed="${isHoldLast}">
+              <strong>🎁 首号压轴模式（最后双号一起抽）</strong>
+              <span>第一位抽的人，他的礼物会一直保留在盘外，直到轮盘只剩最后 1 个号码时才加入，两个一起抽！</span>
+            </button>
+          </div>
+        </div>
+
         <div class="gw-setup-actions">
           <button type="button" class="gw-btn gw-btn-gold gw-spin-btn" id="gw-start-btn" ${parsed.ok ? '' : 'disabled'}>🎁 进入交换礼物轮盘 →</button>
         </div>
         <div class="gw-rule-notes">
-          <strong>核心闭环防自抽规则：</strong><br>
-          1. 选定起始玩家（如 2 号）时，2 号暂离轮盘，避免首轮自抽。<br>
-          2. 2 号抽中 6 号后：记录 2 → 6，6 号移出轮盘并成为下一位抽签者，同时把起點 2 号加回轮盘。<br>
-          3. 抽中起點 2 号即形成闭环 [2 → 6 → 2]，剩余玩家开启新链条；若只剩最后 1 人，一键「随机交换插入」确保全员 0 自抽！
+          ${isHoldLast
+            ? `<strong>首号压轴模式规则（以 2, 6, 9, 10 为例）：</strong><br>
+               1. 选定第一位玩家（如 2 号）时，2 号礼物保留在盘外，轮盘仅剩 [6, 9, 10]。<br>
+               2. 2 号抽中 6 号后，6 号移出轮盘，2 号依然保留在盘外（轮盘剩 [9, 10]）。<br>
+               3. 6 号抽中 9 号后，轮盘只剩最后 1 个号码 [10] —— 此时 <strong>2 号礼物正式加入，[2, 10] 两个一起抽！</strong>若最终仅剩 1 人未抽，一键「随机交换插入」保证 0 自抽。`
+            : `<strong>经典即时回填模式规则（以 2, 6, 9, 10 为例）：</strong><br>
+               1. 选定起始玩家（如 2 号）时，2 号暂离轮盘，避免首轮自抽。<br>
+               2. 2 号抽中 6 号后：记录 2 → 6，6 号移出轮盘并成为下一位抽签者，同时把起点 2 号加回轮盘。<br>
+               3. 抽中起点 2 号即形成闭环 [2 → 6 → 2]，剩余玩家开启新链条；若只剩最后 1 人，一键「随机交换插入」确保全员 0 自抽！`
+          }
         </div>
       </div>
     `;
@@ -820,6 +893,8 @@ export function mountGiftWheel(container, {onExit} = {}) {
 
   const renderPlay = () => {
     const st = state;
+    const isHoldLast = st.mode === GIFT_WHEEL_MODES.HOLD_UNTIL_LAST;
+    const modeBadgeText = isHoldLast ? '🎁 首号压轴 · 剩 1 号双抽' : '🔁 经典即时回填';
     let bannerClass = 'gw-banner';
     let kicker = 'CHRISTMAS GIFT EXCHANGE';
     let bigText = '';
@@ -829,14 +904,23 @@ export function mountGiftWheel(container, {onExit} = {}) {
       bannerClass = 'gw-banner pine';
       kicker = st.cycles.length === 0 ? '步骤 2 · 选择起始玩家' : '步骤 4 · 开启新链条';
       bigText = st.cycles.length === 0 ? '请选择第一位开始抽签的玩家！' : '上一条链已闭环！请选择下一位起始玩家';
-      subText = `选定后该玩家将暂时移出轮盘防自抽（剩余 ${st.remainingPlayers.length} 位玩家待抽）。`;
+      subText = isHoldLast
+        ? `第一位玩家的礼物将一直保留在盘外，直到只剩最后 1 个号码时再加入一起抽（剩余 ${st.remainingPlayers.length} 人）。`
+        : `选定后该玩家将暂时移出轮盘防自抽（剩余 ${st.remainingPlayers.length} 位玩家待抽）。`;
     } else if (st.phase === 'ready_spin') {
       bannerClass = 'gw-banner';
-      kicker = `当前链条起点：${st.chainStart} 号`;
+      kicker = `当前链条起点：${st.chainStart} 号 · ${modeBadgeText}`;
       bigText = `🎁 现在请 ${st.currentDrawer} 号来抽！`;
-      subText = st.starterReturnedToWheel
-        ? `起點 ${st.chainStart} 号已加回轮盘，抽中 ${st.chainStart} 号将完成本轮闭环！`
-        : `${st.chainStart} 号已暂离轮盘（防自抽），抽完第一签后将自动回填轮盘。`;
+      if (st.starterReturnedToWheel) {
+        subText = isHoldLast && st.wheelPool.length === 2
+          ? `🔥 仅剩最后 1 个号码，首号 ${st.chainStart} 号已压轴加入轮盘，现在【${st.wheelPool.join(' 号 + ')} 号】两个一起抽！`
+          : `起点 ${st.chainStart} 号已加回轮盘，抽中 ${st.chainStart} 号将完成本轮闭环！`;
+      } else if (isHoldLast) {
+        const otherCount = st.unclaimedGifts.filter(n => n !== st.chainStart).length;
+        subText = `首号 ${st.chainStart} 号礼物保留在盘外（当前还剩 ${otherCount} 个其他号码，剩最后 1 个时将加入一起抽！）。`;
+      } else {
+        subText = `${st.chainStart} 号已暂离轮盘（防自抽），抽完第一签后将自动回填轮盘。`;
+      }
     } else if (st.phase === 'deadlock') {
       bannerClass = 'gw-banner gold';
       kicker = '⚠️ 防死锁保护触发';
@@ -844,7 +928,7 @@ export function mountGiftWheel(container, {onExit} = {}) {
       subText = '其余玩家均已闭环，轮盘上没有他人礼物可抽。请点击下方「随机交换插入」将最后一人安全并入配对！';
     } else {
       bannerClass = 'gw-banner pine';
-      kicker = '🎉 交换礼物全部完成';
+      kicker = `🎉 交换礼物全部完成 · ${modeBadgeText}`;
       bigText = `全员 ${st.allNumbers.length} 人配对完成！0 人自抽`;
       subText = `共形成 ${st.cycles.length} 条完整闭环链条，可复制或导出完整结果。`;
     }
@@ -852,12 +936,13 @@ export function mountGiftWheel(container, {onExit} = {}) {
     const wheelChipsHtml = st.wheelPool.length > 0
       ? st.wheelPool.map(n => {
           const isReturned = st.starterReturnedToWheel && n === st.chainStart;
-          return `<span class="gw-chip${isReturned ? ' returned' : ''}">${n} 号${isReturned ? ' · 起点已回填' : ''}</span>`;
+          const tag = isReturned ? (isHoldLast ? ' · 首号压轴加入' : ' · 起点已回填') : '';
+          return `<span class="gw-chip${isReturned ? ' returned' : ''}">${n} 号${tag}</span>`;
         }).join('')
       : '<span class="gw-empty">当前轮盘暂无可抽编号</span>';
 
     const heldNoteHtml = (st.phase === 'ready_spin' && !st.starterReturnedToWheel && st.chainStart !== null)
-      ? `<span class="gw-chip held">${st.chainStart} 号 · 暂离轮盘（防自抽）</span>`
+      ? `<span class="gw-chip held">${st.chainStart} 号 · ${isHoldLast ? '保留压轴（剩 1 号时加入）' : '暂离轮盘（防自抽）'}</span>`
       : '';
 
     const starterPickerHtml = st.phase === 'pick_starter'
@@ -903,7 +988,7 @@ export function mountGiftWheel(container, {onExit} = {}) {
             <button type="button" class="gw-btn gw-btn-gold" id="gw-copy-result">${copyFeedback || '📋 复制结果文字'}</button>
             <button type="button" class="gw-btn gw-btn-pine" id="gw-export-result">⬇️ 导出 TXT</button>
             <button type="button" class="gw-btn gw-btn-crimson" id="gw-play-again">🔄 同名单再玩一次</button>
-            <button type="button" class="gw-btn" id="gw-edit-numbers">✏️ 修改礼物编号</button>
+            <button type="button" class="gw-btn" id="gw-edit-numbers">✏️ 修改编号 / 换模式</button>
           </div>
         </div>
       `
@@ -1034,14 +1119,24 @@ export function mountGiftWheel(container, {onExit} = {}) {
           refreshPreview();
         };
       });
+      container.querySelectorAll('[data-mode]').forEach(btn => {
+        btn.onclick = () => {
+          selectedMode = normalizeMode(btn.dataset.mode);
+          sfx.tick(0.75);
+          render();
+        };
+      });
       if (startBtn) {
         startBtn.onclick = () => {
           const parsed = parseGiftNumbers(rawInput);
           if (!parsed.ok) return;
-          state = createGiftWheelState(parsed.numbers);
+          state = createGiftWheelState(parsed.numbers, {mode: selectedMode});
           view = 'play';
           highlightValue = null;
-          toastText = `🎄 共 ${parsed.numbers.length} 份礼物已就绪！请先挑选第一位抽签玩家。`;
+          const modeHint = selectedMode === GIFT_WHEEL_MODES.HOLD_UNTIL_LAST
+            ? '【首号压轴模式】第一位玩家的礼物将保留到只剩最后 1 个号码时加入一起抽！'
+            : '【经典即时回填模式】';
+          toastText = `🎄 共 ${parsed.numbers.length} 份礼物已就绪！${modeHint} 请先挑选第一位玩家。`;
           wheelAngle = -Math.PI / 2;
           render();
         };
@@ -1056,7 +1151,9 @@ export function mountGiftWheel(container, {onExit} = {}) {
         const starter = Number(btn.dataset.starter);
         state = selectStarter(state, starter);
         highlightValue = null;
-        toastText = `🎯 已选定 ${starter} 号作为本链起始玩家（${starter} 号暂离轮盘），请转动轮盘！`;
+        toastText = state.mode === GIFT_WHEEL_MODES.HOLD_UNTIL_LAST
+          ? `🎯 已选定 ${starter} 号作为起始玩家（${starter} 号礼物保留压轴，剩最后 1 个号码时加入），请转动轮盘！`
+          : `🎯 已选定 ${starter} 号作为本链起始玩家（${starter} 号暂离轮盘），请转动轮盘！`;
         sfx.tick(0.8);
         render();
       };
@@ -1070,7 +1167,9 @@ export function mountGiftWheel(container, {onExit} = {}) {
         const starter = state.remainingPlayers[idx];
         state = selectStarter(state, starter);
         highlightValue = null;
-        toastText = `🎲 随机选定 ${starter} 号作为本链起始玩家（${starter} 号暂离轮盘），请转动轮盘！`;
+        toastText = state.mode === GIFT_WHEEL_MODES.HOLD_UNTIL_LAST
+          ? `🎲 随机选定 ${starter} 号作为起始玩家（${starter} 号礼物保留压轴，剩最后 1 个号码时加入），请转动轮盘！`
+          : `🎲 随机选定 ${starter} 号作为本链起始玩家（${starter} 号暂离轮盘），请转动轮盘！`;
         sfx.tick(0.9);
         render();
       };
@@ -1145,7 +1244,7 @@ export function mountGiftWheel(container, {onExit} = {}) {
       playAgainBtn.onclick = () => {
         if (!state) return;
         stopSpin();
-        state = createGiftWheelState(state.allNumbers);
+        state = createGiftWheelState(state.allNumbers, {mode: state.mode});
         highlightValue = null;
         toastText = `🔄 已用同一组 ${state.allNumbers.length} 个编号重置！请选择第一位玩家。`;
         wheelAngle = -Math.PI / 2;
