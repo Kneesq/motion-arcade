@@ -260,6 +260,67 @@
   font-weight: 700;
 }
 
+.gw-mode-section {
+  margin-top: 14px;
+}
+
+.gw-mode-label {
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffe39e;
+  margin-bottom: 8px;
+}
+
+.gw-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.gw-mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(244, 199, 98, .26);
+  background: rgba(8, 16, 12, .72);
+  color: #fff4dc;
+  cursor: pointer;
+  transition: transform .12s, border-color .15s, background-color .15s, box-shadow .15s;
+}
+
+.gw-mode-card:hover {
+  border-color: rgba(244, 199, 98, .58);
+  background: rgba(20, 44, 32, .68);
+}
+
+.gw-mode-card[aria-pressed="true"] {
+  border-color: #ffd773;
+  background: linear-gradient(145deg, rgba(162, 24, 40, .58), rgba(24, 72, 48, .66));
+  box-shadow: 0 8px 22px rgba(244, 199, 98, .22), inset 0 1px 0 rgba(255, 240, 190, .25);
+}
+
+.gw-mode-card strong {
+  font-size: 15px;
+  font-weight: 900;
+  color: #ffe8ad;
+}
+
+.gw-mode-card span {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: rgba(255, 242, 215, .82);
+}
+
+@media (max-width: 640px) {
+  .gw-mode-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .gw-setup-actions {
   margin-top: 16px;
   display: flex;

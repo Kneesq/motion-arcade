@@ -1423,6 +1423,58 @@ check('Gift Exchange Wheel enforces starter hold/return, cycle closure, deadlock
   // Result export formatting contains all pairs & verification line
   const summaryText = gwMod.formatGiftWheelResults(resolved);
   assert.ok(summaryText.includes('2 号 → 9 号') && summaryText.includes('9 号 → 6 号') && summaryText.includes('0 人自抽'));
+
+  // 5. New mode: hold_until_last (starter's gift stays off wheel until only 1 other number remains, then both spin together!)
+  let hl = gwMod.createGiftWheelState([2, 6, 9, 10], {mode: gwMod.GIFT_WHEEL_MODES.HOLD_UNTIL_LAST});
+  assert.equal(hl.mode, 'hold_until_last');
+  hl = gwMod.selectStarter(hl, 2);
+  assert.deepEqual(hl.wheelPool, [6, 9, 10], 'starter 2 starts held off wheel');
+
+  // 2 draws 6 -> 2 other numbers [9, 10] remain, so starter 2 MUST STAY HELD OFF!
+  hl = gwMod.drawFromWheel(hl, 6);
+  assert.equal(hl.currentDrawer, 6);
+  assert.equal(hl.starterReturnedToWheel, false, 'starter 2 must remain held off while >= 2 other numbers remain');
+  assert.deepEqual(hl.wheelPool, [9, 10]);
+
+  // 6 draws 9 -> only 1 other number [10] remains, so starter 2 NOW JOINS for the final 2 together [2, 10]!
+  const beforeFinalTwo = hl;
+  hl = gwMod.drawFromWheel(hl, 9);
+  assert.equal(hl.currentDrawer, 9);
+  assert.equal(hl.starterReturnedToWheel, true, 'starter 2 must join once only 1 other number remains');
+  assert.deepEqual(hl.wheelPool, [2, 10], 'last remaining number 10 and starter 2 must spin together');
+  assert.equal(hl.lastEvent.finalTwoTogether, true);
+
+  // Undo across the starter-join boundary restores held state cleanly
+  const undoneHl = gwMod.undoGiftWheelStep(hl);
+  assert.equal(undoneHl.starterReturnedToWheel, false);
+  assert.deepEqual(undoneHl.wheelPool, beforeFinalTwo.wheelPool);
+
+  // Path A: 9 draws 10 -> 10 gets 2 -> single full cycle [2 -> 6 -> 9 -> 10 -> 2], 0 self-draws
+  let hlA = gwMod.drawFromWheel(hl, 10);
+  assert.equal(hlA.currentDrawer, 10);
+  assert.deepEqual(hlA.wheelPool, [2]);
+  hlA = gwMod.drawFromWheel(hlA, 2);
+  assert.equal(hlA.phase, 'finished');
+  assert.deepEqual(hlA.cycles, [[2, 6, 9, 10, 2]]);
+  assert.equal(gwMod.verifyNoSelfDraws(hlA), true);
+
+  // Path B: 9 draws 2 -> closes [2 -> 6 -> 9 -> 2] leaving lone 10 -> deadlock swap resolves with 0 self-draws
+  let hlB = gwMod.drawFromWheel(hl, 2);
+  assert.equal(hlB.phase, 'deadlock');
+  assert.equal(hlB.currentDrawer, 10);
+  hlB = gwMod.resolveDeadlock(hlB, 0);
+  assert.equal(hlB.phase, 'finished');
+  assert.equal(gwMod.verifyNoSelfDraws(hlB), true);
+
+  // N=2 edge case in hold_until_last mode
+  let hl2 = gwMod.createGiftWheelState([2, 6], {mode: gwMod.GIFT_WHEEL_MODES.HOLD_UNTIL_LAST});
+  hl2 = gwMod.selectStarter(hl2, 2);
+  assert.deepEqual(hl2.wheelPool, [6]);
+  hl2 = gwMod.drawFromWheel(hl2, 6);
+  assert.deepEqual(hl2.wheelPool, [2]);
+  hl2 = gwMod.drawFromWheel(hl2, 2);
+  assert.equal(hl2.phase, 'finished');
+  assert.equal(gwMod.verifyNoSelfDraws(hl2), true);
 });
 
 console.log(`\nAll ${passed} checks passed.`);
