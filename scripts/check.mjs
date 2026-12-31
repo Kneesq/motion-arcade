@@ -1520,17 +1520,25 @@ check('Air Music (空气音乐): strict pinch, 0.5s hold, length->pitch, pluck, 
     };
   }
 
-  // Helper to hold a 2-hand pinch for >= 0.5s, stretch to target endpoints, and release
+  // Helper to gather ALL 4 fingertips (L4, L8, R4, R8) at midpoint for >= 0.5s, THEN pull apart & release
   function pinchHoldAndRelease(x1, y1, x2, y2) {
-    // 6 frames × 0.09s = 0.54s continuous hold (> 0.5s)
+    const mx = (x1 + x2) * 0.5;
+    const my = (y1 + y2) * 0.5;
+    // 1. All 4 points together at shared midpoint for 0.54s (> 0.5s)
     for (let i = 0; i < 6; i++) {
       airMusicMod.airMusicGame.update({
         dt: 0.09,
         cameraVisible: true,
-        hands: [makeHand(x1, y1, true, 'Left'), makeHand(x2, y2, true, 'Right')]
+        hands: [makeHand(mx - 0.02, my, true, 'Left'), makeHand(mx + 0.02, my, true, 'Right')]
       });
     }
-    // Release both pinches
+    // 2. Pull pinched hands apart to target endpoints
+    airMusicMod.airMusicGame.update({
+      dt: 0.05,
+      cameraVisible: true,
+      hands: [makeHand(x1, y1, true, 'Left'), makeHand(x2, y2, true, 'Right')]
+    });
+    // 3. Release both pinches to anchor!
     airMusicMod.airMusicGame.update({
       dt: 0.02,
       cameraVisible: true,
@@ -1538,7 +1546,7 @@ check('Air Music (空气音乐): strict pinch, 0.5s hold, length->pitch, pluck, 
     });
   }
 
-  // 1. Strict 3D pinch detection: touching = true; loose/open/z-separated = false
+  // 1. Strict 3D pinch & 4-point cluster detection
   assert.equal(airMusicMod.detectHandPinch(makeHand(0.3, 0.5, true), false).pinched, true, 'touching thumb[4] & index[8] must register as pinched');
   assert.equal(airMusicMod.detectHandPinch(makeHand(0.3, 0.5, false, 'Left', {loose: true}), false).pinched, false, 'non-touching loose fingers must NOT register as pinched');
   assert.equal(airMusicMod.detectHandPinch(makeHand(0.3, 0.5, true, 'Left', {zGap: 0.03}), false).pinched, false, 'z-separated overlapping fingers must NOT register as pinched');
@@ -1561,7 +1569,10 @@ check('Air Music (空气音乐): strict pinch, 0.5s hold, length->pitch, pluck, 
   assert.equal(rideCymbal.zone, 'cymbal');
   assert.ok(splashCymbal.baseFreq > rideCymbal.baseFreq, 'smaller cymbal must have higher pitch than larger cymbal');
 
-  // 3. Camera 2-hand Strings lifecycle: <0.5s release creates NOTHING; >=0.5s hold + release anchors string
+  // 3. Camera 2-hand Strings lifecycle:
+  //    - Hands pinched APART even for > 0.5s -> MUST NOT create any string!
+  //    - All 4 points TOGETHER for < 0.5s then released -> MUST NOT create any string!
+  //    - All 4 points TOGETHER for >= 0.5s -> pull apart -> release -> anchors string!
   let uiChanges = 0;
   airMusicMod.airMusicGame.start({
     options: {airMusicMode: 'strings', airMusicScale: 'pentatonic', airMusicTimbre: 'harp'},
@@ -1571,28 +1582,51 @@ check('Air Music (空气音乐): strict pinch, 0.5s hold, length->pitch, pluck, 
   assert.equal(st.mode, 'strings');
   assert.equal(st.strings.length, 0);
 
-  // Pinch for only 0.27s (< 0.5s) and release -> MUST NOT create a string!
+  // Case A: Both hands pinched FAR APART for 0.8s -> MUST NOT arm or create string!
+  for (let i = 0; i < 9; i++) {
+    airMusicMod.airMusicGame.update({
+      dt: 0.09,
+      cameraVisible: true,
+      hands: [makeHand(0.20, 0.45, true, 'Left'), makeHand(0.80, 0.45, true, 'Right')]
+    });
+  }
+  assert.equal(st.stretch, null, 'pinched hands that are NOT together must NEVER arm stretch');
+  assert.equal(st.pinchHoldTime, 0);
+  airMusicMod.airMusicGame.update({
+    dt: 0.02,
+    cameraVisible: true,
+    hands: [makeHand(0.20, 0.45, false, 'Left'), makeHand(0.80, 0.45, false, 'Right')]
+  });
+  assert.equal(st.strings.length, 0, 'releasing pinched hands that were never together must NOT create any string');
+
+  // Case B: All 4 points TOGETHER for only 0.27s (< 0.5s), then pulled apart & released -> MUST NOT create string!
   for (let i = 0; i < 3; i++) {
     airMusicMod.airMusicGame.update({
       dt: 0.09,
       cameraVisible: true,
-      hands: [makeHand(0.25, 0.45, true, 'Left'), makeHand(0.75, 0.45, true, 'Right')]
+      hands: [makeHand(0.48, 0.45, true, 'Left'), makeHand(0.52, 0.45, true, 'Right')]
     });
   }
-  assert.equal(st.stretch, null, 'stretch must stay null before 0.5s hold completes');
-  assert.ok(st.pinchCharge && st.pinchCharge.progress > 0 && st.pinchCharge.progress < 1, 'pinchCharge progress must be visible during 0.5s hold');
+  assert.equal(st.stretch, null, 'stretch must stay null before 0.5s 4-point hold completes');
+  assert.ok(st.pinchCharge && st.pinchCharge.progress > 0 && st.pinchCharge.progress < 1, 'pinchCharge progress must be visible during 0.5s 4-point hold');
+  // Pull apart early before 0.5s -> cancels immediately!
   airMusicMod.airMusicGame.update({
-    dt: 0.02,
+    dt: 0.05,
+    cameraVisible: true,
+    hands: [makeHand(0.25, 0.45, true, 'Left'), makeHand(0.75, 0.45, true, 'Right')]
+  });
+  airMusicMod.airMusicGame.update({
+    dt: 0.05,
     cameraVisible: true,
     hands: [makeHand(0.25, 0.45, false, 'Left'), makeHand(0.75, 0.45, false, 'Right')]
   });
-  assert.equal(st.strings.length, 0, 'releasing pinch before 0.5s must NOT create any string');
+  assert.equal(st.strings.length, 0, 'pulling apart before 0.5s 4-point hold must NOT create any string');
 
-  // Hold >= 0.5s & pull SHORT string at top-right (0.60, 0.35) -> (0.76, 0.35)
+  // Case C: Hold all 4 points TOGETHER >= 0.5s & pull SHORT string at top-right (0.60, 0.35) -> (0.76, 0.35)
   pinchHoldAndRelease(0.60, 0.38, 0.76, 0.38);
-  assert.equal(st.strings.length, 1, 'holding pinch >= 0.5s and releasing must anchor short string');
+  assert.equal(st.strings.length, 1, 'holding all 4 points together >= 0.5s then pulling apart must anchor short string');
 
-  // Hold >= 0.5s & pull LONG string at bottom (0.15, 0.72) -> (0.85, 0.72)
+  // Hold all 4 points TOGETHER >= 0.5s & pull LONG string at bottom (0.15, 0.72) -> (0.85, 0.72)
   pinchHoldAndRelease(0.15, 0.75, 0.85, 0.75);
   assert.equal(st.strings.length, 2);
   assert.ok(st.strings[0].freq > st.strings[1].freq, 'placed short string must have higher pitch than placed long string');
@@ -1604,10 +1638,11 @@ check('Air Music (空气音乐): strict pinch, 0.5s hold, length->pitch, pluck, 
   assert.ok(st.noteCount > prevNotes, 'swiping fingertip across string must pluck it');
   assert.ok(st.strings[1].vibAmp > 0, 'plucked string must vibrate');
 
-  // Two-hand palm clap in Strings mode -> clears ALL strings!
-  airMusicMod.airMusicGame.update({dt: 0.05, cameraVisible: true, hands: [makeHand(0.25, 0.50, false, 'Left'), makeHand(0.75, 0.50, false, 'Right')]});
-  airMusicMod.airMusicGame.update({dt: 0.05, cameraVisible: true, hands: [makeHand(0.48, 0.50, false, 'Left'), makeHand(0.52, 0.50, false, 'Right')]});
-  assert.equal(st.strings.length, 0, 'clapping both palms together must clear ALL strings');
+  // Calm two-palm merge (双掌合并) in Strings mode -> clears ALL strings!
+  // Advance past 0.35s post-pinch grace, then hold two open palms merged together
+  airMusicMod.airMusicGame.update({dt: 0.25, cameraVisible: true, hands: [makeHand(0.48, 0.50, false, 'Left'), makeHand(0.52, 0.50, false, 'Right')]});
+  airMusicMod.airMusicGame.update({dt: 0.09, cameraVisible: true, hands: [makeHand(0.48, 0.50, false, 'Left'), makeHand(0.52, 0.50, false, 'Right')]});
+  assert.equal(st.strings.length, 0, 'merging both open palms together must clear ALL strings');
   assert.equal(st.clapClearCount, 1);
 
   // 4. Mode switch to Drums: Top 1/3 (< 1/3) = Cymbal (碟), Bottom 2/3 (>= 1/3) = Drum (鼓)
@@ -1615,12 +1650,12 @@ check('Air Music (空气音乐): strict pinch, 0.5s hold, length->pitch, pluck, 
   assert.equal(st.mode, 'drums');
   assert.ok(uiChanges >= 1, 'mode switch must notify onUiChange');
 
-  // Stretch cymbal in Top 1/3 (y ~ 0.18) with >= 0.5s hold
+  // Stretch cymbal in Top 1/3 (y ~ 0.18) with 4-point >= 0.5s hold
   pinchHoldAndRelease(0.22, 0.21, 0.40, 0.21);
   assert.equal(st.pads.length, 1);
   assert.equal(st.pads[0].zone, 'cymbal', 'pad anchored in top 1/3 must be a cymbal (碟)');
 
-  // Stretch small drum & large drum in Bottom 2/3 (y ~ 0.65) with >= 0.5s hold
+  // Stretch small drum & large drum in Bottom 2/3 (y ~ 0.65) with 4-point >= 0.5s hold
   pinchHoldAndRelease(0.20, 0.68, 0.34, 0.68);
   pinchHoldAndRelease(0.55, 0.68, 0.92, 0.68);
   assert.equal(st.pads.length, 3);
@@ -1636,10 +1671,13 @@ check('Air Music (空气音乐): strict pinch, 0.5s hold, length->pitch, pluck, 
   assert.ok(st.hitCount > prevHits, 'hand moving into cymbal pad must trigger percussion hit');
   assert.ok(cPad.hit > 0, 'struck cymbal must flash');
 
-  // Two-hand palm clap in Drums mode -> clears ALL drums & cymbals!
-  airMusicMod.airMusicGame.update({dt: 0.95, cameraVisible: true, hands: [makeHand(0.20, 0.50, false, 'Left'), makeHand(0.80, 0.50, false, 'Right')]});
+  // Two-palm merge (双掌合并) in Drums mode -> clears ALL drums & cymbals!
+  // First separate hands to re-arm after prior clear, then merge palms together
+  for (let i = 0; i < 10; i++) {
+    airMusicMod.airMusicGame.update({dt: 0.1, cameraVisible: true, hands: [makeHand(0.20, 0.50, false, 'Left'), makeHand(0.80, 0.50, false, 'Right')]});
+  }
   airMusicMod.airMusicGame.update({dt: 0.05, cameraVisible: true, hands: [makeHand(0.49, 0.50, false, 'Left'), makeHand(0.51, 0.50, false, 'Right')]});
-  assert.equal(st.pads.length, 0, 'clapping both palms together must clear ALL drums & cymbals');
+  assert.equal(st.pads.length, 0, 'merging both open palms together must clear ALL drums & cymbals');
   assert.equal(st.clapClearCount, 2);
 
   // 5. Preset, Undo, Clear, and Demo pointer interaction
