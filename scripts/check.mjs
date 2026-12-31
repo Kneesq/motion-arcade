@@ -106,7 +106,8 @@ const gameImports = [
   ['fishingGame', 'fishing.js'],
   ['swingGame', 'swing.js'],
   ['dodgeXGame', 'dodgex.js'],
-  ['hangGame', 'hang.js']
+  ['hangGame', 'hang.js'],
+  ['airMusicGame', 'air-music.js']
 ];
 for (const [exportName, file] of gameImports) {
   const mod = await import(pathToFileURL(path.join(distDir, file)).href);
@@ -1475,6 +1476,140 @@ check('Gift Exchange Wheel enforces starter hold/return, cycle closure, deadlock
   hl2 = gwMod.drawFromWheel(hl2, 2);
   assert.equal(hl2.phase, 'finished');
   assert.equal(gwMod.verifyNoSelfDraws(hl2), true);
+});
+
+// 44. Air Music (空气音乐) — 21-point hand pinch strings + top 1/3 cymbals & bottom 2/3 drums
+const airMusicMod = await import(pathToFileURL(path.join(distDir, 'air-music.js')).href);
+check('Air Music (空气音乐): hand pinch strings, length->pitch, pluck, drums top 1/3 cymbal & bottom 2/3 drum, demo & wiring', () => {
+  const appSrc = fs.readFileSync(path.join(distDir, 'app.js'), 'utf8');
+  const optsSrc = fs.readFileSync(path.join(distDir, 'game-options.js'), 'utf8');
+  const htmlSrc = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+  assert.ok(appSrc.includes("id:'airmusic'") && appSrc.includes('airMusicGame'), 'app.js must register airmusic lobby card and module');
+  assert.ok(appSrc.includes("tracker.preload('hand', 2)"), 'app.js must preload 2-hand HandLandmarker for Air Music');
+  assert.ok(appSrc.includes('game !== smallMagicGame) ctx.clearRect'), 'app.js must clear canvas over live camera for Air Music');
+  assert.ok(optsSrc.includes('airMusicMode') && optsSrc.includes('airMusicScale') && optsSrc.includes('airMusicTimbre'), 'game-options.js must expose Air Music options');
+  assert.ok(htmlSrc.includes('14 款'), 'index.html must mention 14 games');
+  assert.ok(fs.existsSync(path.join(distDir, 'assets/air-music.svg')), 'air-music.svg card artwork must exist');
+
+  // Helper to build a synthetic 21-landmark hand centered at (cx, cy) with optional thumb-index pinch
+  function makeHand(cx, cy, pinched = false) {
+    const lm = Array.from({length: 21}, () => ({x: cx, y: cy, z: 0}));
+    lm[0] = {x: cx, y: cy + 0.08, z: 0}; // wrist
+    lm[9] = {x: cx, y: cy, z: 0};        // middle MCP (palmScale ~ 0.08)
+    if (pinched) {
+      lm[4] = {x: cx - 0.004, y: cy - 0.03, z: 0};
+      lm[8] = {x: cx + 0.004, y: cy - 0.03, z: 0};
+    } else {
+      lm[4] = {x: cx - 0.055, y: cy - 0.02, z: 0};
+      lm[8] = {x: cx + 0.045, y: cy - 0.07, z: 0};
+    }
+    lm[12] = {x: cx + 0.01, y: cy - 0.08, z: 0};
+    return {
+      landmarks: lm,
+      palmScale: 0.08,
+      palmCenter: {x: cx, y: cy},
+      indexTip: lm[8]
+    };
+  }
+
+  // 1. Pinch detection hysteresis
+  const pinchedCheck = airMusicMod.detectHandPinch(makeHand(0.3, 0.5, true), false);
+  assert.equal(pinchedCheck.pinched, true, 'thumb[4] & index[8] together must register as pinched');
+  const openCheck = airMusicMod.detectHandPinch(makeHand(0.3, 0.5, false), true);
+  assert.equal(openCheck.pinched, false, 'separated thumb[4] & index[8] must release pinch');
+
+  // 2. Pure pitch & percussion classification helpers
+  const shortNote = airMusicMod.lengthToStringNote(0.14, 'pentatonic');
+  const longNote = airMusicMod.lengthToStringNote(0.75, 'pentatonic');
+  assert.ok(shortNote.freq > longNote.freq, 'shorter string must produce higher pitch than longer string');
+
+  const smallDrum = airMusicMod.classifyPercussionBySize('drum', 0.12);
+  const bigDrum = airMusicMod.classifyPercussionBySize('drum', 0.42);
+  assert.equal(smallDrum.zone, 'drum');
+  assert.equal(bigDrum.zone, 'drum');
+  assert.ok(smallDrum.baseFreq > bigDrum.baseFreq, 'smaller drum must have higher pitch than larger drum');
+
+  const splashCymbal = airMusicMod.classifyPercussionBySize('cymbal', 0.14);
+  const rideCymbal = airMusicMod.classifyPercussionBySize('cymbal', 0.40);
+  assert.equal(splashCymbal.zone, 'cymbal');
+  assert.equal(rideCymbal.zone, 'cymbal');
+  assert.ok(splashCymbal.baseFreq > rideCymbal.baseFreq, 'smaller cymbal must have higher pitch than larger cymbal');
+
+  // 3. Camera 2-hand Strings lifecycle: stretch -> release to anchor -> swipe to pluck
+  let uiChanges = 0;
+  airMusicMod.airMusicGame.start({
+    options: {airMusicMode: 'strings', airMusicScale: 'pentatonic', airMusicTimbre: 'harp'},
+    onUiChange: () => { uiChanges++; }
+  });
+  let st = airMusicMod.airMusicGame._stateForTest;
+  assert.equal(st.mode, 'strings');
+  assert.equal(st.strings.length, 0);
+
+  // Pull a SHORT string at top-right (0.60, 0.35) -> (0.76, 0.35)
+  airMusicMod.airMusicGame.update({dt: 0.016, cameraVisible: true, hands: [makeHand(0.60, 0.38, true), makeHand(0.76, 0.38, true)]});
+  assert.ok(st.stretch && st.stretch.length > 0.10, '2-hand pinch must create live string stretch preview');
+  // Release pinch -> anchors short string
+  airMusicMod.airMusicGame.update({dt: 0.016, cameraVisible: true, hands: [makeHand(0.60, 0.38, false), makeHand(0.76, 0.38, false)]});
+  assert.equal(st.strings.length, 1, 'releasing pinch must anchor string');
+
+  // Pull a LONG string at bottom (0.15, 0.72) -> (0.85, 0.72)
+  airMusicMod.airMusicGame.update({dt: 0.016, cameraVisible: true, hands: [makeHand(0.15, 0.75, true), makeHand(0.85, 0.75, true)]});
+  airMusicMod.airMusicGame.update({dt: 0.016, cameraVisible: true, hands: [makeHand(0.15, 0.75, false), makeHand(0.85, 0.75, false)]});
+  assert.equal(st.strings.length, 2);
+  assert.ok(st.strings[0].freq > st.strings[1].freq, 'placed short string must have higher pitch than placed long string');
+
+  // Swipe an open hand's index fingertip across string 1 (y ~ 0.72) after post-create cooldown to pluck it
+  const prevNotes = st.noteCount;
+  airMusicMod.airMusicGame.update({dt: 0.15, cameraVisible: true, hands: [makeHand(0.45, 0.72, false)]}); // indexTip y = 0.65 (above)
+  airMusicMod.airMusicGame.update({dt: 0.02, cameraVisible: true, hands: [makeHand(0.45, 0.86, false)]}); // indexTip y = 0.79 (below -> crosses y=0.72)
+  assert.ok(st.noteCount > prevNotes, 'swiping fingertip across string must pluck it');
+  assert.ok(st.strings[1].vibAmp > 0, 'plucked string must vibrate');
+
+  // 4. Mode switch to Drums: Top 1/3 (< 1/3) = Cymbal (碟), Bottom 2/3 (>= 1/3) = Drum (鼓)
+  airMusicMod.airMusicGame.action(0, 'mode:drums');
+  assert.equal(st.mode, 'drums');
+  assert.ok(uiChanges >= 1, 'mode switch must notify onUiChange');
+
+  // Stretch cymbal in Top 1/3 (y ~ 0.18)
+  airMusicMod.airMusicGame.update({dt: 0.016, cameraVisible: true, hands: [makeHand(0.22, 0.21, true), makeHand(0.40, 0.21, true)]});
+  airMusicMod.airMusicGame.update({dt: 0.016, cameraVisible: true, hands: [makeHand(0.22, 0.21, false), makeHand(0.40, 0.21, false)]});
+  assert.equal(st.pads.length, 1);
+  assert.equal(st.pads[0].zone, 'cymbal', 'pad anchored in top 1/3 must be a cymbal (碟)');
+
+  // Stretch small drum & large drum in Bottom 2/3 (y ~ 0.65)
+  airMusicMod.airMusicGame.update({dt: 0.016, cameraVisible: true, hands: [makeHand(0.20, 0.68, true), makeHand(0.34, 0.68, true)]});
+  airMusicMod.airMusicGame.update({dt: 0.016, cameraVisible: true, hands: [makeHand(0.20, 0.68, false), makeHand(0.34, 0.68, false)]});
+  airMusicMod.airMusicGame.update({dt: 0.016, cameraVisible: true, hands: [makeHand(0.55, 0.68, true), makeHand(0.92, 0.68, true)]});
+  airMusicMod.airMusicGame.update({dt: 0.016, cameraVisible: true, hands: [makeHand(0.55, 0.68, false), makeHand(0.92, 0.68, false)]});
+  assert.equal(st.pads.length, 3);
+  assert.equal(st.pads[1].zone, 'drum', 'pad anchored in bottom 2/3 must be a drum (鼓)');
+  assert.equal(st.pads[2].zone, 'drum');
+  assert.ok(st.pads[1].baseFreq > st.pads[2].baseFreq, 'smaller drum pad must have higher pitch than larger drum pad');
+
+  // Strike the cymbal with an open hand moving into it (after post-create cooldown)
+  const prevHits = st.hitCount;
+  const cPad = st.pads[0];
+  airMusicMod.airMusicGame.update({dt: 0.15, cameraVisible: true, hands: [makeHand(cPad.cx, 0.45, false)]});
+  airMusicMod.airMusicGame.update({dt: 0.02, cameraVisible: true, hands: [makeHand(cPad.cx, cPad.cy, false)]});
+  assert.ok(st.hitCount > prevHits, 'hand moving into cymbal pad must trigger percussion hit');
+  assert.ok(cPad.hit > 0, 'struck cymbal must flash');
+
+  // 5. Undo, Clear, Preset, and Demo pointer interaction
+  airMusicMod.airMusicGame.action(0, 'undo');
+  assert.equal(st.pads.length, 2, 'undo must remove the last pad');
+  airMusicMod.airMusicGame.action(0, 'clear');
+  assert.equal(st.pads.length, 0, 'clear must remove all pads');
+  airMusicMod.airMusicGame.action(0, 'preset');
+  assert.ok(st.pads.length >= 6 && st.pads.some(p => p.zone === 'cymbal') && st.pads.some(p => p.zone === 'drum'), 'drums preset must include both top cymbals and bottom drums');
+
+  // Demo pointer tap on a drum pad triggers hit
+  const hitsBeforeTap = st.hitCount;
+  const firstPad = st.pads[0];
+  airMusicMod.airMusicGame.pointer(firstPad.cx, firstPad.cy, 0, true, false);
+  airMusicMod.airMusicGame.pointer(firstPad.cx, firstPad.cy, 0, false, true);
+  assert.ok(st.hitCount > hitsBeforeTap, 'demo pointer tap on drum pad must strike it');
+
+  airMusicMod.airMusicGame.stop();
 });
 
 console.log(`\nAll ${passed} checks passed.`);

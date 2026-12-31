@@ -1,7 +1,7 @@
 import {MotionTracker} from './tracker.js?v=17';
 import {balloonGame, balloonPalette} from './arcade.js?v=3';
 import {runnerGame} from './runner.js?v=9';
-import {mountGameOptions} from './game-options.js?v=28';
+import {mountGameOptions} from './game-options.js?v=29';
 import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=17';
 import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=17';
 import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs, computeFreestyleStageLayout} from './freestyle.js?v=23';
@@ -14,6 +14,7 @@ import {dodgeXGame} from './dodgex.js?v=3';
 import {hangGame, getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=7';
 import {musicRemoteGame, mountMusicRemote, parseMusicRemoteUrl} from './music-remote.js?v=4';
 import {giftWheelGame, mountGiftWheel} from './gift-wheel.js?v=2';
+import {airMusicGame} from './air-music.js?v=1';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 import {createGestureController} from './gesture-cursor.js?v=5';
 import {drawFestiveSnow, drawPlayerSantaHats, clearSantaHatTracks, mountLobbySnow} from './festive.js?v=1';
@@ -33,7 +34,8 @@ const games = [
   {id:'dodgex', title:'躲避红叉', en:'DODGE THE X', tag:'抓拍躲避', detail:'相机开启后倒数 3-2-1，屏幕随机弹出 3 个危险红叉并倒数 5 秒！时间到立刻咔嚓拍照定格，照片里被红叉遮到的人即刻输掉游戏！', short:'3-2-1 后随机出现 3 个红叉，5 秒内闪避并抓拍定格，被 X 遮到就输！', meta:'拍照判定', playersLabel:'1–4 人', game:dodgeXGame, art:'assets/dodgex.svg'},
   {id:'hang', title:'悬垂计时', en:'DEAD HANG', tag:'黑门秒表', detail:'以黑色门框为检测边界！双手抓上杠且双脚离地自动开始计时，下来松手暂停并记录独立分圈（从0秒计），再上杠继续累加；按结束统计各圈与总成绩，永久保存至少 5 次历史记录！', short:'黑门框自动秒表：抓杠离地计时、落地暂停记分圈，永久保存历史记录！', meta:'黑门秒表', playersLabel:'接力计时', game:hangGame, art:'assets/hang.svg'},
   {id:'musicremote', title:'音乐遥控', en:'MUSIC REMOTE', tag:'双端遥控', detail:'Windows Chrome 作为播放机上传并播放音乐、生成 4 位房间码与二维码；手机扫码变身深色大按钮遥控器，实时控制播放、暂停、重播、单曲重复与切歌！', short:'Windows 播放机 + 手机盲按大按钮遥控器，二维码扫码直连与实时状态同步！', meta:'双端遥控', playersLabel:'PC+手机', game:musicRemoteGame, art:'assets/music-remote.svg'},
-  {id:'giftwheel', title:'圣诞交换礼物轮盘', en:'GIFT WHEEL', tag:'派对轮盘', detail:'输入参与交换的礼物编号（支持逗号、空格或 1-10 区间），自动防自抽、起始者回填轮盘形成闭环，并在仅剩最后 1 人时提供随机交换插入防死锁保护！', short:'圣诞派对交换礼物大轮盘！防自抽闭环抽签 + 剩最后 1 人随机交换防死锁。', meta:'派对轮盘', playersLabel:'2+ 人', game:giftWheelGame, art:'assets/gift-wheel.svg'}
+  {id:'giftwheel', title:'圣诞交换礼物轮盘', en:'GIFT WHEEL', tag:'派对轮盘', detail:'输入参与交换的礼物编号（支持逗号、空格或 1-10 区间），自动防自抽、起始者回填轮盘形成闭环，并在仅剩最后 1 人时提供随机交换插入防死锁保护！', short:'圣诞派对交换礼物大轮盘！防自抽闭环抽签 + 剩最后 1 人随机交换防死锁。', meta:'派对轮盘', playersLabel:'2+ 人', game:giftWheelGame, art:'assets/gift-wheel.svg'},
+  {id:'airmusic', title:'空气音乐', en:'AIR MUSIC', tag:'手势乐器', detail:'相机实时捕捉双手手掌与五指点线！拇指食指捏合拉开即可在画面任意位置拉出不同音高的发光琴弦并拨弦弹奏；切到鼓组模式（上 1/3 碟 · 下 2/3 鼓），双手拉开即可生成不同大小的鼓与碟自由敲击！', short:'双手点线追踪！捏合拉开空气琴弦（长短定音）与鼓组模式（上 1/3 碟 · 下 2/3 鼓，大小定音）！', meta:'手势乐器', playersLabel:'双手追踪', game:airMusicGame, art:'assets/air-music.svg'}
 ];
 const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动',cast:'施放法术',drop:'收招',trace:'魔杖描线',skip:'换一个图案',next:'切换法术',growth:'重置草原',pull:'向上拉竿！',webleft:'🕸 左手射绳',webboth:'⚡ 双手齐发',webright:'🕸 右手射绳',toggleHang:'💪 抓杠悬垂'};
 const palette = ['#d5f75a','#ffb094','#9adfff','#dabaff'];
@@ -202,12 +204,13 @@ function renderPrefs() {
   const isSwing = games[chosen].id === 'swing';
   const isDodgeX = games[chosen].id === 'dodgex';
   const isHang = games[chosen].id === 'hang';
+  const isAirMusic = games[chosen].id === 'airmusic';
   gameOptions.render(games[chosen].id, prefs.players);
   const opts = gameOptions.values();
   const playersField = $('players-field');
-  if (playersField) playersField.hidden = isDuel || isSmallMagic || isSwing || isHang;
+  if (playersField) playersField.hidden = isDuel || isSmallMagic || isSwing || isHang || isAirMusic;
   const pointsField = $('points-field');
-  if (pointsField) pointsField.hidden = isDuel || isAdventure || isSmallMagic || isFishing || isSwing || isDodgeX || isHang;
+  if (pointsField) pointsField.hidden = isDuel || isAdventure || isSmallMagic || isFishing || isSwing || isDodgeX || isHang || isAirMusic;
   const rearField = $('rear-mirror-field');
   if (rearField) rearField.hidden = prefs.camera === 'user';
   document.querySelectorAll('[data-opt]').forEach(group => {
@@ -336,7 +339,7 @@ function openSetup(index) {
   // Silently pre-warm the exact MediaPipe model while user reviews setup options
   if (globalThis.isSecureContext) {
     const opts = gameOptions.values();
-    if (g.id === 'smallmagic') tracker.preload('hand', 2);
+    if (g.id === 'smallmagic' || g.id === 'airmusic') tracker.preload('hand', 2);
     else {
       const targetPlayers = g.id === 'duel'
         ? (opts.duelMode === 'pvp' ? 2 : 1)
@@ -644,7 +647,7 @@ async function begin(requestMode) {
   overlay('准备镜头','请在浏览器中允许使用相机。',[button('返回设置',setupAgain)]);
   try {
     const useMirror = prefs.camera === 'user' ? true : prefs.rearMirror === 'mirror';
-    const handMode = game === smallMagicGame;
+    const handMode = game === smallMagicGame || game === airMusicGame;
     const isHang = game === hangGame;
     const camKey = prefs.camera === 'user' ? 'user' : 'environment';
     const savedZoom = prefs.cameraZoom?.[camKey];
@@ -671,7 +674,7 @@ async function begin(requestMode) {
     fitCamera();
     syncCameraZoomUI();
     if (handMode || isHang) {
-      // Small Magic & Dead Hang start immediately without waiting for a player to stand still in frame
+      // Small Magic, Air Music & Dead Hang start immediately without waiting for a player to stand still in frame
       await startRound(token);
       return;
     }
@@ -730,7 +733,7 @@ async function startRound(token) {
     await game.start({...prefs,...roundOptions,players:requiredPlayers(),mode,soundEnabled:gameAudio.enabled,
       onStatus:message => { if (revision === token && phase === 'starting') $('inter-desc').textContent = message; },
       onSfx:(name,id) => { if (revision === token) gameAudio.play(name,id); },
-      onUiChange:() => { if (revision === token && game === hangGame) buildControls(); },
+      onUiChange:() => { if (revision === token && (game === hangGame || game === airMusicGame)) buildControls(); },
       onFinish:(scores,details) => { if (revision === token) finish(scores,details); }});
     if (revision !== token) return;
     phase = 'playing'; lastTime = 0; elapsed = 0; $('pause').disabled = false;
@@ -742,7 +745,7 @@ async function startRound(token) {
       if (game === hangGame) syncHangHud();
     }
     buildControls();
-    $('controls').hidden = (mode !== 'demo' && game !== hangGame) || (game === balloonGame && prefs.players === 1);
+    $('controls').hidden = (mode !== 'demo' && game !== hangGame && game !== airMusicGame) || (game === balloonGame && prefs.players === 1);
     fitCamera();
     syncCameraZoomUI();
     if (document.hidden || panel.open) pause('游戏已暂停');
@@ -750,7 +753,7 @@ async function startRound(token) {
       if (gameAudio.enabled) {
         enablePlaybackAudioSession(true);
         gameAudio.unlock(true);
-        if (game !== danceGame && game !== freestyleGame) {
+        if (game !== danceGame && game !== freestyleGame && game !== airMusicGame) {
           gameAudio.startBgm(roundOptions.bgm);
         }
       }
@@ -1053,12 +1056,12 @@ function tick(now) {
   const dt = lastTime ? Math.min(.2,(now-lastTime)/1000) : 0; lastTime = now; elapsed += dt;
   const w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(window.devicePixelRatio || 1,2);
   if (canvas.width !== Math.round(w*dpr) || canvas.height !== Math.round(h*dpr)) {canvas.width = Math.round(w*dpr); canvas.height = Math.round(h*dpr);}
-  const isHandGame = game === smallMagicGame;
+  const isHandGame = game === smallMagicGame || game === airMusicGame;
   const players = mode === 'camera' && !isHandGame ? tracker.getPlayers() : [];
   const hands = mode === 'camera' && isHandGame ? tracker.getHands() : [];
   if (mode === 'camera') {
     if (isHandGame) {
-      const label = hands.length ? '识别 ' + hands.length + ' 只手' : '请伸出手掌';
+      const label = hands.length ? '识别 ' + hands.length + ' 只手' : (game === airMusicGame ? '请伸出双手' : '请伸出手掌');
       if ($('camera-count').textContent !== label) $('camera-count').textContent = label;
     } else {
       cameraCount(players);
@@ -1070,10 +1073,10 @@ function tick(now) {
   if (game === hangGame) syncHangHud();
   if (w && h) {
     ctx.setTransform(dpr,0,0,dpr,0,0);
-    if (frame.cameraVisible && !isHandGame) ctx.clearRect(0,0,w,h);
+    if (frame.cameraVisible && game !== smallMagicGame) ctx.clearRect(0,0,w,h);
     // Live Christmas Santa Hats on every visible camera player's head (AR layer right behind game FX & HUD!)
     const showLiveCameraHats = mode === 'camera' && players.length > 0 &&
-      game !== runnerGame && game !== smallMagicGame && game !== fishingGame && game !== swingGame && game !== hangGame &&
+      game !== runnerGame && game !== smallMagicGame && game !== airMusicGame && game !== fishingGame && game !== swingGame && game !== hangGame &&
       !(game === dodgeXGame && dodgeXGame._stateForTest?.phase === 'review');
     if (showLiveCameraHats) {
       const hatRect = game === freestyleGame
@@ -1088,7 +1091,9 @@ function tick(now) {
     }
     ctx.save(); game.draw(ctx,frame); ctx.restore();
     if (game === balloonGame && mode === 'camera') markers(players,w,h);
-    if (game !== swingGame) drawFestiveSnow(ctx, w, h, dt);
+    if (game !== airMusicGame) {
+      if (game !== swingGame) drawFestiveSnow(ctx, w, h, dt);
+    }
   }
   raf = requestAnimationFrame(tick);
 }
@@ -1100,7 +1105,7 @@ function pause(title,description = '准备好后继续本局。') {
 }
 async function resume() {
   if (phase !== 'paused') return;
-  if (mode === 'camera' && game !== smallMagicGame && game !== hangGame && !ready(tracker.getPlayers())) {
+  if (mode === 'camera' && game !== smallMagicGame && game !== airMusicGame && game !== hangGame && !ready(tracker.getPlayers())) {
     cameraCount(tracker.getPlayers()); $('inter-desc').textContent = '请让所有玩家入镜，站稳后再点继续。'; return;
   }
   const token = revision; phase = 'resuming';
@@ -1117,7 +1122,7 @@ async function resume() {
       if (gameAudio.enabled) {
         enablePlaybackAudioSession(true);
         gameAudio.unlock(true);
-        if (game !== danceGame && game !== freestyleGame) {
+        if (game !== danceGame && game !== freestyleGame && game !== airMusicGame) {
           gameAudio.startBgm(roundOptions.bgm);
         }
       }
@@ -1132,6 +1137,19 @@ $('fullscreen').onclick = async () => {
 };
 function buildControls() {
   const root = $('controls'); root.replaceChildren(); root.hidden = true;
+  if (game === airMusicGame) {
+    root.classList.remove('split-controls');
+    const curMode = airMusicGame._stateForTest?.mode || 'strings';
+    root.append(
+      button('🎸 琴弦', () => input('mode:strings', 0), curMode === 'strings'),
+      button('🥁 鼓组', () => input('mode:drums', 0), curMode === 'drums'),
+      button('✨ 预设', () => input('preset', 0)),
+      button('↩ 撤销', () => input('undo', 0)),
+      button('🗑 清空', () => input('clear', 0))
+    );
+    if (phase === 'playing') root.hidden = false;
+    return;
+  }
   if (game === hangGame) {
     root.classList.remove('split-controls');
     const st = hangGame._stateForTest;
@@ -1209,7 +1227,7 @@ function buildControls() {
   for (const a of names) root.append(button(actions[a],() => input(a)));
 }
 function input(a, player = demoPlayer) {
-  if (phase === 'playing' && (mode === 'demo' || game === smallMagicGame || game === hangGame)) game.action?.(player,a);
+  if (phase === 'playing' && (mode === 'demo' || game === smallMagicGame || game === airMusicGame || game === hangGame)) game.action?.(player,a);
 }
 
 // Native phone-camera style two-finger pinch-to-zoom on #screen (works while adjusting frame or playing!)
@@ -1238,7 +1256,7 @@ canvas.addEventListener('pointerdown',e => {
   activePointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
   if (canPinchCamera() && activePointers.size === 2) {
     // Cancel any active 1-finger drag cleanly before starting 2-finger camera pinch-to-zoom
-    if (game === hangGame) game.pointer?.(0.5, 0.5, 0, false, true);
+    if (game === hangGame || game === airMusicGame) game.pointer?.(0.5, 0.5, 0, false, true);
     pinchState = {
       startDist: Math.max(24, pinchDistance()),
       startZoom: tracker.getZoomInfo().current
@@ -1249,12 +1267,16 @@ canvas.addEventListener('pointerdown',e => {
   }
   if (ignoreSingleUntilAllUp || pinchState) return;
   if (phase !== 'playing') return;
-  if (mode !== 'demo' && game !== smallMagicGame && game !== hangGame) return;
+  if (mode !== 'demo' && game !== smallMagicGame && game !== airMusicGame && game !== hangGame) return;
   const r = canvas.getBoundingClientRect();
   if (!r.width || !r.height) return;
   if (game === hangGame) {
     canvas.setPointerCapture?.(e.pointerId);
     game.pointer?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,0,true,false);
+  }
+  else if (game === airMusicGame) {
+    canvas.setPointerCapture?.(e.pointerId);
+    game.pointer?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer,true,false);
   }
   else if (game === balloonGame) game.tap((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer);
   else if (game === danceGame) input('hit');
@@ -1280,7 +1302,7 @@ canvas.addEventListener('pointermove',e => {
   }
   if (ignoreSingleUntilAllUp) return;
   if (phase !== 'playing') return;
-  if (game === hangGame) {
+  if (game === hangGame || game === airMusicGame) {
     if (e.buttons === 0 && e.pointerType === 'mouse') return;
     const r = canvas.getBoundingClientRect();
     if (!r.width || !r.height) return;
@@ -1305,8 +1327,8 @@ function endCanvasPointer(e) {
     return;
   }
   if (ignoreSingleUntilAllUp) return;
-  if (phase !== 'playing' || (game !== smallMagicGame && game !== hangGame)) return;
-  if (mode !== 'demo' && game !== hangGame && !e.isPrimary) return;
+  if (phase !== 'playing' || (game !== smallMagicGame && game !== airMusicGame && game !== hangGame)) return;
+  if (mode !== 'demo' && game !== hangGame && game !== airMusicGame && !e.isPrimary) return;
   const r = canvas.getBoundingClientRect();
   if (!r.width || !r.height) return;
   game.pointer?.((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,demoPlayer,false,true);
@@ -1315,6 +1337,13 @@ canvas.addEventListener('pointerup', endCanvasPointer);
 canvas.addEventListener('pointercancel', endCanvasPointer);
 window.addEventListener('keydown',e => {
   if (phase !== 'playing' || panel.open || e.repeat || e.target.tagName === 'SELECT') return;
+  if (game === airMusicGame) {
+    if (e.code === 'KeyM') { e.preventDefault(); input('toggleMode', 0); return; }
+    if (e.code === 'KeyP') { e.preventDefault(); input('preset', 0); return; }
+    if (e.code === 'KeyZ') { e.preventDefault(); input('undo', 0); return; }
+    if (e.code === 'KeyC') { e.preventDefault(); input('clear', 0); return; }
+    if (e.key >= '1' && e.key <= '6') { e.preventDefault(); input('play:' + (Number(e.key) - 1), 0); return; }
+  }
   if (mode === 'demo' && game === hangGame) {
     if (e.key === ' ' || e.key === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); input('toggleHang', 0); return; }
   }

@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="am-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#070d1f"/>
+      <stop offset="50%" stop-color="#111833"/>
+      <stop offset="100%" stop-color="#1c0f2b"/>
+    </linearGradient>
+    <linearGradient id="am-str1" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38e8ff"/>
+      <stop offset="50%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#b47bff"/>
+    </linearGradient>
+    <linearGradient id="am-str2" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ff6fd8"/>
+      <stop offset="50%" stop-color="#fff4b8"/>
+      <stop offset="100%" stop-color="#43f0a6"/>
+    </linearGradient>
+    <radialGradient id="am-cymbal" cx="50%" cy="45%" r="52%">
+      <stop offset="0%" stop-color="#fff7cc"/>
+      <stop offset="45%" stop-color="#f5c451"/>
+      <stop offset="82%" stop-color="#b07314"/>
+      <stop offset="100%" stop-color="#694008"/>
+    </radialGradient>
+    <radialGradient id="am-drum1" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38e8ff" stop-opacity="0.34"/>
+      <stop offset="72%" stop-color="#0d4f82" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#38e8ff" stop-opacity="0.92"/>
+    </radialGradient>
+    <radialGradient id="am-drum2" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ff6fd8" stop-opacity="0.32"/>
+      <stop offset="72%" stop-color="#631b5c" stop-opacity="0.56"/>
+      <stop offset="100%" stop-color="#ff7ae0" stop-opacity="0.92"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="640" height="360" fill="url(#am-bg)"/>
+
+  <!-- Ambient radial stage glow -->
+  <circle cx="180" cy="180" r="155" fill="#38e8ff" opacity="0.11"/>
+  <circle cx="475" cy="145" r="145" fill="#ff6fd8" opacity="0.11"/>
+
+  <!-- Top 1/3 Cymbal zone divider (dashed) -->
+  <line x1="28" y1="120" x2="612" y2="120" stroke="#ffd873" stroke-opacity="0.36" stroke-width="1.8" stroke-dasharray="8 7"/>
+  <text x="588" y="108" text-anchor="end" fill="#ffe18c" font-family="system-ui, sans-serif" font-size="11" font-weight="800" opacity="0.78">上 1/3 · 碟 / CYMBALS</text>
+  <text x="588" y="138" text-anchor="end" fill="#8be8ff" font-family="system-ui, sans-serif" font-size="11" font-weight="800" opacity="0.72">下 2/3 · 鼓 &amp; 琴弦</text>
+
+  <!-- Top 1/3 Floating Cymbals (碟) -->
+  <g transform="translate(155, 64)">
+    <ellipse rx="52" ry="34" fill="url(#am-cymbal)" opacity="0.88" stroke="#fff2b0" stroke-width="2.5"/>
+    <ellipse rx="34" ry="22" fill="none" stroke="#fff2b0" stroke-opacity="0.45" stroke-width="1.3"/>
+    <ellipse rx="10" ry="6.5" fill="#fff6cf" stroke="#85510a" stroke-width="1.8"/>
+  </g>
+  <g transform="translate(495, 62)">
+    <ellipse rx="64" ry="38" fill="url(#am-cymbal)" opacity="0.86" stroke="#fff2b0" stroke-width="2.5"/>
+    <ellipse rx="44" ry="26" fill="none" stroke="#fff2b0" stroke-opacity="0.45" stroke-width="1.3"/>
+    <ellipse rx="24" ry="14" fill="none" stroke="#fff2b0" stroke-opacity="0.35" stroke-width="1.2"/>
+    <ellipse rx="11" ry="7" fill="#fff6cf" stroke="#85510a" stroke-width="1.8"/>
+  </g>
+
+  <!-- Bottom 2/3 Floating Air Drums (不同大小) -->
+  <g transform="translate(490, 248)">
+    <circle r="68" fill="url(#am-drum2)" stroke="#ff8ae6" stroke-width="3.5"/>
+    <circle r="54" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1.6"/>
+    <circle r="76" fill="none" stroke="#ff7ae0" stroke-opacity="0.28" stroke-width="2"/>
+    <text y="6" text-anchor="middle" fill="#fff0fb" font-family="system-ui, sans-serif" font-size="14" font-weight="900">BASS</text>
+  </g>
+  <g transform="translate(358, 274)">
+    <circle r="44" fill="url(#am-drum1)" stroke="#5eeeff" stroke-width="3"/>
+    <circle r="33" fill="none" stroke="#ffffff" stroke-opacity="0.38" stroke-width="1.4"/>
+    <text y="5" text-anchor="middle" fill="#e6fbff" font-family="system-ui, sans-serif" font-size="12" font-weight="900">SNARE</text>
+  </g>
+
+  <!-- Glowing Vibrating Air Strings stretched between left & right hand pinch points -->
+  <path d="M 118 192 Q 254 156 392 178" fill="none" stroke="#38e8ff" stroke-opacity="0.28" stroke-width="14" stroke-linecap="round"/>
+  <path d="M 118 192 Q 254 156 392 178" fill="none" stroke="url(#am-str1)" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="118" cy="192" r="9" fill="#ffe270" stroke="#ffffff" stroke-width="2.5"/>
+  <circle cx="392" cy="178" r="9" fill="#ffe270" stroke="#ffffff" stroke-width="2.5"/>
+
+  <path d="M 78 262 Q 204 288 312 246" fill="none" stroke="#ff6fd8" stroke-opacity="0.24" stroke-width="12" stroke-linecap="round"/>
+  <path d="M 78 262 Q 204 288 312 246" fill="none" stroke="url(#am-str2)" stroke-width="3.4" stroke-linecap="round"/>
+  <circle cx="78" cy="262" r="7.5" fill="#43f0a6" stroke="#ffffff" stroke-width="2"/>
+  <circle cx="312" cy="246" r="7.5" fill="#ff6fd8" stroke="#ffffff" stroke-width="2"/>
+
+  <!-- Left Hand 21-point Skeleton (Pinching thumb + index) -->
+  <g stroke="#5eeeff" stroke-width="2.6" stroke-linecap="round" fill="none">
+    <path d="M 74 236 L 94 218 L 108 202 L 118 192"/>
+    <path d="M 74 236 L 88 200 L 102 184 L 118 192"/>
+    <path d="M 74 236 L 78 188 L 78 164 L 80 144"/>
+    <path d="M 74 236 L 64 192 L 60 170 L 58 152"/>
+    <path d="M 74 236 L 52 204 L 46 186 L 44 170"/>
+  </g>
+  <g fill="#ffffff" stroke="#0b172c" stroke-width="1.2">
+    <circle cx="74" cy="236" r="4.5"/>
+    <circle cx="94" cy="218" r="3.5"/><circle cx="108" cy="202" r="3.5"/>
+    <circle cx="88" cy="200" r="3.5"/><circle cx="102" cy="184" r="3.5"/>
+    <circle cx="78" cy="188" r="3.5"/><circle cx="78" cy="164" r="3.5"/><circle cx="80" cy="144" r="4"/>
+    <circle cx="64" cy="192" r="3.5"/><circle cx="60" cy="170" r="3.5"/><circle cx="58" cy="152" r="4"/>
+    <circle cx="52" cy="204" r="3.5"/><circle cx="46" cy="186" r="3.5"/><circle cx="44" cy="170" r="4"/>
+  </g>
+
+  <!-- Right Hand 21-point Skeleton (Pinching thumb + index) -->
+  <g stroke="#c68cff" stroke-width="2.6" stroke-linecap="round" fill="none">
+    <path d="M 432 224 L 414 205 L 402 190 L 392 178"/>
+    <path d="M 432 224 L 418 186 L 406 172 L 392 178"/>
+    <path d="M 432 224 L 430 176 L 432 152 L 434 134"/>
+    <path d="M 432 224 L 444 182 L 450 160 L 454 144"/>
+    <path d="M 432 224 L 456 194 L 464 178 L 468 164"/>
+  </g>
+  <g fill="#ffffff" stroke="#180e2b" stroke-width="1.2">
+    <circle cx="432" cy="224" r="4.5"/>
+    <circle cx="414" cy="205" r="3.5"/><circle cx="402" cy="190" r="3.5"/>
+    <circle cx="418" cy="186" r="3.5"/><circle cx="406" cy="172" r="3.5"/>
+    <circle cx="430" cy="176" r="3.5"/><circle cx="432" cy="152" r="3.5"/><circle cx="434" cy="134" r="4"/>
+    <circle cx="444" cy="182" r="3.5"/><circle cx="450" cy="160" r="3.5"/><circle cx="454" cy="144" r="4"/>
+    <circle cx="456" cy="194" r="3.5"/><circle cx="464" cy="178" r="3.5"/><circle cx="468" cy="164" r="4"/>
+  </g>
+
+  <!-- Floating music notes -->
+  <g fill="#ffe899" font-family="system-ui, sans-serif" font-weight="900">
+    <text x="245" y="150" font-size="24">♪</text>
+    <text x="282" y="136" font-size="18" fill="#63f5ff">♫</text>
+    <text x="215" y="294" font-size="20" fill="#ff94e6">♩</text>
+  </g>
+</svg>

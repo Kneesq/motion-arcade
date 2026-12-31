@@ -1,0 +1,1355 @@
+// Air Music (空气音乐 · AIR MUSIC):
+// Live-camera MediaPipe HandLandmarker (2 hands × 21 landmarks) musical instrument sandbox!
+// - Renders crisp hand skeleton dots & bone lines over the live camera feed.
+// - Mode 1 (Strings / 空气琴弦): Pinch thumb + index on both hands & pull apart anywhere on screen
+//   to stretch a glowing musical string; release to anchor in mid-air. Shorter = higher pitch,
+//   longer = lower pitch. Swipe fingertips across any string to pluck & vibrate it!
+// - Mode 2 (Drums & Cymbals / 空气鼓组): Screen splits vertically into Top 1/3 Cymbals (碟/钹)
+//   and Bottom 2/3 Drums (鼓). Pinch & pull with both hands to size & place cymbals or drums
+//   anywhere; different sizes synthesize distinct drum/cymbal voices & pitches!
+import {getSharedAudioContext, enablePlaybackAudioSession, gameAudio} from './sound.js?v=17';
+
+const TAU = Math.PI * 2;
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+const dist2 = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+
+export const AIR_MUSIC_MODES = {
+  STRINGS: 'strings',
+  DRUMS: 'drums'
+};
+
+// Exact vertical zone boundary: Top 1/3 = Cymbals (碟), Bottom 2/3 = Drums (鼓)
+export const CYMBAL_ZONE_Y = 1 / 3;
+
+// Standard MediaPipe 21-landmark hand skeleton connections
+export const HAND_CONNECTIONS = [
+  [0, 1], [1, 2], [2, 3], [3, 4],           // Thumb
+  [0, 5], [5, 6], [6, 7], [7, 8],           // Index
+  [0, 9], [9, 10], [10, 11], [11, 12],      // Middle
+  [0, 13], [13, 14], [14, 15], [15, 16],    // Ring
+  [0, 17], [17, 18], [18, 19], [19, 20],    // Pinky
+  [5, 9], [9, 13], [13, 17]                 // Palm arch
+];
+
+const MAX_STRINGS = 12;
+const MAX_PADS = 12;
+const MIN_STRETCH_DIST = 0.075;
+const PINCH_ON_RATIO = 0.44;
+const PINCH_OFF_RATIO = 0.58;
+
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const SCALES = {
+  // C3 .. E5 (12 harmonious notes, always musical!)
+  pentatonic: [48, 50, 52, 55, 57, 60, 62, 64, 67, 69, 72, 76],
+  // C3 .. C5 C Major (15 notes)
+  major: [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72],
+  // C3 .. C5 Chromatic (25 notes)
+  chromatic: Array.from({length: 25}, (_, i) => 48 + i)
+};
+
+const STRING_COLORS = [
+  '#ff6fa8', '#ff8e53', '#ffd447', '#73f57d', '#38e8ff', '#62a4ff', '#b37dff'
+];
+
+export function midiToFreq(midi) {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+export function midiToName(midi) {
+  const n = Math.round(midi);
+  return NOTE_NAMES[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1);
+}
+
+/**
+ * Map normalized string length (0..1) inversely to a musical note:
+ * shorter string -> higher pitch, longer string -> lower pitch.
+ */
+export function lengthToStringNote(normLen, scaleKey = 'pentatonic') {
+  const scale = SCALES[scaleKey] || SCALES.pentatonic;
+  // Shorter (~0.08) -> highest index; Longer (~0.76) -> lowest index (0)
+  const t = clamp((normLen - 0.08) / 0.66, 0, 1);
+  const idx = Math.round((1 - t) * (scale.length - 1));
+  const midi = scale[clamp(idx, 0, scale.length - 1)];
+  const freq = Math.round(midiToFreq(midi) * 100) / 100;
+  const color = STRING_COLORS[idx % STRING_COLORS.length];
+  return {midi, freq, noteName: midiToName(midi), color, scaleIndex: idx};
+}
+
+/**
+ * Classify a drum or cymbal pad by vertical zone (`cymbal` for top 1/3, `drum` for bottom 2/3)
+ * and normalized diameter (`diameter` = 2 * radius). Larger diameter -> deeper voice & lower pitch!
+ */
+export function classifyPercussionBySize(zone, diameter) {
+  const d = clamp(Number(diameter) || 0.18, 0.08, 0.50);
+  if (zone === 'cymbal') {
+    if (d < 0.165) {
+      const pitchScale = 1.18 - clamp((d - 0.08) / 0.085, 0, 1) * 0.22;
+      return {
+        zone: 'cymbal',
+        kind: 'hihat',
+        label: '小水镲',
+        en: 'SPLASH',
+        baseFreq: Math.round(620 * pitchScale),
+        endFreq: Math.round(480 * pitchScale),
+        decay: 0.19,
+        color: '#ffe885',
+        rimColor: '#fff6c7'
+      };
+    }
+    if (d < 0.265) {
+      const pitchScale = 1.12 - clamp((d - 0.165) / 0.10, 0, 1) * 0.22;
+      return {
+        zone: 'cymbal',
+        kind: 'crash',
+        label: '中吊镲',
+        en: 'CRASH',
+        baseFreq: Math.round(420 * pitchScale),
+        endFreq: Math.round(310 * pitchScale),
+        decay: 0.68,
+        color: '#f5be48',
+        rimColor: '#ffea9c'
+      };
+    }
+    const pitchScale = 1.06 - clamp((d - 0.265) / 0.20, 0, 1) * 0.20;
+    return {
+      zone: 'cymbal',
+      kind: 'ride',
+      label: '大叮叮镲',
+      en: 'RIDE',
+      baseFreq: Math.round(305 * pitchScale),
+      endFreq: Math.round(230 * pitchScale),
+      decay: 1.08,
+      color: '#de9a2b',
+      rimColor: '#ffe08a'
+    };
+  }
+
+  // Bottom 2/3 Drums: smaller = higher/snappier, larger = deeper/punchier
+  if (d < 0.165) {
+    const t = clamp((d - 0.08) / 0.085, 0, 1);
+    return {
+      zone: 'drum',
+      kind: 'snare',
+      label: '脆军鼓',
+      en: 'SNARE',
+      baseFreq: Math.round(255 - t * 40),
+      endFreq: Math.round(140 - t * 20),
+      decay: 0.22,
+      color: '#38e8ff',
+      rimColor: '#b8f7ff'
+    };
+  }
+  if (d < 0.245) {
+    const t = clamp((d - 0.165) / 0.08, 0, 1);
+    return {
+      zone: 'drum',
+      kind: 'tom_high',
+      label: '高音鼓',
+      en: 'HI TOM',
+      baseFreq: Math.round(270 - t * 55),
+      endFreq: Math.round(150 - t * 30),
+      decay: 0.30,
+      color: '#5cf29c',
+      rimColor: '#c9ffe0'
+    };
+  }
+  if (d < 0.335) {
+    const t = clamp((d - 0.245) / 0.09, 0, 1);
+    return {
+      zone: 'drum',
+      kind: 'tom_low',
+      label: '中低鼓',
+      en: 'LOW TOM',
+      baseFreq: Math.round(182 - t * 42),
+      endFreq: Math.round(92 - t * 20),
+      decay: 0.38,
+      color: '#b47bff',
+      rimColor: '#e4ceff'
+    };
+  }
+  const t = clamp((d - 0.335) / 0.165, 0, 1);
+  return {
+    zone: 'drum',
+    kind: 'kick',
+    label: '重低音大鼓',
+    en: 'KICK',
+    baseFreq: Math.round(126 - t * 28),
+    endFreq: Math.round(52 - t * 12),
+    decay: 0.46,
+    color: '#ff6ca8',
+    rimColor: '#ffc9df'
+  };
+}
+
+/**
+ * Scale-invariant Thumb tip (4) + Index tip (8) pinch detector with hysteresis.
+ */
+export function detectHandPinch(hand, prevPinched = false) {
+  const lm = hand?.landmarks;
+  if (!Array.isArray(lm) || lm.length < 21) {
+    return {pinched: false, point: null, ratio: 99};
+  }
+  const thumb = lm[4];
+  const index = lm[8];
+  const palmScale = Math.max(0.035, Number(hand.palmScale) || dist2(lm[0].x, lm[0].y, lm[9].x, lm[9].y));
+  const d = dist2(thumb.x, thumb.y, index.x, index.y);
+  const ratio = d / palmScale;
+  const threshold = prevPinched ? PINCH_OFF_RATIO : PINCH_ON_RATIO;
+  const pinched = ratio < threshold;
+  const point = {x: (thumb.x + index.x) * 0.5, y: (thumb.y + index.y) * 0.5};
+  return {pinched, point, ratio};
+}
+
+/**
+ * 2D segment intersection test (p1->p2 vs a->b) for crisp fingertip string plucking.
+ */
+export function segmentsIntersect(p1x, p1y, p2x, p2y, ax, ay, bx, by) {
+  const rX = p2x - p1x, rY = p2y - p1y;
+  const sX = bx - ax, sY = by - ay;
+  const denom = rX * sY - rY * sX;
+  if (Math.abs(denom) < 1e-7) return false;
+  const qpx = ax - p1x, qpy = ay - p1y;
+  const t = (qpx * sY - qpy * sX) / denom;
+  const u = (qpx * rY - qpy * rX) / denom;
+  return t >= 0 && t <= 1 && u >= -0.02 && u <= 1.02;
+}
+
+function pointToSegmentDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq < 1e-8) return {dist: Math.hypot(px - ax, py - ay), t: 0, cx: ax, cy: ay};
+  const t = clamp(((px - ax) * dx + (py - ay) * dy) / lenSq, 0, 1);
+  const cx = ax + dx * t, cy = ay + dy * t;
+  return {dist: Math.hypot(px - cx, py - cy), t, cx, cy};
+}
+
+// =====================================================================
+// WEB AUDIO SYNTHESIZER (Shared AudioContext — iOS & AirPlay Safe!)
+// =====================================================================
+let cachedNoiseCtx = null;
+let cachedNoiseBuf = null;
+
+function getAudioCtxSafe() {
+  if (!gameAudio.enabled) return null;
+  try {
+    enablePlaybackAudioSession();
+    const ctx = getSharedAudioContext();
+    if (!ctx) return null;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    return ctx;
+  } catch {
+    return null;
+  }
+}
+
+function getNoiseBuffer(ctx) {
+  if (cachedNoiseCtx === ctx && cachedNoiseBuf) return cachedNoiseBuf;
+  const len = Math.floor(ctx.sampleRate * 1.2);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+  cachedNoiseCtx = ctx;
+  cachedNoiseBuf = buf;
+  return buf;
+}
+
+function synthStringPluck(freq, velocity = 0.8, timbre = 'harp') {
+  const ctx = getAudioCtxSafe();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const vel = clamp(velocity, 0.25, 1.0);
+  const decay = timbre === 'synth' ? 1.15 : timbre === 'guitar' ? 1.35 : 1.75;
+
+  const master = ctx.createGain();
+  master.gain.setValueAtTime(0.0001, now);
+  master.gain.linearRampToValueAtTime(0.28 * vel, now + 0.008);
+  master.gain.exponentialRampToValueAtTime(0.0001, now + decay);
+
+  // Low-pass filter sweeps down naturally like a real vibrating string!
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(Math.min(7200, freq * (timbre === 'guitar' ? 8 : 6.5)), now);
+  filter.frequency.exponentialRampToValueAtTime(Math.max(240, freq * 1.7), now + decay * 0.72);
+  filter.Q.value = timbre === 'synth' ? 3.2 : 1.4;
+
+  filter.connect(master);
+  master.connect(ctx.destination);
+
+  // Primary string oscillator
+  const osc1 = ctx.createOscillator();
+  osc1.type = timbre === 'guitar' ? 'sawtooth' : timbre === 'synth' ? 'sawtooth' : 'triangle';
+  osc1.frequency.setValueAtTime(freq, now);
+  osc1.connect(filter);
+
+  // Harmonic overtone oscillator (2nd or 3rd harmonic shimmer)
+  const osc2 = ctx.createOscillator();
+  const ovGain = ctx.createGain();
+  osc2.type = 'sine';
+  osc2.frequency.setValueAtTime(freq * (timbre === 'synth' ? 2.004 : 2), now);
+  ovGain.gain.setValueAtTime(timbre === 'harp' ? 0.34 : 0.24, now);
+  ovGain.gain.exponentialRampToValueAtTime(0.001, now + decay * 0.55);
+  osc2.connect(ovGain);
+  ovGain.connect(filter);
+
+  // Short finger/pick transient pluck burst
+  const noise = ctx.createBufferSource();
+  noise.buffer = getNoiseBuffer(ctx);
+  const nFilter = ctx.createBiquadFilter();
+  nFilter.type = 'bandpass';
+  nFilter.frequency.value = clamp(freq * 3.2, 600, 4800);
+  nFilter.Q.value = 1.8;
+  const nGain = ctx.createGain();
+  nGain.gain.setValueAtTime(0.16 * vel, now);
+  nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
+  noise.connect(nFilter);
+  nFilter.connect(nGain);
+  nGain.connect(master);
+
+  osc1.start(now);
+  osc2.start(now);
+  noise.start(now);
+  osc1.stop(now + decay + 0.05);
+  osc2.stop(now + decay + 0.05);
+  noise.stop(now + 0.045);
+}
+
+function synthPercussionHit(spec, velocity = 0.85) {
+  const ctx = getAudioCtxSafe();
+  if (!ctx || !spec) return;
+  const now = ctx.currentTime;
+  const vel = clamp(velocity, 0.3, 1.0);
+  const decay = spec.decay || 0.35;
+
+  if (spec.zone === 'cymbal') {
+    // Metallic multi-ratio square oscillators + highpass shimmer noise
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.0001, now);
+    master.gain.linearRampToValueAtTime(0.24 * vel, now + 0.004);
+    master.gain.exponentialRampToValueAtTime(0.0001, now + decay);
+
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = spec.kind === 'hihat' ? 5400 : spec.kind === 'crash' ? 2800 : 2100;
+    hp.connect(master);
+    master.connect(ctx.destination);
+
+    const ratios = [1, 1.342, 1.612, 1.984, 2.536, 3.112];
+    const base = spec.baseFreq || 380;
+    for (const r of ratios) {
+      const osc = ctx.createOscillator();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(base * r, now);
+      const g = ctx.createGain();
+      g.gain.value = 0.09;
+      osc.connect(g);
+      g.connect(hp);
+      osc.start(now);
+      osc.stop(now + decay + 0.04);
+    }
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = getNoiseBuffer(ctx);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = spec.kind === 'hihat' ? 8400 : spec.kind === 'crash' ? 5600 : 4200;
+    bp.Q.value = 0.7;
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.32 * vel, now);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, now + decay * 0.92);
+    noise.connect(bp);
+    bp.connect(nGain);
+    nGain.connect(master);
+    noise.start(now);
+    noise.stop(now + decay + 0.04);
+    return;
+  }
+
+  // Drum synthesis (Kick / Toms / Snare)
+  const osc = ctx.createOscillator();
+  const bodyGain = ctx.createGain();
+  osc.type = spec.kind === 'kick' ? 'sine' : 'triangle';
+  osc.frequency.setValueAtTime(spec.baseFreq || 160, now);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(28, spec.endFreq || 60), now + (spec.kind === 'kick' ? 0.14 : decay * 0.65));
+
+  bodyGain.gain.setValueAtTime(0.0001, now);
+  bodyGain.gain.linearRampToValueAtTime((spec.kind === 'kick' ? 0.56 : 0.36) * vel, now + 0.005);
+  bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + decay);
+
+  osc.connect(bodyGain);
+  bodyGain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + decay + 0.04);
+
+  // Stick attack click / snare wires
+  const noise = ctx.createBufferSource();
+  noise.buffer = getNoiseBuffer(ctx);
+  const nf = ctx.createBiquadFilter();
+  nf.type = spec.kind === 'snare' ? 'highpass' : 'bandpass';
+  nf.frequency.value = spec.kind === 'snare' ? 1450 : spec.kind === 'kick' ? 420 : 1100;
+  nf.Q.value = spec.kind === 'snare' ? 0.7 : 1.4;
+  const ng = ctx.createGain();
+  const noisePeak = spec.kind === 'snare' ? 0.34 * vel : 0.12 * vel;
+  const noiseDur = spec.kind === 'snare' ? 0.19 : 0.035;
+  ng.gain.setValueAtTime(noisePeak, now);
+  ng.gain.exponentialRampToValueAtTime(0.0001, now + noiseDur);
+  noise.connect(nf);
+  nf.connect(ng);
+  ng.connect(ctx.destination);
+  noise.start(now);
+  noise.stop(now + noiseDur + 0.02);
+}
+
+// =====================================================================
+// GAME STATE & LOGIC
+// =====================================================================
+let g = null;
+let nextId = 1;
+
+function createState(options = {}) {
+  const mode = options.airMusicMode === AIR_MUSIC_MODES.DRUMS
+    ? AIR_MUSIC_MODES.DRUMS
+    : AIR_MUSIC_MODES.STRINGS;
+  const scale = SCALES[options.airMusicScale] ? options.airMusicScale : 'pentatonic';
+  const timbre = ['harp', 'guitar', 'synth'].includes(options.airMusicTimbre) ? options.airMusicTimbre : 'harp';
+  return {
+    mode,
+    scale,
+    timbre,
+    time: 0,
+    strings: [],
+    pads: [],
+    stretch: null, // Active 2-hand pinch stretch preview
+    trackedHands: [],
+    latestHands: [],
+    particles: [],
+    ripples: [],
+    floats: [],
+    banner: '',
+    bannerTimer: 0,
+    noteCount: 0,
+    hitCount: 0,
+    demoDrag: null,
+    onUiChange: options.onUiChange || null,
+    onSfx: options.onSfx || null
+  };
+}
+
+function showBanner(text, sec = 2.4) {
+  if (!g) return;
+  g.banner = text;
+  g.bannerTimer = sec;
+}
+
+function spawnSparks(x, y, color, count = 10) {
+  if (!g) return;
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * TAU + Math.random() * 0.45;
+    const sp = 0.08 + Math.random() * 0.22;
+    g.particles.push({
+      x, y,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp,
+      r: 2.5 + Math.random() * 3.5,
+      color,
+      life: 0.45 + Math.random() * 0.25,
+      maxLife: 0.70
+    });
+  }
+  if (g.particles.length > 96) g.particles.splice(0, g.particles.length - 96);
+}
+
+function spawnFloat(x, y, text, color) {
+  if (!g) return;
+  g.floats.push({x, y, text, color, life: 0.95, maxLife: 0.95});
+  if (g.floats.length > 24) g.floats.shift();
+}
+
+function addString(x1, y1, x2, y2, playPreview = true) {
+  if (!g) return null;
+  const length = dist2(x1, y1, x2, y2);
+  if (length < MIN_STRETCH_DIST) return null;
+  const note = lengthToStringNote(length, g.scale);
+  const s = {
+    id: nextId++,
+    x1, y1, x2, y2,
+    length,
+    midi: note.midi,
+    freq: note.freq,
+    noteName: note.noteName,
+    color: note.color,
+    vibAmp: playPreview ? 10 : 0,
+    vibPhase: 0,
+    glow: playPreview ? 1 : 0,
+    lastPluckAt: playPreview ? g.time : -1
+  };
+  g.strings.push(s);
+  if (g.strings.length > MAX_STRINGS) g.strings.shift();
+  const mx = (x1 + x2) * 0.5, my = (y1 + y2) * 0.5;
+  if (playPreview) {
+    synthStringPluck(s.freq, 0.72, g.timbre);
+    spawnSparks(mx, my, s.color, 10);
+    spawnFloat(mx, my - 0.03, `♪ ${s.noteName}`, s.color);
+    showBanner(`✨ 已拉出 ${s.noteName} 琴弦！挥动手指拨响它`, 2.0);
+  }
+  return s;
+}
+
+function addPercussionPad(x1, y1, x2, y2, playPreview = true) {
+  if (!g) return null;
+  const d = dist2(x1, y1, x2, y2);
+  if (d < MIN_STRETCH_DIST) return null;
+  const cx = clamp((x1 + x2) * 0.5, 0.06, 0.94);
+  const cy = clamp((y1 + y2) * 0.5, 0.06, 0.94);
+  const radius = clamp(d * 0.5, 0.055, 0.23);
+  const zone = cy < CYMBAL_ZONE_Y ? 'cymbal' : 'drum';
+  const spec = classifyPercussionBySize(zone, radius * 2);
+  const pad = {
+    id: nextId++,
+    cx, cy,
+    radius,
+    diameter: radius * 2,
+    ...spec,
+    hit: playPreview ? 0.85 : 0,
+    wobble: playPreview && zone === 'cymbal' ? 1 : 0,
+    wobblePhase: 0,
+    lastHitAt: playPreview ? g.time : -1
+  };
+  g.pads.push(pad);
+  if (g.pads.length > MAX_PADS) g.pads.shift();
+  if (playPreview) {
+    synthPercussionHit(pad, 0.75);
+    g.ripples.push({x: cx, y: cy, r: radius, maxR: radius * 1.65, color: pad.color, life: 0.42, maxLife: 0.42});
+    spawnFloat(cx, cy - radius * 0.7, `${zone === 'cymbal' ? '✨' : '🥁'} ${pad.label}`, pad.color);
+    showBanner(`${zone === 'cymbal' ? '✨ 已放置碟：' : '🥁 已放置鼓：'}${pad.label}（${pad.en}）`, 2.0);
+  }
+  return pad;
+}
+
+function triggerPluck(s, cx, cy, speed = 0.6) {
+  if (!g || !s) return false;
+  if (g.time - s.lastPluckAt < 0.11) return false;
+  const vel = clamp(0.45 + speed * 0.55, 0.45, 1.0);
+  s.lastPluckAt = g.time;
+  s.vibAmp = 10 + vel * 16;
+  s.vibPhase = 0;
+  s.glow = 1.0;
+  g.noteCount++;
+  synthStringPluck(s.freq, vel, g.timbre);
+  spawnSparks(cx, cy, s.color, 12);
+  spawnFloat(cx, cy - 0.025, `♪ ${s.noteName}`, s.color);
+  return true;
+}
+
+function triggerPadStrike(pad, speed = 0.75) {
+  if (!g || !pad) return false;
+  if (g.time - pad.lastHitAt < 0.115) return false;
+  const vel = clamp(0.48 + speed * 0.52, 0.48, 1.0);
+  pad.lastHitAt = g.time;
+  pad.hit = 1.0;
+  if (pad.zone === 'cymbal') {
+    pad.wobble = 1.0;
+    pad.wobblePhase = 0;
+  }
+  g.hitCount++;
+  synthPercussionHit(pad, vel);
+  g.ripples.push({x: pad.cx, y: pad.cy, r: pad.radius * 0.9, maxR: pad.radius * 1.85, color: pad.color, life: 0.46, maxLife: 0.46});
+  spawnSparks(pad.cx, pad.cy, pad.color, pad.zone === 'cymbal' ? 14 : 10);
+  spawnFloat(pad.cx, pad.cy - pad.radius * 0.75, `${pad.zone === 'cymbal' ? '✨' : '🥁'} ${pad.label}`, pad.color);
+  return true;
+}
+
+function applyPreset() {
+  if (!g) return;
+  if (g.mode === AIR_MUSIC_MODES.STRINGS) {
+    g.strings = [];
+    // 5 harp-like angled strings of increasing length (top = high pitch, bottom = bass)
+    const specs = [
+      [0.34, 0.24, 0.62, 0.24],
+      [0.28, 0.37, 0.68, 0.37],
+      [0.22, 0.50, 0.74, 0.50],
+      [0.16, 0.64, 0.80, 0.64],
+      [0.12, 0.78, 0.86, 0.78]
+    ];
+    for (const [x1, y1, x2, y2] of specs) addString(x1, y1, x2, y2, false);
+    showBanner('✨ 已摆好 5 根五声音阶琴弦！挥手直接拨弦，或双手捏合拉新弦', 3.0);
+  } else {
+    g.pads = [];
+    // Top 1/3: 3 cymbals (Splash, Crash, Ride)
+    addPercussionPad(0.14, 0.17, 0.28, 0.17, false); // Small Splash
+    addPercussionPad(0.40, 0.16, 0.60, 0.16, false); // Medium Crash
+    addPercussionPad(0.68, 0.17, 0.94, 0.17, false); // Large Ride
+    // Bottom 2/3: 4 drums of increasing size (Snare, High Tom, Low Tom, Bass Kick)
+    addPercussionPad(0.12, 0.54, 0.26, 0.54, false); // Snare
+    addPercussionPad(0.32, 0.48, 0.52, 0.48, false); // High Tom
+    addPercussionPad(0.55, 0.52, 0.83, 0.52, false); // Low Tom
+    addPercussionPad(0.31, 0.78, 0.69, 0.78, false); // Big Bass Kick
+    showBanner('✨ 已摆好标准空气鼓组（上 1/3 碟 · 下 2/3 鼓）！挥手即敲', 3.0);
+  }
+}
+
+// Match incoming 1-2 hands to previous frame's tracked hands so velocity & pinch hysteresis stay stable
+function matchTrackedHands(hands) {
+  const prev = g.trackedHands || [];
+  const used = new Set();
+  const next = [];
+  for (const hand of hands || []) {
+    const pc = hand?.palmCenter || hand?.landmarks?.[9] || {x: 0.5, y: 0.5};
+    let bestIdx = -1, bestDist = 0.48;
+    for (let i = 0; i < prev.length; i++) {
+      if (used.has(i)) continue;
+      const d = dist2(pc.x, pc.y, prev[i].palm.x, prev[i].palm.y);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    const matched = bestIdx >= 0 ? prev[bestIdx] : null;
+    if (bestIdx >= 0) used.add(bestIdx);
+
+    const pinch = detectHandPinch(hand, Boolean(matched?.pinched));
+    const idxTip = hand.landmarks?.[8] || hand.indexTip || pc;
+    const midTip = hand.landmarks?.[12] || pc;
+    next.push({
+      hand,
+      palm: {x: pc.x, y: pc.y},
+      prevPalm: matched ? matched.palm : {x: pc.x, y: pc.y},
+      indexTip: {x: idxTip.x, y: idxTip.y},
+      prevIndexTip: matched ? matched.indexTip : {x: idxTip.x, y: idxTip.y},
+      middleTip: {x: midTip.x, y: midTip.y},
+      prevMiddleTip: matched ? matched.middleTip : {x: midTip.x, y: midTip.y},
+      pinched: pinch.pinched,
+      pinchPoint: pinch.point || {x: idxTip.x, y: idxTip.y},
+      pinchRatio: pinch.ratio,
+      insidePadIds: matched ? new Set(matched.insidePadIds) : new Set()
+    });
+  }
+  g.trackedHands = next;
+  return next;
+}
+
+function updateHandsInteraction(hands, dt) {
+  const safeDt = Math.max(0.012, dt || 0.016);
+  const tracked = matchTrackedHands(hands);
+  const pinchedHands = tracked.filter(t => t.pinched);
+
+  // 1. Two-hand pinch stretch -> live preview & release-to-anchor
+  if (pinchedHands.length >= 2) {
+    const a = pinchedHands[0].pinchPoint;
+    const b = pinchedHands[1].pinchPoint;
+    g.stretch = {
+      x1: a.x, y1: a.y,
+      x2: b.x, y2: b.y,
+      length: dist2(a.x, a.y, b.x, b.y)
+    };
+  } else if (g.stretch) {
+    const st = g.stretch;
+    g.stretch = null;
+    if (st.length >= MIN_STRETCH_DIST) {
+      if (g.mode === AIR_MUSIC_MODES.STRINGS) {
+        addString(st.x1, st.y1, st.x2, st.y2, true);
+      } else {
+        addPercussionPad(st.x1, st.y1, st.x2, st.y2, true);
+      }
+    }
+  }
+
+  // 2. Instrument playback via non-pinching hands (never trigger accidental hits while stretching)
+  if (g.stretch) return;
+
+  for (const th of tracked) {
+    if (th.pinched) continue;
+
+    if (g.mode === AIR_MUSIC_MODES.STRINGS) {
+      // Check index & middle fingertips crossing any placed string
+      const strikers = [
+        [th.prevIndexTip, th.indexTip],
+        [th.prevMiddleTip, th.middleTip]
+      ];
+      for (const [p0, p1] of strikers) {
+        const move = dist2(p0.x, p0.y, p1.x, p1.y);
+        if (move < 0.002) continue;
+        const speed = move / safeDt;
+        for (const s of g.strings) {
+          let hit = segmentsIntersect(p0.x, p0.y, p1.x, p1.y, s.x1, s.y1, s.x2, s.y2);
+          let hitX = (p0.x + p1.x) * 0.5, hitY = (p0.y + p1.y) * 0.5;
+          if (!hit && speed > 0.25) {
+            const near = pointToSegmentDist(p1.x, p1.y, s.x1, s.y1, s.x2, s.y2);
+            if (near.dist < 0.015) {
+              hit = true;
+              hitX = near.cx;
+              hitY = near.cy;
+            }
+          }
+          if (hit) triggerPluck(s, hitX, hitY, clamp(speed / 2.2, 0.2, 1.0));
+        }
+      }
+    } else {
+      // Drums & Cymbals strike detection via fingertip or palm entering the pad circle
+      const pts = [
+        [th.prevIndexTip, th.indexTip],
+        [th.prevPalm, th.palm]
+      ];
+      const nowInside = new Set();
+      for (const pad of g.pads) {
+        let bestSpeed = 0;
+        let insideAny = false;
+        let entered = false;
+        for (const [p0, p1] of pts) {
+          const d0 = dist2(p0.x, p0.y, pad.cx, pad.cy);
+          const d1 = dist2(p1.x, p1.y, pad.cx, pad.cy);
+          const move = dist2(p0.x, p0.y, p1.x, p1.y);
+          const speed = move / safeDt;
+          const hitR = pad.radius * 1.06;
+          if (d1 <= hitR) {
+            insideAny = true;
+            if (d0 > hitR * 0.92 || !th.insidePadIds.has(pad.id)) {
+              entered = true;
+              bestSpeed = Math.max(bestSpeed, speed);
+            } else if (speed > 0.95 && (p1.y - p0.y) > 0.012) {
+              // Fast downward drumstick motion while already inside large drum
+              entered = true;
+              bestSpeed = Math.max(bestSpeed, speed);
+            }
+          }
+        }
+        if (insideAny) nowInside.add(pad.id);
+        if (entered && bestSpeed > 0.14) {
+          triggerPadStrike(pad, clamp(bestSpeed / 2.4, 0.25, 1.0));
+        }
+      }
+      th.insidePadIds = nowInside;
+    }
+  }
+}
+
+// =====================================================================
+// RENDERING (GPU-friendly crisp layered strokes & radial gradients)
+// =====================================================================
+function drawHandSkeleton(ctx, w, h, th, handIndex) {
+  const lm = th.hand?.landmarks;
+  if (!Array.isArray(lm) || lm.length < 21) return;
+  const baseCol = handIndex === 0 ? '#4beeff' : '#d28eff';
+  const glowCol = handIndex === 0 ? 'rgba(75, 238, 255, 0.28)' : 'rgba(210, 142, 255, 0.28)';
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Soft outer bone glow stroke
+  ctx.strokeStyle = glowCol;
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  for (const [a, b] of HAND_CONNECTIONS) {
+    ctx.moveTo(lm[a].x * w, lm[a].y * h);
+    ctx.lineTo(lm[b].x * w, lm[b].y * h);
+  }
+  ctx.stroke();
+
+  // Crisp inner bone lines
+  ctx.strokeStyle = baseCol;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  for (const [a, b] of HAND_CONNECTIONS) {
+    ctx.moveTo(lm[a].x * w, lm[a].y * h);
+    ctx.lineTo(lm[b].x * w, lm[b].y * h);
+  }
+  ctx.stroke();
+
+  // 21 landmark dots (fingertips larger; thumb[4] & index[8] turn bright gold when pinched!)
+  const tips = new Set([4, 8, 12, 16, 20]);
+  for (let i = 0; i < 21; i++) {
+    const px = lm[i].x * w;
+    const py = lm[i].y * h;
+    const isPinchTip = th.pinched && (i === 4 || i === 8);
+    const isTip = tips.has(i);
+    const r = isPinchTip ? 7 : isTip ? 5.2 : 3.4;
+
+    ctx.beginPath();
+    ctx.arc(px, py, r + 2.2, 0, TAU);
+    ctx.fillStyle = isPinchTip ? 'rgba(255, 224, 96, 0.36)' : 'rgba(8, 14, 28, 0.55)';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, TAU);
+    ctx.fillStyle = isPinchTip ? '#ffe46b' : isTip ? '#ffffff' : baseCol;
+    ctx.fill();
+  }
+
+  // Pinch indicator ring around thumb+index midpoint
+  if (th.pinched && th.pinchPoint) {
+    const px = th.pinchPoint.x * w;
+    const py = th.pinchPoint.y * h;
+    ctx.strokeStyle = '#ffe46b';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(px, py, 14, 0, TAU);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawStringItem(ctx, w, h, s, isPreview = false) {
+  const x1 = s.x1 * w, y1 = s.y1 * h;
+  const x2 = s.x2 * w, y2 = s.y2 * h;
+  const mx = (x1 + x2) * 0.5, my = (y1 + y2) * 0.5;
+  const dx = x2 - x1, dy = y2 - y1;
+  const segLen = Math.max(1, Math.hypot(dx, dy));
+  const nx = -dy / segLen, ny = dx / segLen;
+  const amp = isPreview ? 0 : Math.sin(s.vibPhase) * s.vibAmp;
+
+  ctx.save();
+  ctx.lineCap = 'round';
+
+  // Outer translucent glow ribbon (layered stroke)
+  ctx.strokeStyle = s.color;
+  ctx.globalAlpha = isPreview ? 0.32 : (0.24 + s.glow * 0.38);
+  ctx.lineWidth = isPreview ? 12 : (10 + s.glow * 12);
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.quadraticCurveTo(mx + nx * amp * 1.5, my + ny * amp * 1.5, x2, y2);
+  ctx.stroke();
+
+  // Core vibrant string
+  ctx.globalAlpha = isPreview ? 0.92 : 1.0;
+  ctx.strokeStyle = s.glow > 0.25 ? '#ffffff' : s.color;
+  ctx.lineWidth = isPreview ? 3.2 : (3.2 + s.glow * 2.2);
+  if (isPreview) ctx.setLineDash([10, 6]);
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.quadraticCurveTo(mx + nx * amp * 1.5, my + ny * amp * 1.5, x2, y2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Anchor peg endpoints
+  for (const [px, py] of [[x1, y1], [x2, y2]]) {
+    ctx.beginPath();
+    ctx.arc(px, py, isPreview ? 8 : 7, 0, TAU);
+    ctx.fillStyle = '#0d1526';
+    ctx.fill();
+    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = s.color;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(px, py, 3, 0, TAU);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+  }
+
+  // Note pill at midpoint
+  const pillW = isPreview ? 96 : 56;
+  const pillH = 24;
+  const pillY = my + ny * amp * 0.7 - 12;
+  ctx.fillStyle = 'rgba(8, 14, 28, 0.80)';
+  ctx.strokeStyle = s.color;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(mx - pillW * 0.5, pillY, pillW, pillH, 12);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 13px system-ui, "PingFang SC", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(isPreview ? `松手固定 · ${s.noteName}` : s.noteName, mx, pillY + pillH * 0.5 + 0.5);
+
+  ctx.restore();
+}
+
+function drawPercussionPad(ctx, w, h, pad, isPreview = false) {
+  const cx = pad.cx * w;
+  const cy = pad.cy * h;
+  const r = pad.radius * Math.min(w, h);
+  const pulse = isPreview ? 0 : pad.hit;
+  const drawR = r * (1 + pulse * 0.08);
+
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  if (pad.zone === 'cymbal') {
+    // Shimmering metallic cymbal (碟) with subtle perspective tilt wobble on hit
+    const tilt = isPreview ? 0 : Math.sin(pad.wobblePhase) * pad.wobble * 0.16;
+    ctx.rotate(tilt);
+    const ry = drawR * 0.72;
+
+    const grad = ctx.createRadialGradient(-drawR * 0.18, -ry * 0.22, drawR * 0.08, 0, 0, drawR);
+    grad.addColorStop(0, '#fffbe0');
+    grad.addColorStop(0.42, pad.color);
+    grad.addColorStop(0.84, 'rgba(150, 96, 16, 0.82)');
+    grad.addColorStop(1, 'rgba(92, 56, 8, 0.90)');
+
+    ctx.globalAlpha = isPreview ? 0.62 : (0.76 + pulse * 0.24);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, drawR, ry, 0, 0, TAU);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Metallic rim & concentric lathe grooves
+    ctx.lineWidth = 3 + pulse * 2.5;
+    ctx.strokeStyle = pulse > 0.25 ? '#ffffff' : pad.rimColor;
+    if (isPreview) ctx.setLineDash([8, 6]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.strokeStyle = 'rgba(255, 250, 210, 0.42)';
+    ctx.lineWidth = 1.2;
+    for (const frac of [0.72, 0.48]) {
+      ctx.beginPath();
+      ctx.ellipse(0, 0, drawR * frac, ry * frac, 0, 0, TAU);
+      ctx.stroke();
+    }
+
+    // Center bell dome
+    ctx.beginPath();
+    ctx.ellipse(0, 0, drawR * 0.22, ry * 0.22, 0, 0, TAU);
+    ctx.fillStyle = '#fff5c0';
+    ctx.fill();
+    ctx.strokeStyle = '#8b570c';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#241402';
+    ctx.font = `900 ${Math.max(11, Math.round(r * 0.24))}px system-ui, "PingFang SC", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(isPreview ? `松手固定·${pad.label}` : pad.label, 0, ry * 0.50);
+  } else {
+    // Glowing translucent air drumhead (鼓) with rim lugs & responsive flash
+    const grad = ctx.createRadialGradient(0, 0, drawR * 0.1, 0, 0, drawR);
+    grad.addColorStop(0, pulse > 0.15 ? 'rgba(255, 255, 255, 0.65)' : 'rgba(255, 255, 255, 0.20)');
+    grad.addColorStop(0.68, pad.color + '55');
+    grad.addColorStop(1, pad.color + 'cc');
+
+    ctx.globalAlpha = isPreview ? 0.68 : 0.92;
+    ctx.beginPath();
+    ctx.arc(0, 0, drawR, 0, TAU);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Outer metallic hoop
+    ctx.lineWidth = 4 + pulse * 3;
+    ctx.strokeStyle = pulse > 0.25 ? '#ffffff' : pad.rimColor;
+    if (isPreview) ctx.setLineDash([8, 6]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Inner drum skin ring
+    ctx.beginPath();
+    ctx.arc(0, 0, drawR * 0.78, 0, TAU);
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.40)';
+    ctx.stroke();
+
+    // 8 drum rim tension lugs
+    ctx.fillStyle = pad.rimColor;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * (drawR + 1), Math.sin(a) * (drawR + 1), 3.2, 0, TAU);
+      ctx.fill();
+    }
+
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `900 ${Math.max(12, Math.round(r * 0.26))}px system-ui, "PingFang SC", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(isPreview ? `松手固定·${pad.label}` : pad.label, 0, -5);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.80)';
+    ctx.font = `700 ${Math.max(10, Math.round(r * 0.16))}px system-ui, sans-serif`;
+    ctx.fillText(pad.en, 0, Math.max(11, r * 0.20));
+  }
+
+  ctx.restore();
+}
+
+function drawDrumsZoneOverlay(ctx, w, h) {
+  const splitY = h * CYMBAL_ZONE_Y;
+  ctx.save();
+  // Subtle golden tint for top 1/3 Cymbal zone
+  ctx.fillStyle = 'rgba(255, 206, 86, 0.06)';
+  ctx.fillRect(0, 0, w, splitY);
+
+  // Clear horizontal divider at exactly 1/3 height
+  ctx.strokeStyle = 'rgba(255, 224, 128, 0.58)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([10, 8]);
+  ctx.beginPath();
+  ctx.moveTo(0, splitY);
+  ctx.lineTo(w, splitY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Zone badges
+  const drawPill = (x, y, text, borderCol, textCol) => {
+    ctx.font = '800 12px system-ui, "PingFang SC", sans-serif';
+    const tw = ctx.measureText(text).width + 18;
+    ctx.fillStyle = 'rgba(8, 14, 28, 0.72)';
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(x, y, tw, 24, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = textCol;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + 9, y + 12.5);
+  };
+
+  drawPill(14, Math.max(54, splitY - 34), '✨ 上 1/3 · 碟 / 钹区（拉开生成不同大小碟）', 'rgba(255, 224, 128, 0.75)', '#ffe89c');
+  drawPill(14, splitY + 10, '🥁 下 2/3 · 鼓区（拉开生成不同大小鼓）', 'rgba(92, 232, 255, 0.70)', '#a8f4ff');
+  ctx.restore();
+}
+
+function drawHud(ctx, w, h, cameraVisible) {
+  ctx.save();
+  const isStrings = g.mode === AIR_MUSIC_MODES.STRINGS;
+  const count = isStrings ? g.strings.length : g.pads.length;
+  const modeLabel = isStrings ? `🎸 空气琴弦 · ${count} 根` : `🥁 空气鼓组 · ${count} 件`;
+  const pinchCount = g.trackedHands.filter(t => t.pinched).length;
+
+  let tip = '';
+  if (g.banner && g.bannerTimer > 0) {
+    tip = g.banner;
+  } else if (g.stretch) {
+    tip = isStrings ? '👌 拉到理想长度后松开手指，固定琴弦！' : '👌 拉到理想大小后松开手指，固定鼓/碟！';
+  } else if (!cameraVisible) {
+    tip = isStrings
+      ? '触控试玩：空白处拖拽拉琴弦，划过琴弦拨响！'
+      : '触控试玩：上 1/3 拖拽生碟、下 2/3 拖拽生鼓，点按敲击！';
+  } else if (g.trackedHands.length === 0) {
+    tip = '✋ 请将双手伸入镜头画面（支持识别手掌与 5 指点线）';
+  } else if (pinchCount === 1) {
+    tip = '👌 已捏合 1 只手！另一只手也捏合拇指+食指并拉开';
+  } else if (count === 0) {
+    tip = isStrings
+      ? '👌 双手拇指+食指捏合并拉开，在任意位置拉出琴弦！'
+      : '👌 双手捏合拉开：上 1/3 生成碟，下 2/3 生成鼓！';
+  } else {
+    tip = isStrings
+      ? '🎵 挥动手指拨响琴弦 · 双手捏合可继续拉新弦'
+      : '🥁 挥手敲击鼓与碟 · 双手捏合可继续加新鼓/碟';
+  }
+
+  // Top-left mode badge
+  ctx.font = '800 13px system-ui, "PingFang SC", sans-serif';
+  const badgeW = ctx.measureText(modeLabel).width + 24;
+  ctx.fillStyle = 'rgba(8, 14, 28, 0.78)';
+  ctx.strokeStyle = isStrings ? 'rgba(92, 232, 255, 0.75)' : 'rgba(255, 214, 102, 0.75)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(14, 14, badgeW, 30, 15);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(modeLabel, 26, 29.5);
+
+  // Top-center/right live hint pill
+  const maxTipW = Math.max(180, w - badgeW - 44);
+  ctx.font = '700 13px system-ui, "PingFang SC", sans-serif';
+  const tipW = Math.min(maxTipW, ctx.measureText(tip).width + 26);
+  const tipX = Math.max(badgeW + 24, (w - tipW) * 0.5);
+  ctx.fillStyle = 'rgba(8, 14, 28, 0.74)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(tipX, 14, tipW, 30, 15);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#eef7ff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(tip, tipX + tipW * 0.5, 29.5, tipW - 18);
+
+  ctx.restore();
+}
+
+export const airMusicGame = {
+  id: 'airmusic',
+  name: '空气音乐',
+  get scores() {
+    return g ? [g.noteCount + g.hitCount] : [0];
+  },
+  get _stateForTest() {
+    return g;
+  },
+
+  start(options = {}) {
+    g = createState(options);
+    showBanner(
+      g.mode === AIR_MUSIC_MODES.STRINGS
+        ? '🎸 空气琴弦模式：双手拇指+食指捏合拉开即可拉弦！'
+        : '🥁 空气鼓组模式：上 1/3 拉出碟，下 2/3 拉出鼓！',
+      3.0
+    );
+  },
+
+  update(frame = {}) {
+    if (!g) return;
+    const dt = Math.min(0.1, Math.max(0.001, Number(frame.dt) || 0.016));
+    g.time += dt;
+    if (g.bannerTimer > 0) g.bannerTimer = Math.max(0, g.bannerTimer - dt);
+
+    // Update string vibration decay
+    for (const s of g.strings) {
+      if (s.vibAmp > 0.05) {
+        s.vibPhase += dt * 44;
+        s.vibAmp *= Math.exp(-dt * 4.2);
+      } else {
+        s.vibAmp = 0;
+      }
+      if (s.glow > 0) s.glow = Math.max(0, s.glow - dt * 2.2);
+    }
+
+    // Update drum & cymbal hit flash & wobble decay
+    for (const pad of g.pads) {
+      if (pad.hit > 0) pad.hit = Math.max(0, pad.hit - dt * 4.5);
+      if (pad.wobble > 0.02) {
+        pad.wobblePhase += dt * 26;
+        pad.wobble *= Math.exp(-dt * 3.0);
+      } else {
+        pad.wobble = 0;
+      }
+    }
+
+    // Update particles, ripples, floats
+    for (let i = g.particles.length - 1; i >= 0; i--) {
+      const p = g.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) g.particles.splice(i, 1);
+    }
+    for (let i = g.ripples.length - 1; i >= 0; i--) {
+      const rp = g.ripples[i];
+      rp.life -= dt;
+      if (rp.life <= 0) g.ripples.splice(i, 1);
+    }
+    for (let i = g.floats.length - 1; i >= 0; i--) {
+      const fl = g.floats[i];
+      fl.y -= dt * 0.05;
+      fl.life -= dt;
+      if (fl.life <= 0) g.floats.splice(i, 1);
+    }
+
+    // Process live camera hand tracking frames
+    if (Array.isArray(frame.hands)) {
+      g.latestHands = frame.hands;
+      if (frame.cameraVisible) {
+        updateHandsInteraction(frame.hands, dt);
+      }
+    }
+  },
+
+  draw(ctx, frame = {}) {
+    if (!g) return;
+    const w = frame.w || ctx.canvas.clientWidth || 640;
+    const h = frame.h || ctx.canvas.clientHeight || 360;
+
+    // In Demo mode (no camera background), draw a sleek neon studio backdrop
+    if (!frame.cameraVisible) {
+      const bg = ctx.createLinearGradient(0, 0, w, h);
+      bg.addColorStop(0, '#070c1c');
+      bg.addColorStop(0.5, '#101830');
+      bg.addColorStop(1, '#1a0f2a');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // Drums mode: render top 1/3 cymbal & bottom 2/3 drum zone guide
+    if (g.mode === AIR_MUSIC_MODES.DRUMS) {
+      drawDrumsZoneOverlay(ctx, w, h);
+    }
+
+    // Render placed instruments
+    if (g.mode === AIR_MUSIC_MODES.STRINGS) {
+      for (const s of g.strings) drawStringItem(ctx, w, h, s, false);
+      if (g.stretch && g.stretch.length >= 0.02) {
+        const note = lengthToStringNote(g.stretch.length, g.scale);
+        drawStringItem(ctx, w, h, {...g.stretch, ...note, vibAmp: 0, vibPhase: 0, glow: 0.6}, true);
+      }
+    } else {
+      for (const pad of g.pads) drawPercussionPad(ctx, w, h, pad, false);
+      if (g.stretch && g.stretch.length >= 0.02) {
+        const cx = clamp((g.stretch.x1 + g.stretch.x2) * 0.5, 0.06, 0.94);
+        const cy = clamp((g.stretch.y1 + g.stretch.y2) * 0.5, 0.06, 0.94);
+        const radius = clamp(g.stretch.length * 0.5, 0.055, 0.23);
+        const zone = cy < CYMBAL_ZONE_Y ? 'cymbal' : 'drum';
+        const spec = classifyPercussionBySize(zone, radius * 2);
+        drawPercussionPad(ctx, w, h, {cx, cy, radius, ...spec, hit: 0, wobble: 0, wobblePhase: 0}, true);
+      }
+    }
+
+    // Render expanding percussion shockwave ripples
+    for (const rp of g.ripples) {
+      const t = 1 - rp.life / rp.maxLife;
+      const rad = (rp.r + (rp.maxR - rp.r) * t) * Math.min(w, h);
+      ctx.save();
+      ctx.globalAlpha = (1 - t) * 0.72;
+      ctx.strokeStyle = rp.color;
+      ctx.lineWidth = 3 * (1 - t) + 1;
+      ctx.beginPath();
+      ctx.arc(rp.x * w, rp.y * h, rad, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Render spark particles
+    for (const p of g.particles) {
+      ctx.save();
+      ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x * w, p.y * h, p.r, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Render live camera 21-point hand skeleton dots & lines ON TOP so hands are always clearly visible
+    if (frame.cameraVisible && g.trackedHands.length > 0) {
+      g.trackedHands.forEach((th, idx) => drawHandSkeleton(ctx, w, h, th, idx));
+    }
+
+    // Render floating note / percussion labels
+    for (const fl of g.floats) {
+      ctx.save();
+      ctx.globalAlpha = clamp(fl.life / fl.maxLife, 0, 1);
+      ctx.font = '900 18px system-ui, "PingFang SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(6, 10, 22, 0.85)';
+      ctx.strokeText(fl.text, fl.x * w, fl.y * h);
+      ctx.fillStyle = fl.color;
+      ctx.fillText(fl.text, fl.x * w, fl.y * h);
+      ctx.restore();
+    }
+
+    drawHud(ctx, w, h, Boolean(frame.cameraVisible));
+  },
+
+  action(_player, cmd) {
+    if (!g) return;
+    if (cmd === 'mode:strings') {
+      g.mode = AIR_MUSIC_MODES.STRINGS;
+      g.stretch = null;
+      g.demoDrag = null;
+      showBanner('🎸 已切换：空气琴弦模式（双手捏合拉开即拉弦）', 2.4);
+      g.onUiChange?.();
+    } else if (cmd === 'mode:drums') {
+      g.mode = AIR_MUSIC_MODES.DRUMS;
+      g.stretch = null;
+      g.demoDrag = null;
+      showBanner('🥁 已切换：空气鼓组模式（上 1/3 碟 · 下 2/3 鼓）', 2.4);
+      g.onUiChange?.();
+    } else if (cmd === 'toggleMode') {
+      this.action(0, g.mode === AIR_MUSIC_MODES.STRINGS ? 'mode:drums' : 'mode:strings');
+    } else if (cmd === 'preset') {
+      applyPreset();
+    } else if (cmd === 'undo') {
+      if (g.mode === AIR_MUSIC_MODES.STRINGS && g.strings.length > 0) {
+        g.strings.pop();
+        showBanner('↩ 已撤销上一根琴弦', 1.5);
+      } else if (g.mode === AIR_MUSIC_MODES.DRUMS && g.pads.length > 0) {
+        g.pads.pop();
+        showBanner('↩ 已撤销上一个鼓 / 碟', 1.5);
+      }
+    } else if (cmd === 'clear') {
+      if (g.mode === AIR_MUSIC_MODES.STRINGS) {
+        g.strings = [];
+        showBanner('🗑 已清空所有琴弦', 1.6);
+      } else {
+        g.pads = [];
+        showBanner('🗑 已清空所有鼓与碟', 1.6);
+      }
+      g.stretch = null;
+    } else if (String(cmd).startsWith('play:')) {
+      const idx = Number(String(cmd).slice(5));
+      if (g.mode === AIR_MUSIC_MODES.STRINGS) {
+        const s = g.strings[idx];
+        if (s) triggerPluck(s, (s.x1 + s.x2) * 0.5, (s.y1 + s.y2) * 0.5, 0.85);
+      } else {
+        const pad = g.pads[idx];
+        if (pad) triggerPadStrike(pad, 0.85);
+      }
+    }
+  },
+
+  // Pointer support for touch/mouse Demo Mode (drag to create strings/drums, swipe/tap to play!)
+  pointer(nx, ny, _player = 0, down = false, up = false) {
+    if (!g) return;
+    const x = clamp(nx, 0.02, 0.98);
+    const y = clamp(ny, 0.02, 0.98);
+
+    if (down) {
+      if (g.mode === AIR_MUSIC_MODES.DRUMS) {
+        // Check if user tapped an existing drum/cymbal first
+        for (let i = g.pads.length - 1; i >= 0; i--) {
+          const pad = g.pads[i];
+          if (dist2(x, y, pad.cx, pad.cy) <= pad.radius * 1.05) {
+            triggerPadStrike(pad, 0.85);
+            g.demoDrag = null;
+            return;
+          }
+        }
+      }
+      g.demoDrag = {startX: x, startY: y, prevX: x, prevY: y, pluckedAny: false};
+      return;
+    }
+
+    if (up) {
+      if (g.demoDrag) {
+        const d = dist2(g.demoDrag.startX, g.demoDrag.startY, x, y);
+        if (!g.demoDrag.pluckedAny && d >= MIN_STRETCH_DIST) {
+          if (g.mode === AIR_MUSIC_MODES.STRINGS) {
+            addString(g.demoDrag.startX, g.demoDrag.startY, x, y, true);
+          } else {
+            addPercussionPad(g.demoDrag.startX, g.demoDrag.startY, x, y, true);
+          }
+        }
+        g.demoDrag = null;
+      }
+      g.stretch = null;
+      return;
+    }
+
+    // Drag move
+    if (!g.demoDrag) return;
+    if (g.mode === AIR_MUSIC_MODES.STRINGS) {
+      let crossed = false;
+      for (const s of g.strings) {
+        if (segmentsIntersect(g.demoDrag.prevX, g.demoDrag.prevY, x, y, s.x1, s.y1, s.x2, s.y2)) {
+          triggerPluck(s, x, y, 0.82);
+          crossed = true;
+        }
+      }
+      if (crossed) {
+        g.demoDrag.pluckedAny = true;
+        g.stretch = null;
+      } else if (!g.demoDrag.pluckedAny) {
+        const d = dist2(g.demoDrag.startX, g.demoDrag.startY, x, y);
+        g.stretch = d >= 0.03 ? {x1: g.demoDrag.startX, y1: g.demoDrag.startY, x2: x, y2: y, length: d} : null;
+      }
+    } else {
+      const d = dist2(g.demoDrag.startX, g.demoDrag.startY, x, y);
+      g.stretch = d >= 0.03 ? {x1: g.demoDrag.startX, y1: g.demoDrag.startY, x2: x, y2: y, length: d} : null;
+    }
+    g.demoDrag.prevX = x;
+    g.demoDrag.prevY = y;
+  },
+
+  pause() {
+    if (g) {
+      g.stretch = null;
+      g.demoDrag = null;
+    }
+  },
+  resume() {},
+  stop() {
+    g = null;
+  }
+};
