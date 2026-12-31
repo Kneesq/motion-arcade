@@ -33,6 +33,9 @@ function loadPreferences() {
   const swingDistance = ['5000', '7000', '9000'].includes(String(saved?.swingDistance)) ? String(saved.swingDistance) : '5000';
   const hangSensitivity = ['relaxed', 'normal', 'strict'].includes(saved?.hangSensitivity) ? saved.hangSensitivity : 'normal';
   const hangBoxStopSec = ['1', '1.5', '2', '3'].includes(String(saved?.hangBoxStopSec)) ? String(saved.hangBoxStopSec) : '1.5';
+  const airMusicMode = saved?.airMusicMode === 'drums' ? 'drums' : 'strings';
+  const airMusicScale = ['pentatonic', 'major', 'chromatic'].includes(saved?.airMusicScale) ? saved.airMusicScale : 'pentatonic';
+  const airMusicTimbre = ['harp', 'guitar', 'synth'].includes(saved?.airMusicTimbre) ? saved.airMusicTimbre : 'harp';
   return {
     skin,
     colorChallenge: saved?.colorChallenge === true,
@@ -48,6 +51,9 @@ function loadPreferences() {
     swingDistance,
     hangSensitivity,
     hangBoxStopSec,
+    airMusicMode,
+    airMusicScale,
+    airMusicTimbre,
     bgm
   };
 }
@@ -186,6 +192,29 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
     <fieldset class="go-hang-history" hidden>
       <legend>历史记录（最近保存，含各分圈）</legend>
       <div class="go-hang-history-list"></div>
+    </fieldset>
+    <fieldset data-setting="airMusicMode">
+      <legend>空气音乐默认模式（游玩中也可一键切换）</legend>
+      <div class="segments">
+        <button type="button" data-choice="strings">🎸 空气琴弦（捏合拉线弹奏）</button>
+        <button type="button" data-choice="drums">🥁 空气鼓组（上 1/3 碟 · 下 2/3 鼓）</button>
+      </div>
+    </fieldset>
+    <fieldset data-setting="airMusicScale">
+      <legend>琴弦音阶</legend>
+      <div class="segments">
+        <button type="button" data-choice="pentatonic">五声音阶（不跑调 · 推荐）</button>
+        <button type="button" data-choice="major">C 大调音阶</button>
+        <button type="button" data-choice="chromatic">半音阶</button>
+      </div>
+    </fieldset>
+    <fieldset data-setting="airMusicTimbre">
+      <legend>琴弦音色</legend>
+      <div class="segments">
+        <button type="button" data-choice="harp">竖琴拨弦</button>
+        <button type="button" data-choice="guitar">木吉他</button>
+        <button type="button" data-choice="synth">电子合成</button>
+      </div>
     </fieldset>
     <fieldset data-setting="bgm">
       <legend>背景音乐</legend>
@@ -369,6 +398,9 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
       swingDistance: Number(preferences.swingDistance) || 5000,
       hangSensitivity: preferences.hangSensitivity,
       hangBoxStopSec: Number(preferences.hangBoxStopSec) || 1.5,
+      airMusicMode: preferences.airMusicMode,
+      airMusicScale: preferences.airMusicScale,
+      airMusicTimbre: preferences.airMusicTimbre,
       bgm: preferences.bgm
     };
   }
@@ -385,8 +417,9 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
     const swing = gameId === 'swing';
     const dodgex = gameId === 'dodgex';
     const hang = gameId === 'hang';
+    const airMusic = gameId === 'airmusic';
     const pairedRun = runner && count === 2;
-    root.hidden = !balloon && !runner && !duel && !adventure && !smallMagic && !fishing && !swing && !dodgex && !hang;
+    root.hidden = !balloon && !runner && !duel && !adventure && !smallMagic && !fishing && !swing && !dodgex && !hang && !airMusic;
     root.querySelector('[data-setting=skin]').hidden = !balloon;
     root.querySelector('[data-setting=colorChallenge]').hidden = !balloon || count < 2;
     root.querySelector('[data-setting=runnerEnv]').hidden = !runner;
@@ -400,6 +433,9 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
     root.querySelector('[data-setting=swingDistance]').hidden = !swing;
     root.querySelector('[data-setting=hangSensitivity]').hidden = !hang;
     root.querySelector('[data-setting=hangBoxStopSec]').hidden = !hang;
+    root.querySelector('[data-setting=airMusicMode]').hidden = !airMusic;
+    root.querySelector('[data-setting=airMusicScale]').hidden = !airMusic;
+    root.querySelector('[data-setting=airMusicTimbre]').hidden = !airMusic;
     if (hangHistoryWrap) hangHistoryWrap.hidden = !hang;
     if (hang) renderHangHistoryPreview();
     root.querySelector('[data-setting=bgm]').hidden = !balloon && !runner && !duel && !adventure && !smallMagic && !fishing && !swing && !dodgex && !hang;
