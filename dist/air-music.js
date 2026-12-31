@@ -34,8 +34,11 @@ export const HAND_CONNECTIONS = [
 const MAX_STRINGS = 12;
 const MAX_PADS = 12;
 const MIN_STRETCH_DIST = 0.075;
-const PINCH_ON_RATIO = 0.44;
-const PINCH_OFF_RATIO = 0.58;
+// Strict 3D thumb[4]+index[8] touching thresholds so relaxed/angled fingers never false-trigger
+export const PINCH_HOLD_SEC = 0.5;
+export const PINCH_ON_RATIO = 0.25;
+export const PINCH_OFF_RATIO = 0.36;
+const CLAP_COOLDOWN_SEC = 0.9;
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const SCALES = {
@@ -182,7 +185,8 @@ export function classifyPercussionBySize(zone, diameter) {
 }
 
 /**
- * Scale-invariant Thumb tip (4) + Index tip (8) pinch detector with hysteresis.
+ * Strict 3D scale-invariant Thumb tip (4) + Index tip (8) touching pinch detector with hysteresis.
+ * Rejects loose fingers, angled 2D overlap (via z delta), and tiny noise hands.
  */
 export function detectHandPinch(hand, prevPinched = false) {
   const lm = hand?.landmarks;
@@ -191,13 +195,48 @@ export function detectHandPinch(hand, prevPinched = false) {
   }
   const thumb = lm[4];
   const index = lm[8];
-  const palmScale = Math.max(0.035, Number(hand.palmScale) || dist2(lm[0].x, lm[0].y, lm[9].x, lm[9].y));
-  const d = dist2(thumb.x, thumb.y, index.x, index.y);
-  const ratio = d / palmScale;
-  const threshold = prevPinched ? PINCH_OFF_RATIO : PINCH_ON_RATIO;
-  const pinched = ratio < threshold;
+  const rawPalm = Number(hand.palmScale) || dist2(lm[0].x, lm[0].y, lm[9].x, lm[9].y);
+  const palmWidth = dist2(lm[5].x, lm[5].y, lm[17].x, lm[17].y);
+  const palmScale = Math.max(rawPalm, palmWidth * 1.12);
+  if (!Number.isFinite(palmScale) || palmScale < 0.04) {
+    return {pinched: false, point: null, ratio: 99};
+  }
+  const dx = thumb.x - index.x;
+  const dy = thumb.y - index.y;
+  const dz = (Number.isFinite(thumb.z) && Number.isFinite(index.z)) ? Math.abs(thumb.z - index.z) : 0;
+  const d2 = Math.hypot(dx, dy);
+  const d3 = Math.hypot(dx, dy, dz * 0.75);
+  const ratio = d3 / palmScale;
+  const ratio2d = d2 / palmScale;
+  const zRatio = dz / palmScale;
+  const max3d = prevPinched ? PINCH_OFF_RATIO : PINCH_ON_RATIO;
+  const max2d = prevPinched ? 0.34 : 0.24;
+  const maxZ = prevPinched ? 0.32 : 0.22;
+  const pinched = ratio < max3d && ratio2d < max2d && zRatio < maxZ;
   const point = {x: (thumb.x + index.x) * 0.5, y: (thumb.y + index.y) * 0.5};
   return {pinched, point, ratio};
+}
+
+/**
+ * Pure helper evaluating whether two open palms are clapped/pressed together.
+ */
+export function detectPalmClap(h0, h1) {
+  if (!h0 || !h1) return {clapping: false, separated: false, palmDist: 99, mid: null};
+  const lm0 = h0.hand?.landmarks;
+  const lm1 = h1.hand?.landmarks;
+  const s0 = Math.max(0.04, Number(h0.hand?.palmScale) || 0.08);
+  const s1 = Math.max(0.04, Number(h1.hand?.palmScale) || 0.08);
+  const avgScale = (s0 + s1) * 0.5;
+  const palmDist = dist2(h0.palm.x, h0.palm.y, h1.palm.x, h1.palm.y);
+  const midKnuckleDist = (lm0?.[9] && lm1?.[9])
+    ? dist2(lm0[9].x, lm0[9].y, lm1[9].x, lm1[9].y)
+    : palmDist;
+  const effectiveDist = Math.min(palmDist, midKnuckleDist);
+  const mid = {x: (h0.palm.x + h1.palm.x) * 0.5, y: (h0.palm.y + h1.palm.y) * 0.5};
+  const openBoth = !h0.pinched && !h1.pinched;
+  const clapping = openBoth && effectiveDist <= Math.max(0.11, avgScale * 1.15);
+  const separated = effectiveDist >= Math.max(0.16, avgScale * 1.55);
+  return {clapping, separated, palmDist: effectiveDist, avgScale, mid};
 }
 
 /**
@@ -399,6 +438,43 @@ function synthPercussionHit(spec, velocity = 0.85) {
   noise.stop(now + noiseDur + 0.02);
 }
 
+function synthPinchArmed() {
+  const ctx = getAudioCtxSafe();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(660, now);
+  osc.frequency.exponentialRampToValueAtTime(990, now + 0.08);
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.linearRampToValueAtTime(0.14, now + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.14);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.16);
+}
+
+function synthClapClear() {
+  const ctx = getAudioCtxSafe();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const noise = ctx.createBufferSource();
+  noise.buffer = getNoiseBuffer(ctx);
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(1450, now);
+  bp.frequency.exponentialRampToValueAtTime(380, now + 0.22);
+  bp.Q.value = 1.2;
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.linearRampToValueAtTime(0.32, now + 0.006);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+  noise.connect(bp).connect(gain).connect(ctx.destination);
+  noise.start(now);
+  noise.stop(now + 0.27);
+}
+
 // =====================================================================
 // GAME STATE & LOGIC
 // =====================================================================
@@ -418,7 +494,16 @@ function createState(options = {}) {
     time: 0,
     strings: [],
     pads: [],
-    stretch: null, // Active 2-hand pinch stretch preview
+    stretch: null,          // Active 2-hand pinch stretch preview (ONLY after 0.5s hold!)
+    pinchHoldTime: 0,       // Continuous seconds both hands have thumb+index touching
+    pinchCharge: null,      // Visual charge progress {x1,y1,x2,y2,progress,remaining}
+    clapArmed: false,       // True once 2 hands have been separated enough for a clap
+    clapHoldTime: 0,        // Brief hold timer for calm palms-together clap
+    lastClapAt: -10,        // Cooldown timestamp
+    prevTwoPalmDist: null,
+    prevTwoPalmMid: null,
+    prevClosingSpeed: 0,
+    clapClearCount: 0,
     trackedHands: [],
     latestHands: [],
     particles: [],
@@ -587,6 +672,34 @@ function applyPreset() {
   }
 }
 
+function triggerClapClear(mx = 0.5, my = 0.5) {
+  if (!g) return false;
+  const isStrings = g.mode === AIR_MUSIC_MODES.STRINGS;
+  const count = isStrings ? g.strings.length : g.pads.length;
+  g.clapArmed = false;
+  g.clapHoldTime = 0;
+  g.prevTwoPalmDist = null;
+  g.prevClosingSpeed = 0;
+  g.lastClapAt = g.time;
+  g.stretch = null;
+  g.pinchHoldTime = 0;
+  g.pinchCharge = null;
+  if (count === 0) return false;
+
+  if (isStrings) {
+    g.strings = [];
+  } else {
+    g.pads = [];
+  }
+  g.clapClearCount++;
+  synthClapClear();
+  g.ripples.push({x: mx, y: my, r: 0.04, maxR: 0.42, color: '#ffe885', life: 0.52, maxLife: 0.52});
+  spawnSparks(mx, my, '#ffe885', 22);
+  spawnFloat(mx, Math.max(0.14, my - 0.06), '👏 双掌拍合 · 全部清空', '#ffe885');
+  showBanner(isStrings ? '👏 双掌拍合！已清空全部琴弦' : '👏 双掌拍合！已清空全部鼓与碟', 2.4);
+  return true;
+}
+
 // Match incoming 1-2 hands to previous frame's tracked hands so velocity & pinch hysteresis stay stable
 function matchTrackedHands(hands) {
   const prev = g.trackedHands || [];
@@ -594,6 +707,15 @@ function matchTrackedHands(hands) {
   const next = [];
   for (const hand of hands || []) {
     const pc = hand?.palmCenter || hand?.landmarks?.[9] || {x: 0.5, y: 0.5};
+    // Filter out rare MediaPipe duplicate bounding box on the exact same hand
+    if (next.length > 0 && hand?.handedness) {
+      const dup = next.some(other =>
+        other.hand?.handedness === hand.handedness &&
+        dist2(pc.x, pc.y, other.palm.x, other.palm.y) < 0.075
+      );
+      if (dup) continue;
+    }
+
     let bestIdx = -1, bestDist = 0.48;
     for (let i = 0; i < prev.length; i++) {
       if (used.has(i)) continue;
@@ -632,16 +754,47 @@ function updateHandsInteraction(hands, dt) {
   const tracked = matchTrackedHands(hands);
   const pinchedHands = tracked.filter(t => t.pinched);
 
-  // 1. Two-hand pinch stretch -> live preview & release-to-anchor
+  // 1. Two-hand pinch hold (0.5s continuous) -> stretch preview -> release-to-anchor
   if (pinchedHands.length >= 2) {
     const a = pinchedHands[0].pinchPoint;
     const b = pinchedHands[1].pinchPoint;
-    g.stretch = {
-      x1: a.x, y1: a.y,
-      x2: b.x, y2: b.y,
-      length: dist2(a.x, a.y, b.x, b.y)
-    };
-  } else if (g.stretch) {
+    const d = dist2(a.x, a.y, b.x, b.y);
+    if (!g.stretch) {
+      g.pinchHoldTime += dt;
+      if (g.pinchHoldTime >= PINCH_HOLD_SEC) {
+        g.stretch = {x1: a.x, y1: a.y, x2: b.x, y2: b.y, length: d};
+        g.pinchCharge = null;
+        synthPinchArmed();
+        spawnSparks(a.x, a.y, '#ffe46b', 8);
+        spawnSparks(b.x, b.y, '#ffe46b', 8);
+        showBanner(
+          g.mode === AIR_MUSIC_MODES.STRINGS
+            ? '✨ 捏合已激活！双手拉开后松手固定琴弦'
+            : '✨ 捏合已激活！上 1/3 拉出碟 · 下 2/3 拉出鼓',
+          2.0
+        );
+      } else {
+        g.pinchCharge = {
+          x1: a.x, y1: a.y,
+          x2: b.x, y2: b.y,
+          progress: clamp(g.pinchHoldTime / PINCH_HOLD_SEC, 0, 1),
+          remaining: Math.max(0, PINCH_HOLD_SEC - g.pinchHoldTime)
+        };
+      }
+    } else {
+      g.stretch = {x1: a.x, y1: a.y, x2: b.x, y2: b.y, length: d};
+    }
+    // Never trigger clap clear while pinching
+    g.clapHoldTime = 0;
+    g.prevTwoPalmDist = null;
+    g.prevClosingSpeed = 0;
+    return;
+  }
+
+  // Fewer than 2 hands pinched -> reset charge; only anchor if already armed (>= 0.5s hold)
+  g.pinchHoldTime = 0;
+  g.pinchCharge = null;
+  if (g.stretch) {
     const st = g.stretch;
     g.stretch = null;
     if (st.length >= MIN_STRETCH_DIST) {
@@ -653,9 +806,48 @@ function updateHandsInteraction(hands, dt) {
     }
   }
 
-  // 2. Instrument playback via non-pinching hands (never trigger accidental hits while stretching)
-  if (g.stretch) return;
+  // 2. Two-hand palm clap -> clear all placed strings or drums!
+  if (tracked.length >= 2) {
+    const clap = detectPalmClap(tracked[0], tracked[1]);
+    const closingSpeed = g.prevTwoPalmDist != null ? (g.prevTwoPalmDist - clap.palmDist) / safeDt : 0;
+    if (clap.clapping) {
+      g.clapHoldTime += dt;
+      const cooldownOk = g.time - g.lastClapAt >= CLAP_COOLDOWN_SEC;
+      if (g.clapArmed && cooldownOk && (closingSpeed >= 0.25 || g.clapHoldTime >= 0.06)) {
+        if (triggerClapClear(clap.mid.x, clap.mid.y)) return;
+      }
+    } else {
+      g.clapHoldTime = 0;
+      if (clap.separated) g.clapArmed = true;
+    }
+    g.prevTwoPalmDist = clap.palmDist;
+    g.prevTwoPalmMid = clap.mid;
+    g.prevClosingSpeed = closingSpeed;
+    g.prevOpenBoth = !tracked[0].pinched && !tracked[1].pinched;
+  } else {
+    // Fast-clap occlusion fallback: two open palms rushed together & merged into 1 detected hand at midpoint
+    if (
+      tracked.length === 1 &&
+      !tracked[0].pinched &&
+      g.clapArmed &&
+      g.prevOpenBoth &&
+      g.prevTwoPalmDist != null &&
+      g.prevTwoPalmDist <= 0.25 &&
+      g.prevClosingSpeed >= 0.70 &&
+      g.prevTwoPalmMid &&
+      g.time - g.lastClapAt >= CLAP_COOLDOWN_SEC &&
+      dist2(tracked[0].palm.x, tracked[0].palm.y, g.prevTwoPalmMid.x, g.prevTwoPalmMid.y) <= 0.13
+    ) {
+      if (triggerClapClear(g.prevTwoPalmMid.x, g.prevTwoPalmMid.y)) return;
+    }
+    g.clapHoldTime = 0;
+    g.prevTwoPalmDist = null;
+    g.prevTwoPalmMid = null;
+    g.prevClosingSpeed = 0;
+    g.prevOpenBoth = false;
+  }
 
+  // 3. Instrument playback via non-pinching hands
   for (const th of tracked) {
     if (th.pinched) continue;
 
@@ -775,17 +967,77 @@ function drawHandSkeleton(ctx, w, h, th, handIndex) {
     ctx.fill();
   }
 
-  // Pinch indicator ring around thumb+index midpoint
+  // Pinch indicator ring around thumb+index midpoint (shows 0.5s charge arc while arming!)
   if (th.pinched && th.pinchPoint) {
     const px = th.pinchPoint.x * w;
     const py = th.pinchPoint.y * h;
-    ctx.strokeStyle = '#ffe46b';
-    ctx.lineWidth = 2.8;
-    ctx.beginPath();
-    ctx.arc(px, py, 14, 0, TAU);
-    ctx.stroke();
+    if (g?.pinchCharge && !g?.stretch) {
+      const prog = clamp(g.pinchCharge.progress || 0, 0, 1);
+      ctx.strokeStyle = 'rgba(255, 228, 107, 0.28)';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(px, py, 19, 0, TAU);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffe46b';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.arc(px, py, 19, -Math.PI * 0.5, -Math.PI * 0.5 + TAU * prog);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = g?.stretch ? '#6dffb3' : '#ffe46b';
+      ctx.lineWidth = g?.stretch ? 3.4 : 2.6;
+      ctx.beginPath();
+      ctx.arc(px, py, g?.stretch ? 17 : 14, 0, TAU);
+      ctx.stroke();
+    }
   }
 
+  ctx.restore();
+}
+
+function drawPinchChargeGuide(ctx, w, h, ch) {
+  if (!ch) return;
+  const x1 = ch.x1 * w, y1 = ch.y1 * h;
+  const x2 = ch.x2 * w, y2 = ch.y2 * h;
+  const mx = (x1 + x2) * 0.5, my = (y1 + y2) * 0.5;
+  const prog = clamp(ch.progress || 0, 0, 1);
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 228, 107, 0.55)';
+  ctx.lineWidth = 2.2;
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  const pillW = 148, pillH = 26;
+  const px = clamp(mx - pillW * 0.5, 12, Math.max(12, w - pillW - 12));
+  const py = clamp(my - 32, 52, Math.max(52, h - 64));
+  ctx.fillStyle = 'rgba(8, 14, 28, 0.84)';
+  ctx.strokeStyle = 'rgba(255, 228, 107, 0.78)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(px, py, pillW, pillH, 13);
+  ctx.fill();
+  ctx.stroke();
+
+  // Inner progress bar fill
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(px + 2, py + 2, pillW - 4, pillH - 4, 11);
+  ctx.clip();
+  ctx.fillStyle = 'rgba(255, 220, 88, 0.28)';
+  ctx.fillRect(px + 2, py + 2, (pillW - 4) * prog, pillH - 4);
+  ctx.restore();
+
+  ctx.fillStyle = '#fff5c4';
+  ctx.font = '800 12px system-ui, "PingFang SC", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`👌 贴合蓄力 ${(ch.remaining || 0).toFixed(1)}s`, px + pillW * 0.5, py + pillH * 0.5 + 0.5);
   ctx.restore();
 }
 
@@ -1013,8 +1265,10 @@ function drawHud(ctx, w, h, cameraVisible) {
   let tip = '';
   if (g.banner && g.bannerTimer > 0) {
     tip = g.banner;
+  } else if (g.pinchCharge && !g.stretch) {
+    tip = `👌 保持双手拇指+食指贴合… ${(g.pinchHoldTime).toFixed(1)}s / 0.5s`;
   } else if (g.stretch) {
-    tip = isStrings ? '👌 拉到理想长度后松开手指，固定琴弦！' : '👌 拉到理想大小后松开手指，固定鼓/碟！';
+    tip = isStrings ? '✨ 已激活！拉到理想长度后松手固定琴弦' : '✨ 已激活！上 1/3 固定碟 · 下 2/3 固定鼓';
   } else if (!cameraVisible) {
     tip = isStrings
       ? '触控试玩：空白处拖拽拉琴弦，划过琴弦拨响！'
@@ -1022,15 +1276,15 @@ function drawHud(ctx, w, h, cameraVisible) {
   } else if (g.trackedHands.length === 0) {
     tip = '✋ 请将双手伸入镜头画面（支持识别手掌与 5 指点线）';
   } else if (pinchCount === 1) {
-    tip = '👌 已捏合 1 只手！另一只手也捏合拇指+食指并拉开';
+    tip = '👌 已贴合 1 只手！另一只手也捏合拇指+食指保持 0.5 秒';
   } else if (count === 0) {
     tip = isStrings
-      ? '👌 双手拇指+食指捏合并拉开，在任意位置拉出琴弦！'
-      : '👌 双手捏合拉开：上 1/3 生成碟，下 2/3 生成鼓！';
+      ? '👌 双手拇指+食指贴合 0.5 秒后再拉开，拉出琴弦！'
+      : '👌 双手拇指+食指贴合 0.5 秒后再拉开：上 1/3 碟 · 下 2/3 鼓！';
   } else {
     tip = isStrings
-      ? '🎵 挥动手指拨响琴弦 · 双手捏合可继续拉新弦'
-      : '🥁 挥手敲击鼓与碟 · 双手捏合可继续加新鼓/碟';
+      ? '🎵 挥指拨弦 · 双手捏合 0.5 秒拉新弦 · 👏 双掌拍合清空'
+      : '🥁 挥手敲击 · 双手捏合 0.5 秒加新鼓/碟 · 👏 双掌拍合清空';
   }
 
   // Top-left mode badge
@@ -1082,9 +1336,9 @@ export const airMusicGame = {
     g = createState(options);
     showBanner(
       g.mode === AIR_MUSIC_MODES.STRINGS
-        ? '🎸 空气琴弦模式：双手拇指+食指捏合拉开即可拉弦！'
-        : '🥁 空气鼓组模式：上 1/3 拉出碟，下 2/3 拉出鼓！',
-      3.0
+        ? '🎸 空气琴弦：双手拇指+食指贴合 0.5 秒拉开拉弦 · 双掌拍合清空'
+        : '🥁 空气鼓组：双手贴合 0.5 秒拉开（上 1/3 碟 · 下 2/3 鼓）· 双掌拍合清空',
+      3.4
     );
   },
 
@@ -1184,6 +1438,11 @@ export const airMusicGame = {
       }
     }
 
+    // Render 0.5s pinch hold charging guide between both hands before stretch activates
+    if (frame.cameraVisible && g.pinchCharge && !g.stretch) {
+      drawPinchChargeGuide(ctx, w, h, g.pinchCharge);
+    }
+
     // Render expanding percussion shockwave ripples
     for (const rp of g.ripples) {
       const t = 1 - rp.life / rp.maxLife;
@@ -1237,14 +1496,18 @@ export const airMusicGame = {
     if (cmd === 'mode:strings') {
       g.mode = AIR_MUSIC_MODES.STRINGS;
       g.stretch = null;
+      g.pinchHoldTime = 0;
+      g.pinchCharge = null;
       g.demoDrag = null;
-      showBanner('🎸 已切换：空气琴弦模式（双手捏合拉开即拉弦）', 2.4);
+      showBanner('🎸 空气琴弦：双手贴合 0.5 秒拉开拉弦 · 双掌拍合清空', 2.6);
       g.onUiChange?.();
     } else if (cmd === 'mode:drums') {
       g.mode = AIR_MUSIC_MODES.DRUMS;
       g.stretch = null;
+      g.pinchHoldTime = 0;
+      g.pinchCharge = null;
       g.demoDrag = null;
-      showBanner('🥁 已切换：空气鼓组模式（上 1/3 碟 · 下 2/3 鼓）', 2.4);
+      showBanner('🥁 空气鼓组：双手贴合 0.5 秒拉开（上 1/3 碟 · 下 2/3 鼓）· 双掌拍合清空', 2.6);
       g.onUiChange?.();
     } else if (cmd === 'toggleMode') {
       this.action(0, g.mode === AIR_MUSIC_MODES.STRINGS ? 'mode:drums' : 'mode:strings');
@@ -1267,6 +1530,8 @@ export const airMusicGame = {
         showBanner('🗑 已清空所有鼓与碟', 1.6);
       }
       g.stretch = null;
+      g.pinchHoldTime = 0;
+      g.pinchCharge = null;
     } else if (String(cmd).startsWith('play:')) {
       const idx = Number(String(cmd).slice(5));
       if (g.mode === AIR_MUSIC_MODES.STRINGS) {
@@ -1345,6 +1610,9 @@ export const airMusicGame = {
   pause() {
     if (g) {
       g.stretch = null;
+      g.pinchHoldTime = 0;
+      g.pinchCharge = null;
+      g.clapHoldTime = 0;
       g.demoDrag = null;
     }
   },
