@@ -1492,22 +1492,41 @@ check('Air Music (空气音乐): strict pinch, 0.5s hold, length->pitch, pluck, 
   assert.ok(fs.existsSync(path.join(distDir, 'assets/air-music.svg')), 'air-music.svg card artwork must exist');
   assert.equal(airMusicMod.PINCH_HOLD_SEC, 0.5, '2-hand pinch hold duration must be 0.5s');
 
-  // Helper to build a synthetic 21-landmark hand centered at (cx, cy) with optional thumb-index pinch & handedness
-  function makeHand(cx, cy, pinched = false, handedness = 'Left', {loose = false, zGap = 0} = {}) {
+  // Helper to build a synthetic 21-landmark hand centered at (cx, cy) with realistic thumb [2-3-4] & index [5-6-7-8] chains
+  function makeHand(cx, cy, pinched = false, handedness = 'Left', {loose = false, zGap = 0, rotated = false} = {}) {
     const lm = Array.from({length: 21}, () => ({x: cx, y: cy, z: 0}));
     lm[0] = {x: cx, y: cy + 0.08, z: 0}; // wrist
-    lm[5] = {x: cx - 0.025, y: cy, z: 0};
+    lm[2] = {x: cx - 0.028, y: cy + 0.02, z: 0};
+    lm[5] = {x: cx - 0.020, y: cy, z: 0};
     lm[9] = {x: cx, y: cy, z: 0};        // middle MCP (palmScale ~ 0.08)
     lm[17] = {x: cx + 0.025, y: cy, z: 0};
-    if (pinched) {
+    if (rotated) {
+      // Simulates rotating palm while thumb & index are STILL pinched: z jumps & tips shift slightly apart (~0.48 scale),
+      // while trailing bones [3—4] & [6—7—8] stay right next to each other!
+      lm[3] = {x: cx - 0.012, y: cy - 0.018, z: 0.02};
+      lm[4] = {x: cx - 0.019, y: cy - 0.032, z: 0.04};
+      lm[6] = {x: cx - 0.008, y: cy - 0.014, z: -0.01};
+      lm[7] = {x: cx - 0.002, y: cy - 0.025, z: -0.01};
+      lm[8] = {x: cx + 0.019, y: cy - 0.032, z: -0.01};
+    } else if (pinched) {
+      lm[3] = {x: cx - 0.016, y: cy - 0.015, z: 0};
       lm[4] = {x: cx - 0.004, y: cy - 0.03, z: 0};
+      lm[6] = {x: cx - 0.012, y: cy - 0.016, z: 0};
+      lm[7] = {x: cx - 0.004, y: cy - 0.024, z: 0};
       lm[8] = {x: cx + 0.004, y: cy - 0.03, z: zGap};
     } else if (loose) {
-      // Relaxed near-ish fingers (~0.34 palmScale apart) — MUST NOT count as pinched!
+      // Relaxed near-ish fingers (~0.34 palmScale apart) — MUST NOT count as pinched on engage!
+      lm[3] = {x: cx - 0.022, y: cy - 0.015, z: 0};
       lm[4] = {x: cx - 0.014, y: cy - 0.03, z: 0};
+      lm[6] = {x: cx + 0.008, y: cy - 0.016, z: 0};
+      lm[7] = {x: cx + 0.012, y: cy - 0.024, z: 0};
       lm[8] = {x: cx + 0.014, y: cy - 0.03, z: 0};
     } else {
+      // Explicitly open thumb & index: BOTH fingertips and trailing bones [3-4] & [6-7-8] wide apart!
+      lm[3] = {x: cx - 0.044, y: cy - 0.008, z: 0};
       lm[4] = {x: cx - 0.055, y: cy - 0.02, z: 0};
+      lm[6] = {x: cx + 0.018, y: cy - 0.026, z: 0};
+      lm[7] = {x: cx + 0.032, y: cy - 0.048, z: 0};
       lm[8] = {x: cx + 0.045, y: cy - 0.07, z: 0};
     }
     lm[12] = {x: cx + 0.01, y: cy - 0.08, z: 0};
@@ -1520,8 +1539,8 @@ check('Air Music (空气音乐): strict pinch, 0.5s hold, length->pitch, pluck, 
     };
   }
 
-  // Helper to gather ALL 4 fingertips (L4, L8, R4, R8) at midpoint for >= 0.5s, THEN pull apart & release
-  function pinchHoldAndRelease(x1, y1, x2, y2) {
+  // Helper to gather ALL 4 fingertips (L4, L8, R4, R8) at midpoint for >= 0.5s, pull apart (surviving palm rotation!), THEN open wide to release
+  function pinchHoldAndRelease(x1, y1, x2, y2, {testRotation = false} = {}) {
     const mx = (x1 + x2) * 0.5;
     const my = (y1 + y2) * 0.5;
     // 1. All 4 points together at shared midpoint for 0.54s (> 0.5s)
@@ -1538,19 +1557,44 @@ check('Air Music (空气音乐): strict pinch, 0.5s hold, length->pitch, pluck, 
       cameraVisible: true,
       hands: [makeHand(x1, y1, true, 'Left'), makeHand(x2, y2, true, 'Right')]
     });
-    // 3. Release both pinches to anchor!
-    airMusicMod.airMusicGame.update({
-      dt: 0.02,
-      cameraVisible: true,
-      hands: [makeHand(x1, y1, false, 'Left'), makeHand(x2, y2, false, 'Right')]
-    });
+    if (testRotation) {
+      // Rotate palm while pulling (z jumps & tips slightly offset while trailing bones stay close) -> MUST NOT drop stretch!
+      for (let i = 0; i < 4; i++) {
+        airMusicMod.airMusicGame.update({
+          dt: 0.05,
+          cameraVisible: true,
+          hands: [makeHand(x1, y1, false, 'Left', {rotated: true}), makeHand(x2, y2, true, 'Right')]
+        });
+      }
+      assert.ok(airMusicMod.airMusicGame._stateForTest.stretch != null, 'rotating palm while thumb & index bones stay close must NOT prematurely anchor string');
+      // Momentary 1-hand occlusion flicker (0.12s < 0.28s) during rotation -> MUST NOT drop stretch!
+      airMusicMod.airMusicGame.update({dt: 0.06, cameraVisible: true, hands: [makeHand(x2, y2, true, 'Right')]});
+      airMusicMod.airMusicGame.update({dt: 0.06, cameraVisible: true, hands: [makeHand(x2, y2, true, 'Right')]});
+      assert.ok(airMusicMod.airMusicGame._stateForTest.stretch != null, 'brief rotation occlusion must keep active stretch alive');
+      // Recover rotated hand seamlessly back into stretch
+      airMusicMod.airMusicGame.update({
+        dt: 0.04,
+        cameraVisible: true,
+        hands: [makeHand(x1, y1, false, 'Left', {rotated: true}), makeHand(x2, y2, true, 'Right')]
+      });
+      assert.ok(airMusicMod.airMusicGame._stateForTest.stretch != null, 'reappearing rotated pinched hand must stay locked onto stretch');
+    }
+    // 3. Explicitly open both hands' thumb & index wide for >= RELEASE_CONFIRM_SEC (0.08s) to anchor!
+    for (let i = 0; i < 3; i++) {
+      airMusicMod.airMusicGame.update({
+        dt: 0.04,
+        cameraVisible: true,
+        hands: [makeHand(x1, y1, false, 'Left'), makeHand(x2, y2, false, 'Right')]
+      });
+    }
   }
 
-  // 1. Strict 3D pinch & 4-point cluster detection
+  // 1. Strict 3D pinch engage + rotation-proof bone-aware release detection
   assert.equal(airMusicMod.detectHandPinch(makeHand(0.3, 0.5, true), false).pinched, true, 'touching thumb[4] & index[8] must register as pinched');
   assert.equal(airMusicMod.detectHandPinch(makeHand(0.3, 0.5, false, 'Left', {loose: true}), false).pinched, false, 'non-touching loose fingers must NOT register as pinched');
   assert.equal(airMusicMod.detectHandPinch(makeHand(0.3, 0.5, true, 'Left', {zGap: 0.03}), false).pinched, false, 'z-separated overlapping fingers must NOT register as pinched');
-  assert.equal(airMusicMod.detectHandPinch(makeHand(0.3, 0.5, false), true).pinched, false, 'separated thumb[4] & index[8] must release pinch');
+  assert.equal(airMusicMod.detectHandPinch(makeHand(0.3, 0.5, false, 'Left', {rotated: true}), true, true).pinched, true, 'rotated pinched hand with close trailing bones must STAY pinched during stretch');
+  assert.equal(airMusicMod.detectHandPinch(makeHand(0.3, 0.5, false), true, true).pinched, false, 'explicitly opened thumb & index (tips + trailing bones wide) must release pinch');
 
   // 2. Pure pitch & percussion classification helpers
   const shortNote = airMusicMod.lengthToStringNote(0.14, 'pentatonic');
@@ -1622,8 +1666,8 @@ check('Air Music (空气音乐): strict pinch, 0.5s hold, length->pitch, pluck, 
   });
   assert.equal(st.strings.length, 0, 'pulling apart before 0.5s 4-point hold must NOT create any string');
 
-  // Case C: Hold all 4 points TOGETHER >= 0.5s & pull SHORT string at top-right (0.60, 0.35) -> (0.76, 0.35)
-  pinchHoldAndRelease(0.60, 0.38, 0.76, 0.38);
+  // Case C: Hold all 4 points TOGETHER >= 0.5s & pull SHORT string (surviving palm rotation & brief occlusion!)
+  pinchHoldAndRelease(0.60, 0.38, 0.76, 0.38, {testRotation: true});
   assert.equal(st.strings.length, 1, 'holding all 4 points together >= 0.5s then pulling apart must anchor short string');
 
   // Hold all 4 points TOGETHER >= 0.5s & pull LONG string at bottom (0.15, 0.72) -> (0.85, 0.72)
