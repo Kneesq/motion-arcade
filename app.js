@@ -14,7 +14,7 @@ import {dodgeXGame} from './dodgex.js?v=3';
 import {hangGame, getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=7';
 import {musicRemoteGame, mountMusicRemote, parseMusicRemoteUrl} from './music-remote.js?v=4';
 import {giftWheelGame, mountGiftWheel} from './gift-wheel.js?v=2';
-import {airMusicGame} from './air-music.js?v=1';
+import {airMusicGame} from './air-music.js?v=2';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 import {createGestureController} from './gesture-cursor.js?v=5';
 import {drawFestiveSnow, drawPlayerSantaHats, clearSantaHatTracks, mountLobbySnow} from './festive.js?v=1';
@@ -35,7 +35,7 @@ const games = [
   {id:'hang', title:'悬垂计时', en:'DEAD HANG', tag:'黑门秒表', detail:'以黑色门框为检测边界！双手抓上杠且双脚离地自动开始计时，下来松手暂停并记录独立分圈（从0秒计），再上杠继续累加；按结束统计各圈与总成绩，永久保存至少 5 次历史记录！', short:'黑门框自动秒表：抓杠离地计时、落地暂停记分圈，永久保存历史记录！', meta:'黑门秒表', playersLabel:'接力计时', game:hangGame, art:'assets/hang.svg'},
   {id:'musicremote', title:'音乐遥控', en:'MUSIC REMOTE', tag:'双端遥控', detail:'Windows Chrome 作为播放机上传并播放音乐、生成 4 位房间码与二维码；手机扫码变身深色大按钮遥控器，实时控制播放、暂停、重播、单曲重复与切歌！', short:'Windows 播放机 + 手机盲按大按钮遥控器，二维码扫码直连与实时状态同步！', meta:'双端遥控', playersLabel:'PC+手机', game:musicRemoteGame, art:'assets/music-remote.svg'},
   {id:'giftwheel', title:'圣诞交换礼物轮盘', en:'GIFT WHEEL', tag:'派对轮盘', detail:'输入参与交换的礼物编号（支持逗号、空格或 1-10 区间），自动防自抽、起始者回填轮盘形成闭环，并在仅剩最后 1 人时提供随机交换插入防死锁保护！', short:'圣诞派对交换礼物大轮盘！防自抽闭环抽签 + 剩最后 1 人随机交换防死锁。', meta:'派对轮盘', playersLabel:'2+ 人', game:giftWheelGame, art:'assets/gift-wheel.svg'},
-  {id:'airmusic', title:'空气音乐', en:'AIR MUSIC', tag:'手势乐器', detail:'相机实时捕捉双手手掌与五指点线！拇指食指捏合拉开即可在画面任意位置拉出不同音高的发光琴弦并拨弦弹奏；切到鼓组模式（上 1/3 碟 · 下 2/3 鼓），双手拉开即可生成不同大小的鼓与碟自由敲击！', short:'双手点线追踪！捏合拉开空气琴弦（长短定音）与鼓组模式（上 1/3 碟 · 下 2/3 鼓，大小定音）！', meta:'手势乐器', playersLabel:'双手追踪', game:airMusicGame, art:'assets/air-music.svg'}
+  {id:'airmusic', title:'空气音乐', en:'AIR MUSIC', tag:'手势乐器', detail:'相机实时捕捉双手手掌与五指点线！左右手拇指食指贴合捏住 0.5 秒后再拉开，即可生成不同音高的发光琴弦或鼓组（上 1/3 碟 · 下 2/3 鼓）；双手掌拍合即可一键清空全部琴弦或鼓！', short:'双手点线追踪！拇指食指贴合 0.5 秒拉开拉弦/拉鼓（上 1/3 碟 · 下 2/3 鼓），双掌拍合一键清空！', meta:'手势乐器', playersLabel:'双手追踪', game:airMusicGame, art:'assets/air-music.svg'}
 ];
 const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动',cast:'施放法术',drop:'收招',trace:'魔杖描线',skip:'换一个图案',next:'切换法术',growth:'重置草原',pull:'向上拉竿！',webleft:'🕸 左手射绳',webboth:'⚡ 双手齐发',webright:'🕸 右手射绳',toggleHang:'💪 抓杠悬垂'};
 const palette = ['#d5f75a','#ffb094','#9adfff','#dabaff'];
