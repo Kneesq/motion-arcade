@@ -37,7 +37,9 @@ const MIN_STRETCH_DIST = 0.075;
 // Strict 3D thumb[4]+index[8] touching thresholds so relaxed/angled fingers never false-trigger
 export const PINCH_HOLD_SEC = 0.5;
 export const PINCH_ON_RATIO = 0.25;
-export const PINCH_OFF_RATIO = 0.36;
+export const PINCH_OFF_RATIO = 0.55;
+export const RELEASE_CONFIRM_SEC = 0.08;
+const STRETCH_MISSING_GRACE_SEC = 0.28;
 const CLAP_COOLDOWN_SEC = 0.9;
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -185,13 +187,16 @@ export function classifyPercussionBySize(zone, diameter) {
 }
 
 /**
- * Strict 3D scale-invariant Thumb tip (4) + Index tip (8) touching pinch detector with hysteresis.
- * Rejects loose fingers, angled 2D overlap (via z delta), and tiny noise hands.
+ * Strict 3D scale-invariant Thumb tip (4) + Index tip (8) pinch detector with rotation-proof release.
+ * - Engage (!prevPinched): strict 3D tip touching check (rejects loose/angled phantom pinches).
+ * - Hold/Release (prevPinched): ignores monocular z jitter from palm rotation and inspects BOTH
+ *   the fingertips (4, 8) AND the trailing thumb/index bones (3—4 vs 6—7—8). Only declares released
+ *   when tips and trailing finger lines open widely apart!
  */
-export function detectHandPinch(hand, prevPinched = false) {
+export function detectHandPinch(hand, prevPinched = false, activeStretch = false) {
   const lm = hand?.landmarks;
   if (!Array.isArray(lm) || lm.length < 21) {
-    return {pinched: false, point: null, ratio: 99};
+    return {pinched: false, explicitlyReleased: true, point: null, ratio: 99, segRatio: 99};
   }
   const thumb = lm[4];
   const index = lm[8];
@@ -199,8 +204,14 @@ export function detectHandPinch(hand, prevPinched = false) {
   const palmWidth = dist2(lm[5].x, lm[5].y, lm[17].x, lm[17].y);
   const palmScale = Math.max(rawPalm, palmWidth * 1.12);
   if (!Number.isFinite(palmScale) || palmScale < 0.04) {
-    return {pinched: false, point: null, ratio: 99};
+    return {pinched: false, explicitlyReleased: true, point: null, ratio: 99, segRatio: 99};
   }
+
+  // Rotation-stable reference length combining palm + thumb/index chains so palm tilt doesn't shrink scale
+  const thumbChain = dist2(lm[2].x, lm[2].y, lm[3].x, lm[3].y) + dist2(lm[3].x, lm[3].y, lm[4].x, lm[4].y);
+  const indexChain = dist2(lm[5].x, lm[5].y, lm[6].x, lm[6].y) + dist2(lm[6].x, lm[6].y, lm[7].x, lm[7].y) + dist2(lm[7].x, lm[7].y, lm[8].x, lm[8].y);
+  const boneRef = Math.max(palmScale, thumbChain * 0.85, indexChain * 0.72);
+
   const dx = thumb.x - index.x;
   const dy = thumb.y - index.y;
   const dz = (Number.isFinite(thumb.z) && Number.isFinite(index.z)) ? Math.abs(thumb.z - index.z) : 0;
@@ -209,12 +220,36 @@ export function detectHandPinch(hand, prevPinched = false) {
   const ratio = d3 / palmScale;
   const ratio2d = d2 / palmScale;
   const zRatio = dz / palmScale;
-  const max3d = prevPinched ? PINCH_OFF_RATIO : PINCH_ON_RATIO;
-  const max2d = prevPinched ? 0.34 : 0.24;
-  const maxZ = prevPinched ? 0.32 : 0.22;
-  const pinched = ratio < max3d && ratio2d < max2d && zRatio < maxZ;
+
+  // Trailing finger segments behind the tips: thumb [3—4] vs index [7—8] and [6—7] (。—。—)
+  const tipRatio = d2 / boneRef;
+  const jointRatio = dist2(lm[3].x, lm[3].y, lm[7].x, lm[7].y) / boneRef;
+  const seg34_78 = segmentToSegmentDist(lm[3].x, lm[3].y, lm[4].x, lm[4].y, lm[7].x, lm[7].y, lm[8].x, lm[8].y);
+  const seg34_67 = segmentToSegmentDist(lm[3].x, lm[3].y, lm[4].x, lm[4].y, lm[6].x, lm[6].y, lm[7].x, lm[7].y);
+  const segRatio = Math.min(seg34_78, seg34_67) / boneRef;
+
   const point = {x: (thumb.x + index.x) * 0.5, y: (thumb.y + index.y) * 0.5};
-  return {pinched, point, ratio};
+
+  if (!prevPinched) {
+    // Strict 3D engage: thumb tip & index tip MUST physically touch
+    const pinched = ratio < PINCH_ON_RATIO && ratio2d < 0.24 && zRatio < 0.22;
+    return {pinched, explicitlyReleased: !pinched, point, ratio, tipRatio, segRatio, jointRatio};
+  }
+
+  // Already pinched: ignore monocular z rotation jitter & require BOTH tips AND trailing bones to open wide!
+  const tipsWide = tipRatio >= (activeStretch ? PINCH_OFF_RATIO : 0.42);
+  const bonesWide = segRatio >= (activeStretch ? 0.34 : 0.26) && jointRatio >= (activeStretch ? 0.42 : 0.32);
+  const superWide = tipRatio >= (activeStretch ? 0.78 : 0.58);
+  const explicitlyReleased = (tipsWide && bonesWide) || superWide;
+  return {
+    pinched: !explicitlyReleased,
+    explicitlyReleased,
+    point,
+    ratio: tipRatio,
+    tipRatio,
+    segRatio,
+    jointRatio
+  };
 }
 
 /**
@@ -296,6 +331,16 @@ function pointToSegmentDist(px, py, ax, ay, bx, by) {
   const t = clamp(((px - ax) * dx + (py - ay) * dy) / lenSq, 0, 1);
   const cx = ax + dx * t, cy = ay + dy * t;
   return {dist: Math.hypot(px - cx, py - cy), t, cx, cy};
+}
+
+function segmentToSegmentDist(ax, ay, bx, by, cx, cy, dx, dy) {
+  if (segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy)) return 0;
+  return Math.min(
+    pointToSegmentDist(ax, ay, cx, cy, dx, dy).dist,
+    pointToSegmentDist(bx, by, cx, cy, dx, dy).dist,
+    pointToSegmentDist(cx, cy, ax, ay, bx, by).dist,
+    pointToSegmentDist(dx, dy, ax, ay, bx, by).dist
+  );
 }
 
 // =====================================================================
@@ -531,6 +576,8 @@ function createState(options = {}) {
     strings: [],
     pads: [],
     stretch: null,          // Active 2-hand pinch stretch preview (ONLY after 4-point 0.5s hold!)
+    stretchReleaseTime: 0,  // Explicit finger-open confirmation timer during active stretch
+    stretchMissingTime: 0,  // Brief occlusion grace if a rotated hand flickers out during stretch
     pinchHoldTime: 0,       // Continuous seconds all 4 points (L4,L8,R4,R8) are together
     pinchGraceTime: 0,      // Tiny 70ms occlusion grace during 4-point hold
     lastPinchClusterAt: -10,// Prevents palm-merge clear right after canceling a 4-point cluster
@@ -739,7 +786,7 @@ function triggerClapClear(mx = 0.5, my = 0.5) {
 }
 
 // Match incoming 1-2 hands to previous frame's tracked hands so velocity & pinch hysteresis stay stable
-function matchTrackedHands(hands) {
+function matchTrackedHands(hands, activeStretch = false) {
   const prev = g.trackedHands || [];
   const used = new Set();
   const next = [];
@@ -766,7 +813,7 @@ function matchTrackedHands(hands) {
     const matched = bestIdx >= 0 ? prev[bestIdx] : null;
     if (bestIdx >= 0) used.add(bestIdx);
 
-    const pinch = detectHandPinch(hand, Boolean(matched?.pinched));
+    const pinch = detectHandPinch(hand, Boolean(matched?.pinched) || activeStretch, activeStretch);
     const idxTip = hand.landmarks?.[8] || hand.indexTip || pc;
     const midTip = hand.landmarks?.[12] || pc;
     next.push({
@@ -778,8 +825,10 @@ function matchTrackedHands(hands) {
       middleTip: {x: midTip.x, y: midTip.y},
       prevMiddleTip: matched ? matched.middleTip : {x: midTip.x, y: midTip.y},
       pinched: pinch.pinched,
+      explicitlyReleased: pinch.explicitlyReleased,
       pinchPoint: pinch.point || {x: idxTip.x, y: idxTip.y},
       pinchRatio: pinch.ratio,
+      segRatio: pinch.segRatio,
       insidePadIds: matched ? new Set(matched.insidePadIds) : new Set()
     });
   }
@@ -789,23 +838,46 @@ function matchTrackedHands(hands) {
 
 function updateHandsInteraction(hands, dt) {
   const safeDt = Math.max(0.012, dt || 0.016);
-  const tracked = matchTrackedHands(hands);
+  const activeStretch = Boolean(g.stretch);
+  const tracked = matchTrackedHands(hands, activeStretch);
   const pinchedHands = tracked.filter(t => t.pinched);
 
-  // 1. Strict 4-point cluster (Left thumb+index & Right thumb+index ALL together >= 0.5s) -> pull apart -> release to anchor
+  // 1. Strict 4-point cluster (Left thumb+index & Right thumb+index ALL together >= 0.5s) -> pull apart -> explicit finger-open release
   if (g.stretch) {
-    if (pinchedHands.length >= 2) {
-      const a = pinchedHands[0].pinchPoint;
-      const b = pinchedHands[1].pinchPoint;
-      g.stretch = {x1: a.x, y1: a.y, x2: b.x, y2: b.y, length: dist2(a.x, a.y, b.x, b.y)};
-      g.clapHoldTime = 0;
-      g.prevTwoPalmDist = null;
-      g.prevClosingSpeed = 0;
-      return;
+    if (tracked.length >= 2) {
+      g.stretchMissingTime = 0;
+      const anyExplicitlyReleased = tracked[0].explicitlyReleased || tracked[1].explicitlyReleased;
+      if (!anyExplicitlyReleased && pinchedHands.length >= 2) {
+        // Both hands' thumb+index points & trailing bones (。—。—) are still closed -> keep pulling even through palm rotation!
+        g.stretchReleaseTime = 0;
+        const a = pinchedHands[0].pinchPoint;
+        const b = pinchedHands[1].pinchPoint;
+        g.stretch = {x1: a.x, y1: a.y, x2: b.x, y2: b.y, length: dist2(a.x, a.y, b.x, b.y)};
+        g.clapHoldTime = 0;
+        g.prevTwoPalmDist = null;
+        g.prevClosingSpeed = 0;
+        return;
+      }
+      // At least one hand explicitly separated tips AND trailing finger bones -> confirm for RELEASE_CONFIRM_SEC (0.08s)
+      g.stretchReleaseTime += dt;
+      if (g.stretchReleaseTime < RELEASE_CONFIRM_SEC) {
+        g.clapHoldTime = 0;
+        return;
+      }
+    } else {
+      // Momentary single-hand occlusion during fast wrist/palm rotation: hold current stretch up to 0.28s
+      g.stretchMissingTime += dt;
+      if (g.stretchMissingTime < STRETCH_MISSING_GRACE_SEC) {
+        g.clapHoldTime = 0;
+        return;
+      }
     }
-    // Released fingers after armed pull -> anchor ONLY if pulled apart enough
+
+    // Confirmed release -> anchor string or drum/cymbal ONLY if pulled apart enough
     const st = g.stretch;
     g.stretch = null;
+    g.stretchReleaseTime = 0;
+    g.stretchMissingTime = 0;
     g.pinchHoldTime = 0;
     g.pinchGraceTime = 0;
     g.pinchCharge = null;
@@ -1009,6 +1081,18 @@ function drawHandSkeleton(ctx, w, h, th, handIndex) {
     ctx.lineTo(lm[b].x * w, lm[b].y * h);
   }
   ctx.stroke();
+
+  // While actively pulling a string/drum, highlight thumb (2-3-4) & index (5-6-7-8) trailing lines so lock state is crystal clear
+  if (g?.stretch && th.pinched) {
+    ctx.strokeStyle = '#6dffb3';
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    for (const [a, b] of [[2, 3], [3, 4], [5, 6], [6, 7], [7, 8]]) {
+      ctx.moveTo(lm[a].x * w, lm[a].y * h);
+      ctx.lineTo(lm[b].x * w, lm[b].y * h);
+    }
+    ctx.stroke();
+  }
 
   // 21 landmark dots (fingertips larger; thumb[4] & index[8] turn bright gold when pinched!)
   const tips = new Set([4, 8, 12, 16, 20]);
