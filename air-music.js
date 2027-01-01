@@ -15,7 +15,8 @@ const dist2 = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
 
 export const AIR_MUSIC_MODES = {
   STRINGS: 'strings',
-  DRUMS: 'drums'
+  DRUMS: 'drums',
+  DRAW: 'draw'
 };
 
 // Exact vertical zone boundary: Top 1/3 = Cymbals (碟), Bottom 2/3 = Drums (鼓)
@@ -33,6 +34,8 @@ export const HAND_CONNECTIONS = [
 
 const MAX_STRINGS = 12;
 const MAX_PADS = 12;
+const MAX_STROKES = 28;
+const DRAW_LOOP_SEC = 6.0; // Playhead glides steadily left -> right every 6 seconds
 const MIN_STRETCH_DIST = 0.075;
 // Strict 3D thumb[4]+index[8] touching thresholds so relaxed/angled fingers never false-trigger
 export const PINCH_HOLD_SEC = 0.5;
@@ -74,6 +77,23 @@ export function midiToFreq(midi) {
 export function midiToName(midi) {
   const n = Math.round(midi);
   return NOTE_NAMES[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1);
+}
+
+/**
+ * Map normalized vertical position y (0=top .. 1=bottom) to the 10-string arrangement:
+ * Top (row 0) = C5 (highest), Bottom (row 9) = G3 (lowest).
+ */
+export function yToTenStringNote(ny) {
+  const midis = AIR_MUSIC_STRING_SETS.strings10.midis;
+  const n = midis.length; // 10
+  // Slight top/bottom margin so HUD & toolbar stay clear while full screen maps cleanly to 10 lanes
+  const frac = clamp((ny - 0.08) / 0.82, 0, 0.9999);
+  const row = clamp(Math.floor(frac * n), 0, n - 1); // 0 = top (C5), 9 = bottom (G3)
+  const scaleIndex = n - 1 - row;
+  const midi = midis[scaleIndex];
+  const freq = Math.round(midiToFreq(midi) * 100) / 100;
+  const color = STRING_COLORS[scaleIndex % STRING_COLORS.length];
+  return {row, scaleIndex, midi, freq, noteName: midiToName(midi), color};
 }
 
 /**
@@ -576,7 +596,9 @@ let nextId = 1;
 function createState(options = {}) {
   const mode = options.airMusicMode === AIR_MUSIC_MODES.DRUMS
     ? AIR_MUSIC_MODES.DRUMS
-    : AIR_MUSIC_MODES.STRINGS;
+    : options.airMusicMode === AIR_MUSIC_MODES.DRAW
+      ? AIR_MUSIC_MODES.DRAW
+      : AIR_MUSIC_MODES.STRINGS;
   const scale = SCALES[options.airMusicScale] ? options.airMusicScale : 'strings8';
   const timbre = ['harp', 'guitar', 'synth'].includes(options.airMusicTimbre) ? options.airMusicTimbre : 'harp';
   return {
@@ -586,6 +608,12 @@ function createState(options = {}) {
     time: 0,
     strings: [],
     pads: [],
+    strokes: [],            // Mode 3 (DRAW) freehand musical strokes
+    playheadX: 0,           // Mode 3 full-height vertical scan line x (0..1)
+    rowFlash: new Array(10).fill(0),
+    rowLastPlay: new Array(10).fill(-10),
+    lastDrawNote: '',
+    demoDrawStroke: null,
     stretch: null,          // Active 2-hand pinch stretch preview (ONLY after 4-point 0.5s hold!)
     stretchReleaseTime: 0,  // Explicit finger-open confirmation timer during active stretch
     stretchMissingTime: 0,  // Brief occlusion grace if a rotated hand flickers out during stretch
@@ -739,8 +767,157 @@ function triggerPadStrike(pad, speed = 0.75) {
   return true;
 }
 
+function rowCenterY(row) {
+  return 0.08 + ((row + 0.5) / 10) * 0.82;
+}
+
+function beginDrawStroke(x, y) {
+  if (!g) return null;
+  const cx = clamp(x, 0.02, 0.98);
+  const cy = clamp(y, 0.04, 0.96);
+  const note = yToTenStringNote(cy);
+  const stroke = {
+    id: nextId++,
+    points: [{x: cx, y: cy, ...note}],
+    glow: 0.7,
+    activeInSweep: false,
+    lastHitRow: -1,
+    lastHitAt: -10
+  };
+  g.strokes.push(stroke);
+  if (g.strokes.length > MAX_STROKES) g.strokes.shift();
+  return stroke;
+}
+
+function appendDrawPoint(stroke, x, y) {
+  if (!stroke || !stroke.points.length) return;
+  const cx = clamp(x, 0.02, 0.98);
+  const cy = clamp(y, 0.04, 0.96);
+  const last = stroke.points[stroke.points.length - 1];
+  if (dist2(last.x, last.y, cx, cy) < 0.011) return;
+  const note = yToTenStringNote(cy);
+  stroke.points.push({x: cx, y: cy, ...note});
+  if (stroke.points.length > 180) stroke.points.shift();
+}
+
+function finishDrawStroke(stroke) {
+  if (!stroke || !stroke.points.length) return;
+  if (stroke.points.length === 1) {
+    const p0 = stroke.points[0];
+    const x2 = clamp(p0.x + 0.018, 0.02, 0.98);
+    stroke.points.push({...p0, x: x2});
+  }
+}
+
+function updateDrawPlayhead(dt) {
+  if (!g || g.mode !== AIR_MUSIC_MODES.DRAW) return;
+  for (let i = 0; i < g.rowFlash.length; i++) {
+    if (g.rowFlash[i] > 0) g.rowFlash[i] = Math.max(0, g.rowFlash[i] - dt * 3.4);
+  }
+  for (const s of g.strokes) {
+    if (s.glow > 0) s.glow = Math.max(0, s.glow - dt * 2.8);
+  }
+
+  const prevX = g.playheadX;
+  const nextX = (prevX + dt / DRAW_LOOP_SEC) % 1;
+  const wrapped = nextX < prevX;
+  if (wrapped) {
+    for (const s of g.strokes) {
+      s.activeInSweep = false;
+      s.lastHitRow = -1;
+    }
+  }
+  const spans = wrapped ? [[prevX, 1.0], [0.0, nextX]] : [[prevX, nextX]];
+
+  for (const s of g.strokes) {
+    const pts = s.points;
+    if (!pts || pts.length === 0) continue;
+    let hitY = null;
+    let hitX = nextX;
+
+    for (const [xa, xb] of spans) {
+      if (pts.length === 1) {
+        if (pts[0].x >= xa && pts[0].x <= xb) {
+          hitY = pts[0].y;
+          hitX = pts[0].x;
+          break;
+        }
+        continue;
+      }
+      for (let i = 1; i < pts.length; i++) {
+        const p0 = pts[i - 1];
+        const p1 = pts[i];
+        const minX = Math.min(p0.x, p1.x);
+        const maxX = Math.max(p0.x, p1.x);
+        if (maxX < xa || minX > xb) continue;
+        const dx = p1.x - p0.x;
+        let t = 0.5;
+        if (Math.abs(dx) > 1e-4) {
+          const scanX = clamp(xb, minX, maxX);
+          t = clamp((scanX - p0.x) / dx, 0, 1);
+          hitX = scanX;
+        } else {
+          hitX = p0.x;
+        }
+        hitY = p0.y + (p1.y - p0.y) * t;
+        break;
+      }
+      if (hitY != null) break;
+    }
+
+    if (hitY != null) {
+      const note = yToTenStringNote(hitY);
+      const entering = !s.activeInSweep;
+      const changedRow = note.row !== s.lastHitRow;
+      const heldPulse = (g.time - s.lastHitAt) >= 0.36;
+      if ((entering || changedRow || heldPulse) && (g.time - g.rowLastPlay[note.row] >= 0.095)) {
+        g.rowLastPlay[note.row] = g.time;
+        s.lastHitAt = g.time;
+        s.lastHitRow = note.row;
+        s.glow = 1.0;
+        g.rowFlash[note.row] = 1.0;
+        g.noteCount++;
+        g.lastDrawNote = note.noteName;
+        synthStringPluck(note.freq, 0.78, g.timbre);
+        spawnSparks(hitX, hitY, note.color, 9);
+        spawnFloat(hitX, Math.max(0.11, hitY - 0.028), `♪ ${note.noteName}`, note.color);
+      }
+      s.activeInSweep = true;
+    } else if (!wrapped) {
+      s.activeInSweep = false;
+      s.lastHitRow = -1;
+    }
+  }
+
+  g.playheadX = nextX;
+}
+
 function applyPreset() {
   if (!g) return;
+  if (g.mode === AIR_MUSIC_MODES.DRAW) {
+    g.strokes = [];
+    // Musical 10-string starry melody (Twinkle motif + gentle cascading wave across C5..G3!)
+    // Rows: 0=C5, 1=B4, 2=A4, 3=G4, 4=F4, 5=E4, 6=D4, 7=C4, 8=A3, 9=G3
+    const motif = [
+      [0.08, 7], [0.15, 7], [0.22, 3], [0.29, 3], [0.36, 2], [0.43, 2], [0.50, 3],
+      [0.60, 4], [0.66, 5], [0.72, 6], [0.78, 7], [0.84, 8], [0.90, 9]
+    ];
+    for (const [x, row] of motif) {
+      const y = rowCenterY(row);
+      const st = beginDrawStroke(x - 0.022, y);
+      appendDrawPoint(st, x + 0.022, y);
+      finishDrawStroke(st);
+    }
+    // Add a graceful ascending arpeggio ribbon on top!
+    const ribbon = beginDrawStroke(0.12, rowCenterY(7));
+    for (let i = 1; i <= 7; i++) {
+      appendDrawPoint(ribbon, 0.12 + i * 0.055, rowCenterY(7 - i));
+    }
+    finishDrawStroke(ribbon);
+    g.playheadX = 0;
+    showBanner('✨ 已绘好 10 弦示范旋律！竖线扫过自动按高低发声', 3.0);
+    return;
+  }
   if (g.mode === AIR_MUSIC_MODES.STRINGS) {
     g.strings = [];
     const customSet = AIR_MUSIC_STRING_SETS[g.scale];
@@ -798,19 +975,26 @@ function applyPreset() {
 function triggerClapClear(mx = 0.5, my = 0.5) {
   if (!g) return false;
   const isStrings = g.mode === AIR_MUSIC_MODES.STRINGS;
-  const count = isStrings ? g.strings.length : g.pads.length;
+  const isDraw = g.mode === AIR_MUSIC_MODES.DRAW;
+  const count = isStrings ? g.strings.length : isDraw ? g.strokes.length : g.pads.length;
   g.clapArmed = false;
   g.clapHoldTime = 0;
   g.prevTwoPalmDist = null;
   g.prevClosingSpeed = 0;
   g.lastClapAt = g.time;
   g.stretch = null;
+  g.stretchReleaseTime = 0;
+  g.stretchMissingTime = 0;
   g.pinchHoldTime = 0;
   g.pinchCharge = null;
+  g.demoDrawStroke = null;
+  for (const th of g.trackedHands || []) th.drawStroke = null;
   if (count === 0) return false;
 
   if (isStrings) {
     g.strings = [];
+  } else if (isDraw) {
+    g.strokes = [];
   } else {
     g.pads = [];
   }
@@ -819,7 +1003,12 @@ function triggerClapClear(mx = 0.5, my = 0.5) {
   g.ripples.push({x: mx, y: my, r: 0.04, maxR: 0.42, color: '#ffe885', life: 0.52, maxLife: 0.52});
   spawnSparks(mx, my, '#ffe885', 22);
   spawnFloat(mx, Math.max(0.14, my - 0.06), '🙌 双掌合并 · 全部清空', '#ffe885');
-  showBanner(isStrings ? '🙌 双掌合并！已清空全部琴弦' : '🙌 双掌合并！已清空全部鼓与碟', 2.4);
+  showBanner(
+    isStrings ? '🙌 双掌合并！已清空全部琴弦'
+      : isDraw ? '🙌 双掌合并！已清空全部画线'
+        : '🙌 双掌合并！已清空全部鼓与碟',
+    2.4
+  );
   return true;
 }
 
@@ -851,7 +1040,8 @@ function matchTrackedHands(hands, activeStretch = false) {
     const matched = bestIdx >= 0 ? prev[bestIdx] : null;
     if (bestIdx >= 0) used.add(bestIdx);
 
-    const pinch = detectHandPinch(hand, Boolean(matched?.pinched) || activeStretch, activeStretch);
+    const prevDrawing = Boolean(matched?.drawStroke);
+    const pinch = detectHandPinch(hand, Boolean(matched?.pinched) || activeStretch, activeStretch || prevDrawing);
     const idxTip = hand.landmarks?.[8] || hand.indexTip || pc;
     const midTip = hand.landmarks?.[12] || pc;
     next.push({
@@ -867,8 +1057,13 @@ function matchTrackedHands(hands, activeStretch = false) {
       pinchPoint: pinch.point || {x: idxTip.x, y: idxTip.y},
       pinchRatio: pinch.ratio,
       segRatio: pinch.segRatio,
+      drawStroke: matched ? matched.drawStroke : null,
       insidePadIds: matched ? new Set(matched.insidePadIds) : new Set()
     });
+  }
+  // Finalize any stroke whose hand left frame cleanly
+  for (let i = 0; i < prev.length; i++) {
+    if (!used.has(i) && prev[i].drawStroke) finishDrawStroke(prev[i].drawStroke);
   }
   g.trackedHands = next;
   return next;
@@ -879,6 +1074,48 @@ function updateHandsInteraction(hands, dt) {
   const activeStretch = Boolean(g.stretch);
   const tracked = matchTrackedHands(hands, activeStretch);
   const pinchedHands = tracked.filter(t => t.pinched);
+
+  // Mode 3 (DRAW / 旋律画线): any single hand (or both!) pinching thumb+index immediately draws freehand!
+  if (g.mode === AIR_MUSIC_MODES.DRAW) {
+    // Allow two-palm merge (双掌合并) to clear all drawn strokes when neither hand is pinching
+    if (tracked.length >= 2 && pinchedHands.length === 0) {
+      const clap = detectPalmClap(tracked[0], tracked[1]);
+      const closingSpeed = g.prevTwoPalmDist != null ? (g.prevTwoPalmDist - clap.palmDist) / safeDt : 0;
+      if (clap.clapping) {
+        g.clapHoldTime += dt;
+        const cooldownOk = g.time - g.lastClapAt >= CLAP_COOLDOWN_SEC;
+        if (g.clapArmed && cooldownOk && (closingSpeed >= 0.25 || g.clapHoldTime >= 0.08)) {
+          if (triggerClapClear(clap.mid.x, clap.mid.y)) return;
+        }
+      } else {
+        g.clapHoldTime = 0;
+        if (clap.separated) g.clapArmed = true;
+      }
+      g.prevTwoPalmDist = clap.palmDist;
+      g.prevTwoPalmMid = clap.mid;
+      g.prevClosingSpeed = closingSpeed;
+      g.prevOpenBoth = true;
+    } else {
+      g.clapHoldTime = 0;
+      g.prevTwoPalmDist = null;
+      g.prevClosingSpeed = 0;
+      g.prevOpenBoth = false;
+    }
+
+    for (const th of tracked) {
+      if (th.pinched) {
+        if (!th.drawStroke) {
+          th.drawStroke = beginDrawStroke(th.pinchPoint.x, th.pinchPoint.y);
+        } else {
+          appendDrawPoint(th.drawStroke, th.pinchPoint.x, th.pinchPoint.y);
+        }
+      } else if (th.drawStroke) {
+        finishDrawStroke(th.drawStroke);
+        th.drawStroke = null;
+      }
+    }
+    return;
+  }
 
   // 1. Strict 4-point cluster (Left thumb+index & Right thumb+index ALL together >= 0.5s) -> pull apart -> explicit finger-open release
   if (g.stretch) {
@@ -1450,16 +1687,189 @@ function drawDrumsZoneOverlay(ctx, w, h) {
   ctx.restore();
 }
 
+function drawSequencerOverlay(ctx, w, h) {
+  const midis = AIR_MUSIC_STRING_SETS.strings10.midis;
+  const n = midis.length; // 10 rows: top = C5 (row 0), bottom = G3 (row 9)
+  const topPx = h * 0.08;
+  const bandH = (h * 0.82) / n;
+
+  ctx.save();
+  for (let row = 0; row < n; row++) {
+    const scaleIndex = n - 1 - row;
+    const midi = midis[scaleIndex];
+    const name = midiToName(midi);
+    const col = STRING_COLORS[scaleIndex % STRING_COLORS.length];
+    const y0 = topPx + row * bandH;
+    const cy = y0 + bandH * 0.5;
+    const flash = g.rowFlash?.[row] || 0;
+
+    // Subtle alternating lane tint + active row illumination when playhead plays this note!
+    ctx.fillStyle = flash > 0.02 ? col : 'rgba(255, 255, 255, 1)';
+    ctx.globalAlpha = flash > 0.02 ? (0.10 + flash * 0.22) : (row % 2 === 0 ? 0.03 : 0.015);
+    ctx.fillRect(0, y0, w, bandH);
+
+    // Subtle horizontal guide string across screen
+    ctx.globalAlpha = flash > 0.02 ? (0.45 + flash * 0.50) : 0.22;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = flash > 0.02 ? 2.2 : 1.0;
+    ctx.beginPath();
+    ctx.moveTo(46, cy);
+    ctx.lineTo(w - 10, cy);
+    ctx.stroke();
+
+    // Left 10-string note pill
+    ctx.globalAlpha = 1;
+    const pillW = 36, pillH = Math.min(20, Math.max(15, bandH - 4));
+    ctx.fillStyle = flash > 0.05 ? col : 'rgba(8, 14, 28, 0.72)';
+    ctx.strokeStyle = col;
+    ctx.lineWidth = flash > 0.05 ? 2 : 1.2;
+    ctx.beginPath();
+    ctx.roundRect(6, cy - pillH * 0.5, pillW, pillH, pillH * 0.5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = flash > 0.05 ? '#07101f' : '#eef7ff';
+    ctx.font = '800 11px system-ui, "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(name, 24, cy + 0.5);
+  }
+  ctx.restore();
+}
+
+function drawSequencerStrokes(ctx, w, h) {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  for (const s of g.strokes) {
+    const pts = s.points;
+    if (!pts || pts.length === 0) continue;
+    const glow = s.glow || 0;
+
+    if (pts.length === 1) {
+      const p = pts[0];
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = 0.35 + glow * 0.4;
+      ctx.beginPath();
+      ctx.arc(p.x * w, p.y * h, 10 + glow * 5, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = glow > 0.25 ? '#ffffff' : p.color;
+      ctx.beginPath();
+      ctx.arc(p.x * w, p.y * h, 5, 0, TAU);
+      ctx.fill();
+      continue;
+    }
+
+    // Draw pitch-colored glowing stroke segments (layered strokes, GPU-friendly)
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      const col = b.color;
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = 0.26 + glow * 0.36;
+      ctx.lineWidth = 11 + glow * 8;
+      ctx.beginPath();
+      ctx.moveTo(a.x * w, a.y * h);
+      ctx.lineTo(b.x * w, b.y * h);
+      ctx.stroke();
+
+      ctx.strokeStyle = glow > 0.35 ? '#ffffff' : col;
+      ctx.globalAlpha = 0.96;
+      ctx.lineWidth = 4 + glow * 2;
+      ctx.beginPath();
+      ctx.moveTo(a.x * w, a.y * h);
+      ctx.lineTo(b.x * w, b.y * h);
+      ctx.stroke();
+    }
+
+    // Bright endpoint dots
+    const first = pts[0], last = pts[pts.length - 1];
+    ctx.globalAlpha = 1;
+    for (const ep of [first, last]) {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(ep.x * w, ep.y * h, 3.6, 0, TAU);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawPlayhead(ctx, w, h) {
+  const px = g.playheadX * w;
+  ctx.save();
+
+  // Soft trailing gradient wake to the left of the sweeping playhead
+  const wakeW = 52;
+  const grad = ctx.createLinearGradient(px - wakeW, 0, px, 0);
+  grad.addColorStop(0, 'rgba(75, 238, 255, 0)');
+  grad.addColorStop(1, 'rgba(75, 238, 255, 0.26)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(Math.max(0, px - wakeW), 0, Math.min(wakeW, px), h);
+
+  // Outer translucent laser halo (full screen height 0 -> h)
+  ctx.strokeStyle = 'rgba(130, 245, 255, 0.42)';
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.moveTo(px, 0);
+  ctx.lineTo(px, h);
+  ctx.stroke();
+
+  // Crisp bright white-cyan vertical scan line
+  ctx.strokeStyle = '#e8fcff';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(px, 0);
+  ctx.lineTo(px, h);
+  ctx.stroke();
+
+  // Glowing top & bottom playhead chevrons
+  ctx.fillStyle = '#ffe885';
+  ctx.beginPath();
+  ctx.moveTo(px, 12);
+  ctx.lineTo(px - 6, 3);
+  ctx.lineTo(px + 6, 3);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(px, h - 12);
+  ctx.lineTo(px - 6, h - 3);
+  ctx.lineTo(px + 6, h - 3);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
 function drawHud(ctx, w, h, cameraVisible) {
   ctx.save();
   const isStrings = g.mode === AIR_MUSIC_MODES.STRINGS;
-  const count = isStrings ? g.strings.length : g.pads.length;
-  const modeLabel = isStrings ? `🎸 空气琴弦 · ${count} 根` : `🥁 空气鼓组 · ${count} 件`;
+  const isDraw = g.mode === AIR_MUSIC_MODES.DRAW;
+  const count = isStrings ? g.strings.length : isDraw ? g.strokes.length : g.pads.length;
+  const modeLabel = isStrings
+    ? `🎸 空气琴弦 · ${count} 根`
+    : isDraw
+      ? `🎨 旋律画线 · ${count} 笔`
+      : `🥁 空气鼓组 · ${count} 件`;
   const pinchCount = g.trackedHands.filter(t => t.pinched).length;
 
   let tip = '';
   if (g.banner && g.bannerTimer > 0) {
     tip = g.banner;
+  } else if (isDraw) {
+    if (!cameraVisible) {
+      tip = '触控试玩：按住任意处自由画线，竖线扫过按 10 弦高低自动发声！';
+    } else if (g.trackedHands.length === 0) {
+      tip = '✋ 请将手伸入镜头 · 拇指+食指贴合即可在空中自由画线！';
+    } else if (pinchCount > 0) {
+      tip = '🎨 正在画线中！上下移动控制 10 弦音高（上高 C5 · 下低 G3）';
+    } else if (count === 0) {
+      tip = '👌 任意一只手拇指+食指贴合即可画线，竖线扫过自动按高低播音！';
+    } else {
+      tip = '🎵 竖线循环扫过发声 · 拇指食指贴合继续画 · 🙌 双掌合并清空';
+    }
   } else if (g.pinchCharge && !g.stretch) {
     tip = `✨ 左右手 4 个指尖贴在一起… ${(g.pinchHoldTime).toFixed(1)}s / 0.5s`;
   } else if (g.stretch) {
@@ -1488,7 +1898,11 @@ function drawHud(ctx, w, h, cameraVisible) {
   ctx.font = '800 13px system-ui, "PingFang SC", sans-serif';
   const badgeW = ctx.measureText(modeLabel).width + 24;
   ctx.fillStyle = 'rgba(8, 14, 28, 0.78)';
-  ctx.strokeStyle = isStrings ? 'rgba(92, 232, 255, 0.75)' : 'rgba(255, 214, 102, 0.75)';
+  ctx.strokeStyle = isStrings
+    ? 'rgba(92, 232, 255, 0.75)'
+    : isDraw
+      ? 'rgba(180, 128, 255, 0.80)'
+      : 'rgba(255, 214, 102, 0.75)';
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.roundRect(14, 14, badgeW, 30, 15);
@@ -1533,8 +1947,10 @@ export const airMusicGame = {
     g = createState(options);
     showBanner(
       g.mode === AIR_MUSIC_MODES.STRINGS
-        ? '🎸 空气琴弦：双手拇指+食指贴合 0.5 秒拉开拉弦 · 双掌拍合清空'
-        : '🥁 空气鼓组：双手贴合 0.5 秒拉开（上 1/3 碟 · 下 2/3 鼓）· 双掌拍合清空',
+        ? '🎸 空气琴弦：左右手 4 指贴合 0.5 秒拉开拉弦 · 双掌合并清空'
+        : g.mode === AIR_MUSIC_MODES.DRAW
+          ? '🎨 旋律画线：拇指+食指贴合任意画线，竖线从左到右扫过按 10 弦发声！'
+          : '🥁 空气鼓组：左右手 4 指贴合 0.5 秒拉开（上 1/3 碟 · 下 2/3 鼓）· 双掌合并清空',
       3.4
     );
   },
@@ -1565,6 +1981,11 @@ export const airMusicGame = {
       } else {
         pad.wobble = 0;
       }
+    }
+
+    // Update Mode 3 sweeping playhead & play crossed strokes
+    if (g.mode === AIR_MUSIC_MODES.DRAW) {
+      updateDrawPlayhead(dt);
     }
 
     // Update particles, ripples, floats
@@ -1611,19 +2032,9 @@ export const airMusicGame = {
       ctx.fillRect(0, 0, w, h);
     }
 
-    // Drums mode: render top 1/3 cymbal & bottom 2/3 drum zone guide
+    // Mode overlays & placed instruments
     if (g.mode === AIR_MUSIC_MODES.DRUMS) {
       drawDrumsZoneOverlay(ctx, w, h);
-    }
-
-    // Render placed instruments
-    if (g.mode === AIR_MUSIC_MODES.STRINGS) {
-      for (const s of g.strings) drawStringItem(ctx, w, h, s, false);
-      if (g.stretch && g.stretch.length >= 0.02) {
-        const note = lengthToStringNote(g.stretch.length, g.scale);
-        drawStringItem(ctx, w, h, {...g.stretch, ...note, vibAmp: 0, vibPhase: 0, glow: 0.6}, true);
-      }
-    } else {
       for (const pad of g.pads) drawPercussionPad(ctx, w, h, pad, false);
       if (g.stretch && g.stretch.length >= 0.02) {
         const cx = clamp((g.stretch.x1 + g.stretch.x2) * 0.5, 0.06, 0.94);
@@ -1633,10 +2044,20 @@ export const airMusicGame = {
         const spec = classifyPercussionBySize(zone, radius * 2);
         drawPercussionPad(ctx, w, h, {cx, cy, radius, ...spec, hit: 0, wobble: 0, wobblePhase: 0}, true);
       }
+    } else if (g.mode === AIR_MUSIC_MODES.DRAW) {
+      drawSequencerOverlay(ctx, w, h);
+      drawSequencerStrokes(ctx, w, h);
+      drawPlayhead(ctx, w, h);
+    } else {
+      for (const s of g.strings) drawStringItem(ctx, w, h, s, false);
+      if (g.stretch && g.stretch.length >= 0.02) {
+        const note = lengthToStringNote(g.stretch.length, g.scale);
+        drawStringItem(ctx, w, h, {...g.stretch, ...note, vibAmp: 0, vibPhase: 0, glow: 0.6}, true);
+      }
     }
 
     // Render 0.5s pinch hold charging guide between both hands before stretch activates
-    if (frame.cameraVisible && g.pinchCharge && !g.stretch) {
+    if (frame.cameraVisible && g.pinchCharge && !g.stretch && g.mode !== AIR_MUSIC_MODES.DRAW) {
       drawPinchChargeGuide(ctx, w, h, g.pinchCharge);
     }
 
@@ -1693,21 +2114,43 @@ export const airMusicGame = {
     if (cmd === 'mode:strings') {
       g.mode = AIR_MUSIC_MODES.STRINGS;
       g.stretch = null;
+      g.stretchReleaseTime = 0;
+      g.stretchMissingTime = 0;
       g.pinchHoldTime = 0;
       g.pinchCharge = null;
       g.demoDrag = null;
-      showBanner('🎸 空气琴弦：双手贴合 0.5 秒拉开拉弦 · 双掌拍合清空', 2.6);
+      g.demoDrawStroke = null;
+      showBanner('🎸 空气琴弦：左右手 4 指贴合 0.5 秒拉开拉弦 · 双掌合并清空', 2.6);
       g.onUiChange?.();
     } else if (cmd === 'mode:drums') {
       g.mode = AIR_MUSIC_MODES.DRUMS;
       g.stretch = null;
+      g.stretchReleaseTime = 0;
+      g.stretchMissingTime = 0;
       g.pinchHoldTime = 0;
       g.pinchCharge = null;
       g.demoDrag = null;
-      showBanner('🥁 空气鼓组：双手贴合 0.5 秒拉开（上 1/3 碟 · 下 2/3 鼓）· 双掌拍合清空', 2.6);
+      g.demoDrawStroke = null;
+      showBanner('🥁 空气鼓组：左右手 4 指贴合 0.5 秒拉开（上 1/3 碟 · 下 2/3 鼓）· 双掌合并清空', 2.6);
+      g.onUiChange?.();
+    } else if (cmd === 'mode:draw') {
+      g.mode = AIR_MUSIC_MODES.DRAW;
+      g.stretch = null;
+      g.stretchReleaseTime = 0;
+      g.stretchMissingTime = 0;
+      g.pinchHoldTime = 0;
+      g.pinchCharge = null;
+      g.demoDrag = null;
+      g.demoDrawStroke = null;
+      showBanner('🎨 旋律画线：拇指+食指贴合任意画线，竖线扫过按 10 弦高低自动发声！', 2.8);
       g.onUiChange?.();
     } else if (cmd === 'toggleMode') {
-      this.action(0, g.mode === AIR_MUSIC_MODES.STRINGS ? 'mode:drums' : 'mode:strings');
+      const nextCmd = g.mode === AIR_MUSIC_MODES.STRINGS
+        ? 'mode:drums'
+        : g.mode === AIR_MUSIC_MODES.DRUMS
+          ? 'mode:draw'
+          : 'mode:strings';
+      this.action(0, nextCmd);
     } else if (cmd === 'preset') {
       applyPreset();
     } else if (cmd === 'undo') {
@@ -1717,16 +2160,26 @@ export const airMusicGame = {
       } else if (g.mode === AIR_MUSIC_MODES.DRUMS && g.pads.length > 0) {
         g.pads.pop();
         showBanner('↩ 已撤销上一个鼓 / 碟', 1.5);
+      } else if (g.mode === AIR_MUSIC_MODES.DRAW && g.strokes.length > 0) {
+        g.strokes.pop();
+        showBanner('↩ 已撤销上一笔画线', 1.5);
       }
     } else if (cmd === 'clear') {
       if (g.mode === AIR_MUSIC_MODES.STRINGS) {
         g.strings = [];
         showBanner('🗑 已清空所有琴弦', 1.6);
+      } else if (g.mode === AIR_MUSIC_MODES.DRAW) {
+        g.strokes = [];
+        g.demoDrawStroke = null;
+        for (const th of g.trackedHands || []) th.drawStroke = null;
+        showBanner('🗑 已清空所有画线', 1.6);
       } else {
         g.pads = [];
         showBanner('🗑 已清空所有鼓与碟', 1.6);
       }
       g.stretch = null;
+      g.stretchReleaseTime = 0;
+      g.stretchMissingTime = 0;
       g.pinchHoldTime = 0;
       g.pinchCharge = null;
     } else if (String(cmd).startsWith('play:')) {
@@ -1734,18 +2187,44 @@ export const airMusicGame = {
       if (g.mode === AIR_MUSIC_MODES.STRINGS) {
         const s = g.strings[idx];
         if (s) triggerPluck(s, (s.x1 + s.x2) * 0.5, (s.y1 + s.y2) * 0.5, 0.85);
-      } else {
+      } else if (g.mode === AIR_MUSIC_MODES.DRUMS) {
         const pad = g.pads[idx];
         if (pad) triggerPadStrike(pad, 0.85);
+      } else if (g.mode === AIR_MUSIC_MODES.DRAW) {
+        const row = clamp(idx, 0, 9);
+        const y = rowCenterY(row);
+        const note = yToTenStringNote(y);
+        g.rowFlash[row] = 1.0;
+        g.noteCount++;
+        synthStringPluck(note.freq, 0.82, g.timbre);
+        spawnFloat(g.playheadX, y, `♪ ${note.noteName}`, note.color);
       }
     }
   },
 
-  // Pointer support for touch/mouse Demo Mode (drag to create strings/drums, swipe/tap to play!)
+  // Pointer support for touch/mouse Demo Mode (drag to create strings/drums, draw strokes in DRAW mode!)
   pointer(nx, ny, _player = 0, down = false, up = false) {
     if (!g) return;
     const x = clamp(nx, 0.02, 0.98);
     const y = clamp(ny, 0.02, 0.98);
+
+    if (g.mode === AIR_MUSIC_MODES.DRAW) {
+      if (down) {
+        g.demoDrawStroke = beginDrawStroke(x, y);
+        return;
+      }
+      if (up) {
+        if (g.demoDrawStroke) {
+          finishDrawStroke(g.demoDrawStroke);
+          g.demoDrawStroke = null;
+        }
+        return;
+      }
+      if (g.demoDrawStroke) {
+        appendDrawPoint(g.demoDrawStroke, x, y);
+      }
+      return;
+    }
 
     if (down) {
       if (g.mode === AIR_MUSIC_MODES.DRUMS) {
@@ -1807,10 +2286,16 @@ export const airMusicGame = {
   pause() {
     if (g) {
       g.stretch = null;
+      g.stretchReleaseTime = 0;
+      g.stretchMissingTime = 0;
       g.pinchHoldTime = 0;
       g.pinchCharge = null;
       g.clapHoldTime = 0;
       g.demoDrag = null;
+      if (g.demoDrawStroke) {
+        finishDrawStroke(g.demoDrawStroke);
+        g.demoDrawStroke = null;
+      }
     }
   },
   resume() {},

@@ -1,7 +1,7 @@
 import {MotionTracker} from './tracker.js?v=17';
 import {balloonGame, balloonPalette} from './arcade.js?v=3';
 import {runnerGame} from './runner.js?v=9';
-import {mountGameOptions} from './game-options.js?v=30';
+import {mountGameOptions} from './game-options.js?v=31';
 import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=17';
 import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=17';
 import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs, computeFreestyleStageLayout} from './freestyle.js?v=23';
@@ -14,7 +14,7 @@ import {dodgeXGame} from './dodgex.js?v=3';
 import {hangGame, getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=7';
 import {musicRemoteGame, mountMusicRemote, parseMusicRemoteUrl} from './music-remote.js?v=4';
 import {giftWheelGame, mountGiftWheel} from './gift-wheel.js?v=2';
-import {airMusicGame} from './air-music.js?v=5';
+import {airMusicGame} from './air-music.js?v=6';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 import {createGestureController} from './gesture-cursor.js?v=5';
 import {drawFestiveSnow, drawPlayerSantaHats, clearSantaHatTracks, mountLobbySnow} from './festive.js?v=1';
@@ -35,7 +35,7 @@ const games = [
   {id:'hang', title:'悬垂计时', en:'DEAD HANG', tag:'黑门秒表', detail:'以黑色门框为检测边界！双手抓上杠且双脚离地自动开始计时，下来松手暂停并记录独立分圈（从0秒计），再上杠继续累加；按结束统计各圈与总成绩，永久保存至少 5 次历史记录！', short:'黑门框自动秒表：抓杠离地计时、落地暂停记分圈，永久保存历史记录！', meta:'黑门秒表', playersLabel:'接力计时', game:hangGame, art:'assets/hang.svg'},
   {id:'musicremote', title:'音乐遥控', en:'MUSIC REMOTE', tag:'双端遥控', detail:'Windows Chrome 作为播放机上传并播放音乐、生成 4 位房间码与二维码；手机扫码变身深色大按钮遥控器，实时控制播放、暂停、重播、单曲重复与切歌！', short:'Windows 播放机 + 手机盲按大按钮遥控器，二维码扫码直连与实时状态同步！', meta:'双端遥控', playersLabel:'PC+手机', game:musicRemoteGame, art:'assets/music-remote.svg'},
   {id:'giftwheel', title:'圣诞交换礼物轮盘', en:'GIFT WHEEL', tag:'派对轮盘', detail:'输入参与交换的礼物编号（支持逗号、空格或 1-10 区间），自动防自抽、起始者回填轮盘形成闭环，并在仅剩最后 1 人时提供随机交换插入防死锁保护！', short:'圣诞派对交换礼物大轮盘！防自抽闭环抽签 + 剩最后 1 人随机交换防死锁。', meta:'派对轮盘', playersLabel:'2+ 人', game:giftWheelGame, art:'assets/gift-wheel.svg'},
-  {id:'airmusic', title:'空气音乐', en:'AIR MUSIC', tag:'手势乐器', detail:'相机实时捕捉双手手掌与五指点线！左手拇指食指与右手拇指食指 4 个点贴在一起 0.5 秒以上再拉开，即可生成不同音高的发光琴弦或鼓组（上 1/3 碟 · 下 2/3 鼓）；双掌合并即可一键清空全部！', short:'双手点线追踪！左右手 4 指尖贴合 0.5 秒再拉开拉弦/拉鼓（上 1/3 碟 · 下 2/3 鼓），双掌合并清空！', meta:'手势乐器', playersLabel:'双手追踪', game:airMusicGame, art:'assets/air-music.svg'}
+  {id:'airmusic', title:'空气音乐', en:'AIR MUSIC', tag:'手势乐器', detail:'三大体感乐器模式！①空气琴弦（7/8/10弦，4指贴合0.5秒拉开拉弦）；②空气鼓组（上1/3碟·下2/3鼓）；③旋律画线（拇指食指贴合任意画线，竖线从左到右扫过按10弦高低自动播音）！双掌合并一键清空！', short:'双手点线追踪！空气琴弦 + 空气鼓组 + 旋律画线（竖线扫过按 10 弦高低自动播音），双掌合并清空！', meta:'手势乐器', playersLabel:'双手追踪', game:airMusicGame, art:'assets/air-music.svg'}
 ];
 const actions = {left:'向左',right:'向右',jump:'跳跃',duck:'下蹲',hit:'跟拍',groove:'舞动',cast:'施放法术',drop:'收招',trace:'魔杖描线',skip:'换一个图案',next:'切换法术',growth:'重置草原',pull:'向上拉竿！',webleft:'🕸 左手射绳',webboth:'⚡ 双手齐发',webright:'🕸 右手射绳',toggleHang:'💪 抓杠悬垂'};
 const palette = ['#d5f75a','#ffb094','#9adfff','#dabaff'];
@@ -1143,6 +1143,7 @@ function buildControls() {
     root.append(
       button('🎸 琴弦', () => input('mode:strings', 0), curMode === 'strings'),
       button('🥁 鼓组', () => input('mode:drums', 0), curMode === 'drums'),
+      button('🎨 画线', () => input('mode:draw', 0), curMode === 'draw'),
       button('✨ 预设', () => input('preset', 0)),
       button('↩ 撤销', () => input('undo', 0)),
       button('🗑 清空', () => input('clear', 0))

@@ -33,7 +33,7 @@ function loadPreferences() {
   const swingDistance = ['5000', '7000', '9000'].includes(String(saved?.swingDistance)) ? String(saved.swingDistance) : '5000';
   const hangSensitivity = ['relaxed', 'normal', 'strict'].includes(saved?.hangSensitivity) ? saved.hangSensitivity : 'normal';
   const hangBoxStopSec = ['1', '1.5', '2', '3'].includes(String(saved?.hangBoxStopSec)) ? String(saved.hangBoxStopSec) : '1.5';
-  const airMusicMode = saved?.airMusicMode === 'drums' ? 'drums' : 'strings';
+  const airMusicMode = ['strings', 'drums', 'draw'].includes(saved?.airMusicMode) ? saved.airMusicMode : 'strings';
   const airMusicScale = ['strings7', 'strings8', 'strings10', 'pentatonic', 'major', 'chromatic'].includes(saved?.airMusicScale) ? saved.airMusicScale : 'strings8';
   const airMusicTimbre = ['harp', 'guitar', 'synth'].includes(saved?.airMusicTimbre) ? saved.airMusicTimbre : 'harp';
   return {
@@ -198,6 +198,7 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
       <div class="segments">
         <button type="button" data-choice="strings">🎸 空气琴弦（捏合拉线弹奏）</button>
         <button type="button" data-choice="drums">🥁 空气鼓组（上 1/3 碟 · 下 2/3 鼓）</button>
+        <button type="button" data-choice="draw">🎨 旋律画线（扫线按 10 弦发声）</button>
       </div>
     </fieldset>
     <fieldset data-setting="airMusicScale">
