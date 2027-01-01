@@ -43,7 +43,18 @@ const STRETCH_MISSING_GRACE_SEC = 0.28;
 const CLAP_COOLDOWN_SEC = 0.9;
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+export const AIR_MUSIC_STRING_SETS = {
+  // 7根弦: C4、D4、E4、F4、G4、A4、B4
+  strings7: {label: '7根弦', range: 'C4–B4', midis: [60, 62, 64, 65, 67, 69, 71]},
+  // 8根弦: C4、D4、E4、F4、G4、A4、B4、C5
+  strings8: {label: '8根弦', range: 'C4–C5', midis: [60, 62, 64, 65, 67, 69, 71, 72]},
+  // 10根弦: G3、A3、C4、D4、E4、F4、G4、A4、B4、C5
+  strings10: {label: '10根弦', range: 'G3–C5', midis: [55, 57, 60, 62, 64, 65, 67, 69, 71, 72]}
+};
 const SCALES = {
+  strings7: AIR_MUSIC_STRING_SETS.strings7.midis,
+  strings8: AIR_MUSIC_STRING_SETS.strings8.midis,
+  strings10: AIR_MUSIC_STRING_SETS.strings10.midis,
   // C3 .. E5 (12 harmonious notes, always musical!)
   pentatonic: [48, 50, 52, 55, 57, 60, 62, 64, 67, 69, 72, 76],
   // C3 .. C5 C Major (15 notes)
@@ -566,7 +577,7 @@ function createState(options = {}) {
   const mode = options.airMusicMode === AIR_MUSIC_MODES.DRUMS
     ? AIR_MUSIC_MODES.DRUMS
     : AIR_MUSIC_MODES.STRINGS;
-  const scale = SCALES[options.airMusicScale] ? options.airMusicScale : 'pentatonic';
+  const scale = SCALES[options.airMusicScale] ? options.airMusicScale : 'strings8';
   const timbre = ['harp', 'guitar', 'synth'].includes(options.airMusicTimbre) ? options.airMusicTimbre : 'harp';
   return {
     mode,
@@ -634,11 +645,11 @@ function spawnFloat(x, y, text, color) {
   if (g.floats.length > 24) g.floats.shift();
 }
 
-function addString(x1, y1, x2, y2, playPreview = true) {
+function addString(x1, y1, x2, y2, playPreview = true, fixedNote = null) {
   if (!g) return null;
   const length = dist2(x1, y1, x2, y2);
   if (length < MIN_STRETCH_DIST) return null;
-  const note = lengthToStringNote(length, g.scale);
+  const note = fixedNote || lengthToStringNote(length, g.scale);
   const s = {
     id: nextId++,
     x1, y1, x2, y2,
@@ -732,16 +743,43 @@ function applyPreset() {
   if (!g) return;
   if (g.mode === AIR_MUSIC_MODES.STRINGS) {
     g.strings = [];
-    // 5 harp-like angled strings of increasing length (top = high pitch, bottom = bass)
-    const specs = [
-      [0.34, 0.24, 0.62, 0.24],
-      [0.28, 0.37, 0.68, 0.37],
-      [0.22, 0.50, 0.74, 0.50],
-      [0.16, 0.64, 0.80, 0.64],
-      [0.12, 0.78, 0.86, 0.78]
-    ];
-    for (const [x1, y1, x2, y2] of specs) addString(x1, y1, x2, y2, false);
-    showBanner('✨ 已摆好 5 根五声音阶琴弦！挥手直接拨弦，或双手捏合拉新弦', 3.0);
+    const customSet = AIR_MUSIC_STRING_SETS[g.scale];
+    if (customSet) {
+      // Lay out exact 7 / 8 / 10 strings top (shortest / highest note) -> bottom (longest / lowest note)
+      const midis = customSet.midis;
+      const n = midis.length;
+      const topY = 0.14;
+      const botY = 0.84;
+      for (let row = 0; row < n; row++) {
+        const scaleIndex = n - 1 - row; // top = highest pitch, bottom = lowest pitch
+        const midi = midis[scaleIndex];
+        const frac = n > 1 ? row / (n - 1) : 0.5;
+        const y = topY + (botY - topY) * frac;
+        const len = 0.26 + 0.52 * frac; // shorter on top -> longer on bottom
+        const x1 = 0.5 - len * 0.5;
+        const x2 = 0.5 + len * 0.5;
+        const note = {
+          midi,
+          freq: Math.round(midiToFreq(midi) * 100) / 100,
+          noteName: midiToName(midi),
+          color: STRING_COLORS[scaleIndex % STRING_COLORS.length],
+          scaleIndex
+        };
+        addString(x1, y, x2, y, false, note);
+      }
+      showBanner(`✨ 已摆好 ${customSet.label}（${customSet.range}）！挥手直接拨弦`, 3.0);
+    } else {
+      // 5 harp-like strings of increasing length (top = high pitch, bottom = bass)
+      const specs = [
+        [0.34, 0.24, 0.62, 0.24],
+        [0.28, 0.37, 0.68, 0.37],
+        [0.22, 0.50, 0.74, 0.50],
+        [0.16, 0.64, 0.80, 0.64],
+        [0.12, 0.78, 0.86, 0.78]
+      ];
+      for (const [x1, y1, x2, y2] of specs) addString(x1, y1, x2, y2, false);
+      showBanner('✨ 已摆好 5 根琴弦！挥手直接拨弦，或 4 指贴合 0.5 秒拉新弦', 3.0);
+    }
   } else {
     g.pads = [];
     // Top 1/3: 3 cymbals (Splash, Crash, Ride)
