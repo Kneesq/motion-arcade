@@ -1766,6 +1766,63 @@ check('Air Music (空气音乐): strict pinch, 0.5s hold, length->pitch, pluck, 
     );
   }
 
+  // 7. Mode 3 (DRAW / 旋律画线): full-height sweeping playhead + single-hand pinch drawing + 10-string vertical pitch!
+  assert.ok(optsSrc.includes('data-choice="draw"'), 'game-options.js must expose draw mode');
+  const laneNotes = Array.from({length: 10}, (_, r) => airMusicMod.yToTenStringNote(0.08 + ((r + 0.5) / 10) * 0.82).noteName);
+  assert.deepEqual(laneNotes, ['C5', 'B4', 'A4', 'G4', 'F4', 'E4', 'D4', 'C4', 'A3', 'G3'], 'top-to-bottom 10 lanes must match exact 10-string arrangement');
+
+  airMusicMod.airMusicGame.start({airMusicMode: 'draw', airMusicTimbre: 'harp'});
+  const dst = airMusicMod.airMusicGame._stateForTest;
+  assert.equal(dst.mode, 'draw');
+  assert.equal(dst.strokes.length, 0);
+
+  // Single hand thumb+index pinch draws immediately (no 0.5s wait, no 2 hands required!)
+  // Draw a top stroke near y=0.12 (C5) across x=0.25..0.38
+  airMusicMod.airMusicGame.update({dt: 0.02, cameraVisible: true, hands: [makeHand(0.25, 0.15, true, 'Right')]});
+  airMusicMod.airMusicGame.update({dt: 0.02, cameraVisible: true, hands: [makeHand(0.32, 0.15, true, 'Right')]});
+  airMusicMod.airMusicGame.update({dt: 0.02, cameraVisible: true, hands: [makeHand(0.38, 0.15, true, 'Right')]});
+  // Release fingers -> stroke finalized
+  airMusicMod.airMusicGame.update({dt: 0.02, cameraVisible: true, hands: [makeHand(0.38, 0.15, false, 'Right')]});
+  assert.equal(dst.strokes.length, 1, 'single-hand pinch must draw a freehand stroke immediately');
+  assert.ok(dst.strokes[0].points.length >= 3);
+
+  // Draw a bottom stroke near y=0.88 (G3) across x=0.55..0.68
+  airMusicMod.airMusicGame.update({dt: 0.02, cameraVisible: true, hands: [makeHand(0.55, 0.90, true, 'Right')]});
+  airMusicMod.airMusicGame.update({dt: 0.02, cameraVisible: true, hands: [makeHand(0.68, 0.90, true, 'Right')]});
+  airMusicMod.airMusicGame.update({dt: 0.02, cameraVisible: true, hands: [makeHand(0.68, 0.90, false, 'Right')]});
+  assert.equal(dst.strokes.length, 2);
+
+  // Advance playhead across the whole screen (6s loop) -> must play top stroke (C5) then bottom stroke (G3)!
+  const notesTriggered = [];
+  let prevCount = dst.noteCount;
+  for (let i = 0; i < 65; i++) {
+    airMusicMod.airMusicGame.update({dt: 0.1, cameraVisible: true, hands: []});
+    if (dst.noteCount > prevCount) {
+      notesTriggered.push(dst.lastDrawNote);
+      prevCount = dst.noteCount;
+    }
+  }
+  assert.ok(notesTriggered.includes('C5'), `playhead sweeping top stroke must trigger C5 (got ${notesTriggered.join(',')})`);
+  assert.ok(notesTriggered.includes('G3'), `playhead sweeping bottom stroke must trigger G3 (got ${notesTriggered.join(',')})`);
+
+  // Two-palm merge clears all drawn strokes!
+  airMusicMod.airMusicGame.update({dt: 0.1, cameraVisible: true, hands: [makeHand(0.48, 0.50, false, 'Left'), makeHand(0.52, 0.50, false, 'Right')]});
+  airMusicMod.airMusicGame.update({dt: 0.1, cameraVisible: true, hands: [makeHand(0.48, 0.50, false, 'Left'), makeHand(0.52, 0.50, false, 'Right')]});
+  assert.equal(dst.strokes.length, 0, 'merging both open palms must clear all drawn strokes');
+
+  // Preset, undo, demo pointer draw, clear in Draw mode
+  airMusicMod.airMusicGame.action(0, 'preset');
+  assert.ok(dst.strokes.length >= 10, 'draw preset must populate a multi-stroke melody');
+  const beforeUndoDraw = dst.strokes.length;
+  airMusicMod.airMusicGame.action(0, 'undo');
+  assert.equal(dst.strokes.length, beforeUndoDraw - 1);
+  airMusicMod.airMusicGame.pointer(0.2, 0.4, 0, true, false);
+  airMusicMod.airMusicGame.pointer(0.4, 0.5, 0, false, false);
+  airMusicMod.airMusicGame.pointer(0.4, 0.5, 0, false, true);
+  assert.equal(dst.strokes.length, beforeUndoDraw, 'demo pointer drag must add a drawn stroke');
+  airMusicMod.airMusicGame.action(0, 'clear');
+  assert.equal(dst.strokes.length, 0);
+
   airMusicMod.airMusicGame.stop();
 });
 
