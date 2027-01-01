@@ -34,7 +34,7 @@ function loadPreferences() {
   const hangSensitivity = ['relaxed', 'normal', 'strict'].includes(saved?.hangSensitivity) ? saved.hangSensitivity : 'normal';
   const hangBoxStopSec = ['1', '1.5', '2', '3'].includes(String(saved?.hangBoxStopSec)) ? String(saved.hangBoxStopSec) : '1.5';
   const airMusicMode = saved?.airMusicMode === 'drums' ? 'drums' : 'strings';
-  const airMusicScale = ['pentatonic', 'major', 'chromatic'].includes(saved?.airMusicScale) ? saved.airMusicScale : 'pentatonic';
+  const airMusicScale = ['strings7', 'strings8', 'strings10', 'pentatonic', 'major', 'chromatic'].includes(saved?.airMusicScale) ? saved.airMusicScale : 'strings8';
   const airMusicTimbre = ['harp', 'guitar', 'synth'].includes(saved?.airMusicTimbre) ? saved.airMusicTimbre : 'harp';
   return {
     skin,
@@ -201,9 +201,12 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
       </div>
     </fieldset>
     <fieldset data-setting="airMusicScale">
-      <legend>琴弦音阶</legend>
+      <legend>琴弦弦数 / 音阶配置</legend>
       <div class="segments">
-        <button type="button" data-choice="pentatonic">五声音阶（不跑调 · 推荐）</button>
+        <button type="button" data-choice="strings7">7根弦（C4 D4 E4 F4 G4 A4 B4）</button>
+        <button type="button" data-choice="strings8">8根弦（C4 D4 E4 F4 G4 A4 B4 C5）</button>
+        <button type="button" data-choice="strings10">10根弦（G3 A3 C4 D4 E4 F4 G4 A4 B4 C5）</button>
+        <button type="button" data-choice="pentatonic">五声音阶（不跑调）</button>
         <button type="button" data-choice="major">C 大调音阶</button>
         <button type="button" data-choice="chromatic">半音阶</button>
       </div>

@@ -1,7 +1,7 @@
 import {MotionTracker} from './tracker.js?v=17';
 import {balloonGame, balloonPalette} from './arcade.js?v=3';
 import {runnerGame} from './runner.js?v=9';
-import {mountGameOptions} from './game-options.js?v=29';
+import {mountGameOptions} from './game-options.js?v=30';
 import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=17';
 import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=17';
 import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs, computeFreestyleStageLayout} from './freestyle.js?v=23';
@@ -14,7 +14,7 @@ import {dodgeXGame} from './dodgex.js?v=3';
 import {hangGame, getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=7';
 import {musicRemoteGame, mountMusicRemote, parseMusicRemoteUrl} from './music-remote.js?v=4';
 import {giftWheelGame, mountGiftWheel} from './gift-wheel.js?v=2';
-import {airMusicGame} from './air-music.js?v=4';
+import {airMusicGame} from './air-music.js?v=5';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 import {createGestureController} from './gesture-cursor.js?v=5';
 import {drawFestiveSnow, drawPlayerSantaHats, clearSantaHatTracks, mountLobbySnow} from './festive.js?v=1';
@@ -1342,7 +1342,8 @@ window.addEventListener('keydown',e => {
     if (e.code === 'KeyP') { e.preventDefault(); input('preset', 0); return; }
     if (e.code === 'KeyZ') { e.preventDefault(); input('undo', 0); return; }
     if (e.code === 'KeyC') { e.preventDefault(); input('clear', 0); return; }
-    if (e.key >= '1' && e.key <= '6') { e.preventDefault(); input('play:' + (Number(e.key) - 1), 0); return; }
+    if (e.key >= '1' && e.key <= '9') { e.preventDefault(); input('play:' + (Number(e.key) - 1), 0); return; }
+    if (e.key === '0') { e.preventDefault(); input('play:9', 0); return; }
   }
   if (mode === 'demo' && game === hangGame) {
     if (e.key === ' ' || e.key === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); input('toggleHang', 0); return; }

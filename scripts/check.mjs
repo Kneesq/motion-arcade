@@ -1741,6 +1741,31 @@ check('Air Music (空气音乐): strict pinch, 0.5s hold, length->pitch, pluck, 
   airMusicMod.airMusicGame.action(0, 'clear');
   assert.equal(st.pads.length, 0, 'clear must remove all pads');
 
+  // 6. Verify 7-string, 8-string, and 10-string exact note presets & setup options
+  assert.ok(optsSrc.includes('data-choice="strings7"') && optsSrc.includes('data-choice="strings8"') && optsSrc.includes('data-choice="strings10"'), 'game-options.js must expose 7根弦, 8根弦, and 10根弦 choices');
+  const expectedSets = {
+    strings7: ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4'],
+    strings8: ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5'],
+    strings10: ['G3', 'A3', 'C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5']
+  };
+  for (const [key, expectedNotes] of Object.entries(expectedSets)) {
+    assert.deepEqual(
+      airMusicMod.AIR_MUSIC_STRING_SETS[key].midis.map(airMusicMod.midiToName),
+      expectedNotes,
+      `${key} must match exact note list`
+    );
+    airMusicMod.airMusicGame.start({airMusicMode: 'strings', airMusicScale: key, airMusicTimbre: 'harp'});
+    airMusicMod.airMusicGame.action(0, 'preset');
+    const pst = airMusicMod.airMusicGame._stateForTest;
+    assert.equal(pst.strings.length, expectedNotes.length, `${key} preset must create exactly ${expectedNotes.length} strings`);
+    // Top-to-bottom is highest note to lowest note -> reversed equals expected low-to-high list
+    assert.deepEqual(
+      pst.strings.map(s => s.noteName).reverse(),
+      expectedNotes,
+      `${key} preset strings must contain exact notes in pitch order`
+    );
+  }
+
   airMusicMod.airMusicGame.stop();
 });
 
