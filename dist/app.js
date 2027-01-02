@@ -1,7 +1,7 @@
-import {MotionTracker} from './tracker.js?v=17';
+import {MotionTracker} from './tracker.js?v=18';
 import {balloonGame, balloonPalette} from './arcade.js?v=3';
 import {runnerGame} from './runner.js?v=9';
-import {mountGameOptions} from './game-options.js?v=31';
+import {mountGameOptions} from './game-options.js?v=32';
 import {gameAudio, enablePlaybackAudioSession} from './sound.js?v=17';
 import {danceGame, mountDanceEditor, refreshDanceSongs} from './dance.js?v=17';
 import {freestyleGame, mountFreestyleEditor, refreshFreestyleSongs, computeFreestyleStageLayout} from './freestyle.js?v=23';
@@ -14,7 +14,7 @@ import {dodgeXGame} from './dodgex.js?v=3';
 import {hangGame, getHangHistory, deleteHangHistory, formatHangClock} from './hang.js?v=7';
 import {musicRemoteGame, mountMusicRemote, parseMusicRemoteUrl} from './music-remote.js?v=4';
 import {giftWheelGame, mountGiftWheel} from './gift-wheel.js?v=2';
-import {airMusicGame} from './air-music.js?v=6';
+import {airMusicGame, DRAW_SPEED_PRESETS} from './air-music.js?v=7';
 import {startCelebration, stopCelebration} from './celebration.js?v=2';
 import {createGestureController} from './gesture-cursor.js?v=5';
 import {drawFestiveSnow, drawPlayerSantaHats, clearSantaHatTracks, mountLobbySnow} from './festive.js?v=1';
@@ -1139,11 +1139,22 @@ function buildControls() {
   const root = $('controls'); root.replaceChildren(); root.hidden = true;
   if (game === airMusicGame) {
     root.classList.remove('split-controls');
-    const curMode = airMusicGame._stateForTest?.mode || 'strings';
+    const st = airMusicGame._stateForTest;
+    const curMode = st?.mode || 'strings';
     root.append(
       button('🎸 琴弦', () => input('mode:strings', 0), curMode === 'strings'),
       button('🥁 鼓组', () => input('mode:drums', 0), curMode === 'drums'),
-      button('🎨 画线', () => input('mode:draw', 0), curMode === 'draw'),
+      button('🎨 画线', () => input('mode:draw', 0), curMode === 'draw')
+    );
+    if (curMode === 'draw') {
+      const speedLabel = DRAW_SPEED_PRESETS[st?.drawSpeed]?.label || DRAW_SPEED_PRESETS.normal.label;
+      const snapOn = Boolean(st?.drawSnap);
+      root.append(
+        button('⏱ ' + speedLabel, () => input('cycleSpeed', 0)),
+        button(snapOn ? '🧲 吸附:开' : '🧲 吸附:关', () => input('toggleSnap', 0), snapOn)
+      );
+    }
+    root.append(
       button('✨ 预设', () => input('preset', 0)),
       button('↩ 撤销', () => input('undo', 0)),
       button('🗑 清空', () => input('clear', 0))

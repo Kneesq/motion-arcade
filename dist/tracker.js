@@ -207,9 +207,9 @@ function acquireDetector(kind, rawCount, onStatus = () => {}, active = () => tru
           baseOptions,
           numHands: count,
           runningMode: 'VIDEO',
-          minHandDetectionConfidence: 0.45,
-          minHandPresenceConfidence: 0.45,
-          minTrackingConfidence: 0.45
+          minHandDetectionConfidence: 0.48,
+          minHandPresenceConfidence: 0.40,
+          minTrackingConfidence: 0.35
         });
       }
       return mod.PoseLandmarker.createFromOptions(files, {
@@ -1175,7 +1175,7 @@ export class MotionTracker {
           .filter(Boolean);
       };
       let previousVideoTime = -1, previousRun = -Infinity, previousCount = -1;
-      const minIntervalMs = handOnly ? 33 : 50;
+      const minIntervalMs = handOnly ? 16 : 50;
       const frame = now => {
         if (!active()) return;
         if (video.readyState >= 2 && video.videoWidth && video.currentTime !== previousVideoTime && now - previousRun >= minIntervalMs) {

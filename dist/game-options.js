@@ -36,6 +36,8 @@ function loadPreferences() {
   const airMusicMode = ['strings', 'drums', 'draw'].includes(saved?.airMusicMode) ? saved.airMusicMode : 'strings';
   const airMusicScale = ['strings7', 'strings8', 'strings10', 'pentatonic', 'major', 'chromatic'].includes(saved?.airMusicScale) ? saved.airMusicScale : 'strings8';
   const airMusicTimbre = ['harp', 'guitar', 'synth'].includes(saved?.airMusicTimbre) ? saved.airMusicTimbre : 'harp';
+  const airMusicDrawSpeed = ['slow', 'normal', 'fast'].includes(saved?.airMusicDrawSpeed) ? saved.airMusicDrawSpeed : 'normal';
+  const airMusicDrawSnap = saved?.airMusicDrawSnap === true;
   return {
     skin,
     colorChallenge: saved?.colorChallenge === true,
@@ -54,6 +56,8 @@ function loadPreferences() {
     airMusicMode,
     airMusicScale,
     airMusicTimbre,
+    airMusicDrawSpeed,
+    airMusicDrawSnap,
     bgm
   };
 }
@@ -220,6 +224,21 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
         <button type="button" data-choice="synth">电子合成</button>
       </div>
     </fieldset>
+    <fieldset data-setting="airMusicDrawSpeed">
+      <legend>旋律画线扫线速度（从左到右一圈）</legend>
+      <div class="segments">
+        <button type="button" data-choice="slow">慢 8s</button>
+        <button type="button" data-choice="normal">中 6s（推荐）</button>
+        <button type="button" data-choice="fast">快 4s</button>
+      </div>
+    </fieldset>
+    <fieldset data-setting="airMusicDrawSnap">
+      <legend>旋律画线音轨吸附（更易画出准确音高）</legend>
+      <div class="segments">
+        <button type="button" data-choice="false">关闭（完全自由曲线）</button>
+        <button type="button" data-choice="true">开启（轻吸至 10 弦中心）</button>
+      </div>
+    </fieldset>
     <fieldset data-setting="bgm">
       <legend>背景音乐</legend>
       <div class="segments go-bgm-modes">
@@ -315,7 +334,9 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
     const button = event.target.closest('button[data-choice]');
     if (!button) return;
     const key = button.closest('fieldset').dataset.setting;
-    preferences[key] = key === 'colorChallenge' ? button.dataset.choice === 'true' : button.dataset.choice;
+    preferences[key] = (key === 'colorChallenge' || key === 'airMusicDrawSnap')
+      ? button.dataset.choice === 'true'
+      : button.dataset.choice;
     saveAndRefresh();
     onOptionChange?.(key, preferences[key]);
     if (key === 'bgm') {
@@ -405,6 +426,8 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
       airMusicMode: preferences.airMusicMode,
       airMusicScale: preferences.airMusicScale,
       airMusicTimbre: preferences.airMusicTimbre,
+      airMusicDrawSpeed: preferences.airMusicDrawSpeed,
+      airMusicDrawSnap: preferences.airMusicDrawSnap,
       bgm: preferences.bgm
     };
   }
@@ -440,6 +463,8 @@ export function mountGameOptions(container, {onOptionChange} = {}) {
     root.querySelector('[data-setting=airMusicMode]').hidden = !airMusic;
     root.querySelector('[data-setting=airMusicScale]').hidden = !airMusic;
     root.querySelector('[data-setting=airMusicTimbre]').hidden = !airMusic;
+    root.querySelector('[data-setting=airMusicDrawSpeed]').hidden = !airMusic || preferences.airMusicMode !== 'draw';
+    root.querySelector('[data-setting=airMusicDrawSnap]').hidden = !airMusic || preferences.airMusicMode !== 'draw';
     if (hangHistoryWrap) hangHistoryWrap.hidden = !hang;
     if (hang) renderHangHistoryPreview();
     root.querySelector('[data-setting=bgm]').hidden = !balloon && !runner && !duel && !adventure && !smallMagic && !fishing && !swing && !dodgex && !hang;

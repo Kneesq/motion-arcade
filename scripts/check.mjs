@@ -1778,25 +1778,27 @@ check('Air Music (空气音乐): strict pinch, 0.5s hold, length->pitch, pluck, 
 
   // Single hand thumb+index pinch draws immediately (no 0.5s wait, no 2 hands required!)
   // Draw a top stroke near y=0.12 (C5) across x=0.25..0.38
-  airMusicMod.airMusicGame.update({dt: 0.02, cameraVisible: true, hands: [makeHand(0.25, 0.15, true, 'Right')]});
-  airMusicMod.airMusicGame.update({dt: 0.02, cameraVisible: true, hands: [makeHand(0.32, 0.15, true, 'Right')]});
-  airMusicMod.airMusicGame.update({dt: 0.02, cameraVisible: true, hands: [makeHand(0.38, 0.15, true, 'Right')]});
-  // Release fingers -> stroke finalized
-  airMusicMod.airMusicGame.update({dt: 0.02, cameraVisible: true, hands: [makeHand(0.38, 0.15, false, 'Right')]});
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.02, cameraVisible: true, hands: [makeHand(0.25, 0.15, true, 'Right')]});
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.02, cameraVisible: true, hands: [makeHand(0.32, 0.15, true, 'Right')]});
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.02, cameraVisible: true, hands: [makeHand(0.38, 0.15, true, 'Right')]});
+  // Explicit open release >= DRAW_RELEASE_GRACE_SEC (0.14s) -> stroke finalized cleanly!
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.08, cameraVisible: true, hands: [makeHand(0.38, 0.15, false, 'Right')]});
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.08, cameraVisible: true, hands: [makeHand(0.38, 0.15, false, 'Right')]});
   assert.equal(dst.strokes.length, 1, 'single-hand pinch must draw a freehand stroke immediately');
   assert.ok(dst.strokes[0].points.length >= 3);
 
   // Draw a bottom stroke near y=0.88 (G3) across x=0.55..0.68
-  airMusicMod.airMusicGame.update({dt: 0.02, cameraVisible: true, hands: [makeHand(0.55, 0.90, true, 'Right')]});
-  airMusicMod.airMusicGame.update({dt: 0.02, cameraVisible: true, hands: [makeHand(0.68, 0.90, true, 'Right')]});
-  airMusicMod.airMusicGame.update({dt: 0.02, cameraVisible: true, hands: [makeHand(0.68, 0.90, false, 'Right')]});
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.02, cameraVisible: true, hands: [makeHand(0.55, 0.90, true, 'Right')]});
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.02, cameraVisible: true, hands: [makeHand(0.68, 0.90, true, 'Right')]});
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.08, cameraVisible: true, hands: [makeHand(0.68, 0.90, false, 'Right')]});
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.08, cameraVisible: true, hands: [makeHand(0.68, 0.90, false, 'Right')]});
   assert.equal(dst.strokes.length, 2);
 
   // Advance playhead across the whole screen (6s loop) -> must play top stroke (C5) then bottom stroke (G3)!
   const notesTriggered = [];
   let prevCount = dst.noteCount;
   for (let i = 0; i < 65; i++) {
-    airMusicMod.airMusicGame.update({dt: 0.1, cameraVisible: true, hands: []});
+    airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.1, cameraVisible: true, hands: []});
     if (dst.noteCount > prevCount) {
       notesTriggered.push(dst.lastDrawNote);
       prevCount = dst.noteCount;
@@ -1806,8 +1808,8 @@ check('Air Music (空气音乐): strict pinch, 0.5s hold, length->pitch, pluck, 
   assert.ok(notesTriggered.includes('G3'), `playhead sweeping bottom stroke must trigger G3 (got ${notesTriggered.join(',')})`);
 
   // Two-palm merge clears all drawn strokes!
-  airMusicMod.airMusicGame.update({dt: 0.1, cameraVisible: true, hands: [makeHand(0.48, 0.50, false, 'Left'), makeHand(0.52, 0.50, false, 'Right')]});
-  airMusicMod.airMusicGame.update({dt: 0.1, cameraVisible: true, hands: [makeHand(0.48, 0.50, false, 'Left'), makeHand(0.52, 0.50, false, 'Right')]});
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.1, cameraVisible: true, hands: [makeHand(0.48, 0.50, false, 'Left'), makeHand(0.52, 0.50, false, 'Right')]});
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.1, cameraVisible: true, hands: [makeHand(0.48, 0.50, false, 'Left'), makeHand(0.52, 0.50, false, 'Right')]});
   assert.equal(dst.strokes.length, 0, 'merging both open palms must clear all drawn strokes');
 
   // Preset, undo, demo pointer draw, clear in Draw mode
@@ -1822,6 +1824,92 @@ check('Air Music (空气音乐): strict pinch, 0.5s hold, length->pitch, pluck, 
   assert.equal(dst.strokes.length, beforeUndoDraw, 'demo pointer drag must add a drawn stroke');
   airMusicMod.airMusicGame.action(0, 'clear');
   assert.equal(dst.strokes.length, 0);
+
+  // 8. Smoothness, Aspect-Ratio Rotation Immunity, One-Euro Filter, Dropout Bridge, Speed & Lane-Snap!
+  const trackerSrc = fs.readFileSync(path.join(distDir, 'tracker.js'), 'utf8');
+  assert.ok(trackerSrc.includes('const minIntervalMs = handOnly ? 16 : 50'), 'tracker.js must run handOnly at 60fps (16ms interval)');
+  assert.ok(optsSrc.includes('airMusicDrawSpeed') && optsSrc.includes('airMusicDrawSnap'), 'game-options.js must expose Mode 3 speed & snap preferences');
+
+  // 8a. One-Euro Filter deadzone & fast sweep tracking
+  const euro = airMusicMod.createOneEuroFilter2D();
+  const p0 = euro.filter(0.500, 0.500, 0.016);
+  const pJitter = euro.filter(0.501, 0.5005, 0.016);
+  assert.equal(pJitter.x, p0.x, 'One-Euro deadzone must suppress tiny camera micro-jitter');
+  assert.equal(pJitter.y, p0.y);
+  let pFast = pJitter;
+  for (let i = 1; i <= 5; i++) pFast = euro.filter(0.50 + i * 0.06, 0.50, 0.016);
+  assert.ok(pFast.x > 0.72, `One-Euro filter must track rapid sweeps responsively (got ${pFast.x})`);
+
+  // 8b. Aspect-corrected pinch stays locked under 16:9 & 9:16 + foreshortened rotated hand
+  const rotated169 = airMusicMod.detectHandPinch(makeHand(0.4, 0.5, false, 'Right', {rotated: true}), true, true, {aspect: 16 / 9, lockedRefScale: 0.12});
+  const rotated916 = airMusicMod.detectHandPinch(makeHand(0.4, 0.5, false, 'Right', {rotated: true}), true, true, {aspect: 9 / 16, lockedRefScale: 0.12});
+  assert.equal(rotated169.pinched, true, '16:9 rotated hand with lockedRefScale must stay pinched');
+  assert.equal(rotated916.pinched, true, '9:16 rotated hand with lockedRefScale must stay pinched');
+
+  // 8c. Mode 3 single continuous stroke survives finger rotation + brief <0.14s open flicker + brief <0.30s hand dropout!
+  airMusicMod.airMusicGame.start({airMusicMode: 'draw', airMusicDrawSpeed: 'normal', airMusicDrawSnap: false, airMusicTimbre: 'harp'});
+  const sst = airMusicMod.airMusicGame._stateForTest;
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.02, cameraVisible: true, hands: [makeHand(0.20, 0.35, true, 'Right')]});
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.02, cameraVisible: true, hands: [makeHand(0.30, 0.36, true, 'Right')]});
+  // Rotate wrist/fingers mid-stroke
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.02, cameraVisible: true, hands: [makeHand(0.40, 0.37, false, 'Right', {rotated: true})]});
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.02, cameraVisible: true, hands: [makeHand(0.48, 0.38, false, 'Right', {rotated: true})]});
+  const ptsBeforeFlicker = sst.strokes[0].points.length;
+  // Brief 2-frame (<0.14s) open-hand glitch -> must NOT end stroke AND must pause appending (no tail hook!)
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.05, cameraVisible: true, hands: [makeHand(0.50, 0.55, false, 'Right')]});
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.05, cameraVisible: true, hands: [makeHand(0.51, 0.60, false, 'Right')]});
+  assert.equal(sst.strokes.length, 1, 'brief <0.14s open flicker must keep active stroke unbroken');
+  assert.equal(sst.strokes[0].points.length, ptsBeforeFlicker, 'release debounce must pause point appending so no tail-hook spikes appear');
+  assert.ok(sst.trackedHands[0].drawStroke != null, 'stroke must remain actively attached during <0.14s flicker');
+  // Resume pinched
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.02, cameraVisible: true, hands: [makeHand(0.56, 0.39, true, 'Right')]});
+  // Brief 3-frame (<0.30s) complete hand tracking dropout -> pendingDrawStrokes bridges seamlessly!
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.06, cameraVisible: true, hands: []});
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.06, cameraVisible: true, hands: []});
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.06, cameraVisible: true, hands: []});
+  assert.equal(sst.pendingDrawStrokes.length, 1, 'hand dropout <0.30s must hold stroke in pendingDrawStrokes bridge');
+  // Hand reappears nearby -> seamlessly continues THE EXACT SAME stroke!
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.02, cameraVisible: true, hands: [makeHand(0.66, 0.40, true, 'Right')]});
+  assert.equal(sst.pendingDrawStrokes.length, 0, 'reappearing hand must reclaim bridged stroke');
+  assert.equal(sst.strokes.length, 1, 'bridged hand dropout must NOT fragment stroke into 2 pieces');
+  // Explicit release >= 0.14s cleanly finishes the single stroke
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.08, cameraVisible: true, hands: [makeHand(0.66, 0.40, false, 'Right')]});
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.08, cameraVisible: true, hands: [makeHand(0.66, 0.40, false, 'Right')]});
+  assert.equal(sst.trackedHands[0].drawStroke, null, 'explicit release >= 0.14s must finalize draw stroke');
+  assert.equal(sst.strokes.length, 1);
+
+  // 8d. Mode 3 Speed Cycle (6s -> 4s -> 8s -> 6s) & Gentle Lane-Snap
+  assert.equal(sst.drawSpeed, 'normal');
+  const x0 = sst.playheadX;
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.1, cameraVisible: false});
+  const dxNormal = (sst.playheadX - x0 + 1) % 1;
+  airMusicMod.airMusicGame.action(0, 'cycleSpeed');
+  assert.equal(sst.drawSpeed, 'fast');
+  const x1 = sst.playheadX;
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.1, cameraVisible: false});
+  const dxFast = (sst.playheadX - x1 + 1) % 1;
+  assert.ok(dxFast > dxNormal * 1.3, 'fast (4s) playhead must move significantly faster than normal (6s)');
+  airMusicMod.airMusicGame.action(0, 'cycleSpeed');
+  assert.equal(sst.drawSpeed, 'slow');
+  const x2 = sst.playheadX;
+  airMusicMod.airMusicGame.update({w: 1280, h: 720, dt: 0.1, cameraVisible: false});
+  const dxSlow = (sst.playheadX - x2 + 1) % 1;
+  assert.ok(dxSlow < dxNormal * 0.85, 'slow (8s) playhead must move slower than normal (6s)');
+
+  // Gentle lane-snap pulls off-center drawing Y toward exact rowCenterY!
+  airMusicMod.airMusicGame.action(0, 'clear');
+  airMusicMod.airMusicGame.action(0, 'toggleSnap');
+  assert.equal(sst.drawSnap, true);
+  const row3Center = 0.08 + ((3 + 0.5) / 10) * 0.82; // 0.367
+  const offCenterY = row3Center + 0.025;
+  airMusicMod.airMusicGame.pointer(0.25, offCenterY, 0, true, false);
+  airMusicMod.airMusicGame.pointer(0.45, offCenterY, 0, false, false);
+  airMusicMod.airMusicGame.pointer(0.45, offCenterY, 0, false, true);
+  assert.equal(sst.strokes.length, 1);
+  const snappedY = sst.strokes[0].points[0].y;
+  assert.ok(Math.abs(snappedY - row3Center) < Math.abs(offCenterY - row3Center) * 0.5, `lane snap must gently pull Y toward lane center (raw=${offCenterY.toFixed(4)}, snapped=${snappedY.toFixed(4)}, center=${row3Center.toFixed(4)})`);
+  airMusicMod.airMusicGame.action(0, 'toggleSnap');
+  assert.equal(sst.drawSnap, false);
 
   airMusicMod.airMusicGame.stop();
 });
