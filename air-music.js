@@ -12,11 +12,19 @@ import {getSharedAudioContext, enablePlaybackAudioSession, gameAudio} from './so
 const TAU = Math.PI * 2;
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const dist2 = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+// Aspect-corrected isotropic distance so 16:9 landscape & 9:16 portrait hands stay 100% rotation-invariant!
+const distA = (ax, ay, bx, by, aspect = 1) => Math.hypot((ax - bx) * aspect, ay - by);
 
 export const AIR_MUSIC_MODES = {
   STRINGS: 'strings',
   DRUMS: 'drums',
   DRAW: 'draw'
+};
+
+export const DRAW_SPEED_PRESETS = {
+  slow: {sec: 8.0, label: '慢 8s'},
+  normal: {sec: 6.0, label: '中 6s'},
+  fast: {sec: 4.0, label: '快 4s'}
 };
 
 // Exact vertical zone boundary: Top 1/3 = Cymbals (碟), Bottom 2/3 = Drums (鼓)
@@ -35,15 +43,66 @@ export const HAND_CONNECTIONS = [
 const MAX_STRINGS = 12;
 const MAX_PADS = 12;
 const MAX_STROKES = 28;
-const DRAW_LOOP_SEC = 6.0; // Playhead glides steadily left -> right every 6 seconds
 const MIN_STRETCH_DIST = 0.075;
-// Strict 3D thumb[4]+index[8] touching thresholds so relaxed/angled fingers never false-trigger
+// Strict 3D thumb[4]+index[8] touching thresholds + rotation-proof release confirmation
 export const PINCH_HOLD_SEC = 0.5;
-export const PINCH_ON_RATIO = 0.25;
-export const PINCH_OFF_RATIO = 0.55;
+export const PINCH_ON_RATIO = 0.30;
+export const PINCH_OFF_RATIO = 0.56;
 export const RELEASE_CONFIRM_SEC = 0.08;
+export const DRAW_RELEASE_GRACE_SEC = 0.14;
+export const DRAW_MISSING_GRACE_SEC = 0.30;
 const STRETCH_MISSING_GRACE_SEC = 0.28;
 const CLAP_COOLDOWN_SEC = 0.9;
+
+/**
+ * Lightweight 2D One-Euro adaptive low-pass filter:
+ * - Silky steady with zero micro-jitter when aiming or drawing slowly
+ * - Near-zero latency when sweeping rapidly across the screen
+ */
+export function createOneEuroFilter2D({minCutoff = 1.8, beta = 20.0, dCutoff = 1.0, deadzone = 0.0022} = {}) {
+  let xPrev = null, yPrev = null;
+  let dxPrev = 0, dyPrev = 0;
+
+  const alpha = (cutoff, dt) => {
+    const r = TAU * cutoff * dt;
+    return r / (r + 1);
+  };
+
+  return {
+    reset() {
+      xPrev = null;
+      yPrev = null;
+      dxPrev = 0;
+      dyPrev = 0;
+    },
+    filter(x, y, dt = 0.016) {
+      const safeDt = clamp(Number(dt) || 0.016, 0.004, 0.12);
+      if (xPrev == null || yPrev == null) {
+        xPrev = x;
+        yPrev = y;
+        dxPrev = 0;
+        dyPrev = 0;
+        return {x, y};
+      }
+      const rawDx = x - xPrev;
+      const rawDy = y - yPrev;
+      if (Math.hypot(rawDx, rawDy) < deadzone) {
+        return {x: xPrev, y: yPrev};
+      }
+      const aD = alpha(dCutoff, safeDt);
+      const edx = dxPrev + aD * (rawDx / safeDt - dxPrev);
+      const edy = dyPrev + aD * (rawDy / safeDt - dyPrev);
+      dxPrev = edx;
+      dyPrev = edy;
+      const speed = Math.hypot(edx, edy);
+      const cutoff = minCutoff + beta * speed;
+      const a = alpha(cutoff, safeDt);
+      xPrev = xPrev + a * rawDx;
+      yPrev = yPrev + a * rawDy;
+      return {x: xPrev, y: yPrev};
+    }
+  };
+}
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 export const AIR_MUSIC_STRING_SETS = {
@@ -218,60 +277,67 @@ export function classifyPercussionBySize(zone, diameter) {
 }
 
 /**
- * Strict 3D scale-invariant Thumb tip (4) + Index tip (8) pinch detector with rotation-proof release.
- * - Engage (!prevPinched): strict 3D tip touching check (rejects loose/angled phantom pinches).
- * - Hold/Release (prevPinched): ignores monocular z jitter from palm rotation and inspects BOTH
- *   the fingertips (4, 8) AND the trailing thumb/index bones (3—4 vs 6—7—8). Only declares released
- *   when tips and trailing finger lines open widely apart!
+ * Aspect-ratio isotropic 3D scale-invariant Thumb tip (4) + Index tip (8) pinch detector with rotation-proof release.
+ * - Engage (!prevPinched): strict aspect-corrected 3D touching + trailing-bone proximity check.
+ * - Hold/Release (prevPinched): ignores monocular z jitter, protects against palm foreshortening via lockedRefScale,
+ *   and inspects BOTH fingertips (4, 8) AND trailing thumb/index bones (3—4 vs 6—7—8). Rotating fingers or wrist
+ *   NEVER falsely cuts a stroke or stretch!
  */
-export function detectHandPinch(hand, prevPinched = false, activeStretch = false) {
+export function detectHandPinch(hand, prevPinched = false, activeHold = false, opts = {}) {
   const lm = hand?.landmarks;
   if (!Array.isArray(lm) || lm.length < 21) {
-    return {pinched: false, explicitlyReleased: true, point: null, ratio: 99, segRatio: 99};
+    return {pinched: false, explicitlyReleased: true, point: null, ratio: 99, segRatio: 99, refScale: 0};
   }
+  const aspect = clamp(Number(opts?.aspect) || 1, 0.45, 2.5);
   const thumb = lm[4];
   const index = lm[8];
-  const rawPalm = Number(hand.palmScale) || dist2(lm[0].x, lm[0].y, lm[9].x, lm[9].y);
-  const palmWidth = dist2(lm[5].x, lm[5].y, lm[17].x, lm[17].y);
-  const palmScale = Math.max(rawPalm, palmWidth * 1.12);
+  const rawPalmA = distA(lm[0].x, lm[0].y, lm[9].x, lm[9].y, aspect);
+  const palmWidthA = distA(lm[5].x, lm[5].y, lm[17].x, lm[17].y, aspect);
+  const fallbackScale = Number(hand.palmScale) || 0;
+  const palmScale = Math.max(rawPalmA, palmWidthA * 1.12, fallbackScale * (aspect >= 1 ? 1 : aspect));
   if (!Number.isFinite(palmScale) || palmScale < 0.04) {
-    return {pinched: false, explicitlyReleased: true, point: null, ratio: 99, segRatio: 99};
+    return {pinched: false, explicitlyReleased: true, point: null, ratio: 99, segRatio: 99, refScale: 0};
   }
 
-  // Rotation-stable reference length combining palm + thumb/index chains so palm tilt doesn't shrink scale
-  const thumbChain = dist2(lm[2].x, lm[2].y, lm[3].x, lm[3].y) + dist2(lm[3].x, lm[3].y, lm[4].x, lm[4].y);
-  const indexChain = dist2(lm[5].x, lm[5].y, lm[6].x, lm[6].y) + dist2(lm[6].x, lm[6].y, lm[7].x, lm[7].y) + dist2(lm[7].x, lm[7].y, lm[8].x, lm[8].y);
+  // Rotation-stable reference length combining palm + thumb/index chains + locked pre-rotation scale
+  const thumbChain = distA(lm[2].x, lm[2].y, lm[3].x, lm[3].y, aspect) + distA(lm[3].x, lm[3].y, lm[4].x, lm[4].y, aspect);
+  const indexChain = distA(lm[5].x, lm[5].y, lm[6].x, lm[6].y, aspect) + distA(lm[6].x, lm[6].y, lm[7].x, lm[7].y, aspect) + distA(lm[7].x, lm[7].y, lm[8].x, lm[8].y, aspect);
   const boneRef = Math.max(palmScale, thumbChain * 0.85, indexChain * 0.72);
+  const lockedRef = Number(opts?.lockedRefScale) || 0;
+  const effectiveRef = prevPinched ? Math.max(boneRef, lockedRef * 0.82) : boneRef;
 
-  const dx = thumb.x - index.x;
+  const dxA = (thumb.x - index.x) * aspect;
   const dy = thumb.y - index.y;
-  const dz = (Number.isFinite(thumb.z) && Number.isFinite(index.z)) ? Math.abs(thumb.z - index.z) : 0;
-  const d2 = Math.hypot(dx, dy);
-  const d3 = Math.hypot(dx, dy, dz * 0.75);
+  const dz = (Number.isFinite(thumb.z) && Number.isFinite(index.z)) ? Math.abs(thumb.z - index.z) * aspect : 0;
+  const d2 = Math.hypot(dxA, dy);
+  const d3 = Math.hypot(dxA, dy, dz * 0.75);
   const ratio = d3 / palmScale;
   const ratio2d = d2 / palmScale;
   const zRatio = dz / palmScale;
 
   // Trailing finger segments behind the tips: thumb [3—4] vs index [7—8] and [6—7] (。—。—)
-  const tipRatio = d2 / boneRef;
-  const jointRatio = dist2(lm[3].x, lm[3].y, lm[7].x, lm[7].y) / boneRef;
-  const seg34_78 = segmentToSegmentDist(lm[3].x, lm[3].y, lm[4].x, lm[4].y, lm[7].x, lm[7].y, lm[8].x, lm[8].y);
-  const seg34_67 = segmentToSegmentDist(lm[3].x, lm[3].y, lm[4].x, lm[4].y, lm[6].x, lm[6].y, lm[7].x, lm[7].y);
-  const segRatio = Math.min(seg34_78, seg34_67) / boneRef;
+  const tipRatio = d2 / effectiveRef;
+  const jointRatio = distA(lm[3].x, lm[3].y, lm[7].x, lm[7].y, aspect) / effectiveRef;
+  const seg34_78 = segmentToSegmentDistA(lm[3].x, lm[3].y, lm[4].x, lm[4].y, lm[7].x, lm[7].y, lm[8].x, lm[8].y, aspect);
+  const seg34_67 = segmentToSegmentDistA(lm[3].x, lm[3].y, lm[4].x, lm[4].y, lm[6].x, lm[6].y, lm[7].x, lm[7].y, aspect);
+  const segRatio = Math.min(seg34_78, seg34_67) / effectiveRef;
+  const knuckleDist = distA(lm[3].x, lm[3].y, lm[6].x, lm[6].y, aspect);
+  // Closed "O" pinch loop check: tips are closer together than the knuckles right behind them
+  const closedLoop = knuckleDist > 0.015 && d2 <= knuckleDist * 0.92 && tipRatio < 0.72;
 
   const point = {x: (thumb.x + index.x) * 0.5, y: (thumb.y + index.y) * 0.5};
 
   if (!prevPinched) {
-    // Strict 3D engage: thumb tip & index tip MUST physically touch
-    const pinched = ratio < PINCH_ON_RATIO && ratio2d < 0.24 && zRatio < 0.22;
-    return {pinched, explicitlyReleased: !pinched, point, ratio, tipRatio, segRatio, jointRatio};
+    // Engage: aspect-corrected 3D touching + trailing bone closeness (rejects loose/open & angled z-separation)
+    const pinched = ratio < PINCH_ON_RATIO && ratio2d < 0.28 && zRatio < 0.34 && (segRatio < 0.26 || ratio2d < 0.22);
+    return {pinched, explicitlyReleased: !pinched, point, ratio, tipRatio, segRatio, jointRatio, refScale: effectiveRef};
   }
 
   // Already pinched: ignore monocular z rotation jitter & require BOTH tips AND trailing bones to open wide!
-  const tipsWide = tipRatio >= (activeStretch ? PINCH_OFF_RATIO : 0.42);
-  const bonesWide = segRatio >= (activeStretch ? 0.34 : 0.26) && jointRatio >= (activeStretch ? 0.42 : 0.32);
-  const superWide = tipRatio >= (activeStretch ? 0.78 : 0.58);
-  const explicitlyReleased = (tipsWide && bonesWide) || superWide;
+  const tipsWide = tipRatio >= (activeHold ? PINCH_OFF_RATIO : 0.44);
+  const bonesWide = segRatio >= (activeHold ? 0.34 : 0.26) && jointRatio >= (activeHold ? 0.42 : 0.32);
+  const superWide = tipRatio >= (activeHold ? 0.82 : 0.60);
+  const explicitlyReleased = !closedLoop && ((tipsWide && bonesWide) || superWide);
   return {
     pinched: !explicitlyReleased,
     explicitlyReleased,
@@ -279,15 +345,16 @@ export function detectHandPinch(hand, prevPinched = false, activeStretch = false
     ratio: tipRatio,
     tipRatio,
     segRatio,
-    jointRatio
+    jointRatio,
+    refScale: effectiveRef
   };
 }
 
 /**
  * Check if all 4 required fingertips — Left thumb(4), Left index(8), Right thumb(4), Right index(8) —
- * are gathered tightly together at one shared spot.
+ * are gathered tightly together at one shared spot (aspect-corrected).
  */
-export function detectFourPointCluster(h0, h1) {
+export function detectFourPointCluster(h0, h1, aspect = 1) {
   if (!h0 || !h1 || !h0.pinched || !h1.pinched) {
     return {together: false, center: null, spread: 99, maxRad: 99};
   }
@@ -296,8 +363,9 @@ export function detectFourPointCluster(h0, h1) {
   if (!Array.isArray(lm0) || lm0.length < 21 || !Array.isArray(lm1) || lm1.length < 21) {
     return {together: false, center: null, spread: 99, maxRad: 99};
   }
-  const s0 = Math.max(0.04, Number(h0.hand?.palmScale) || dist2(lm0[0].x, lm0[0].y, lm0[9].x, lm0[9].y));
-  const s1 = Math.max(0.04, Number(h1.hand?.palmScale) || dist2(lm1[0].x, lm1[0].y, lm1[9].x, lm1[9].y));
+  const asp = clamp(Number(aspect) || 1, 0.45, 2.5);
+  const s0 = Math.max(0.04, distA(lm0[0].x, lm0[0].y, lm0[9].x, lm0[9].y, asp), Number(h0.hand?.palmScale) || 0);
+  const s1 = Math.max(0.04, distA(lm1[0].x, lm1[0].y, lm1[9].x, lm1[9].y, asp), Number(h1.hand?.palmScale) || 0);
   const avgScale = (s0 + s1) * 0.5;
 
   const pts = [lm0[4], lm0[8], lm1[4], lm1[8]];
@@ -305,32 +373,33 @@ export function detectFourPointCluster(h0, h1) {
   const cy = (pts[0].y + pts[1].y + pts[2].y + pts[3].y) * 0.25;
   let maxRad = 0;
   for (const p of pts) {
-    const d = dist2(p.x, p.y, cx, cy);
+    const d = distA(p.x, p.y, cx, cy, asp);
     if (d > maxRad) maxRad = d;
   }
-  const pinchDist = dist2(h0.pinchPoint.x, h0.pinchPoint.y, h1.pinchPoint.x, h1.pinchPoint.y);
-  const maxPinchDist = Math.max(0.11, avgScale * 1.15);
-  const maxClusterRad = Math.max(0.08, avgScale * 0.85);
+  const pinchDist = distA(h0.pinchPoint.x, h0.pinchPoint.y, h1.pinchPoint.x, h1.pinchPoint.y, asp);
+  const maxPinchDist = Math.max(0.11, avgScale * 1.18);
+  const maxClusterRad = Math.max(0.08, avgScale * 0.88);
   const together = pinchDist <= maxPinchDist && maxRad <= maxClusterRad;
   return {together, center: {x: cx, y: cy}, spread: pinchDist, maxRad};
 }
 
 /**
- * Pure helper evaluating whether two open palms are merged/clapped together (双掌合并).
+ * Pure helper evaluating whether two open palms are merged/clapped together (双掌合并, aspect-corrected).
  */
-export function detectPalmClap(h0, h1) {
+export function detectPalmClap(h0, h1, aspect = 1) {
   if (!h0 || !h1) return {clapping: false, separated: false, palmDist: 99, mid: null};
+  const asp = clamp(Number(aspect) || 1, 0.45, 2.5);
   const lm0 = h0.hand?.landmarks;
   const lm1 = h1.hand?.landmarks;
-  const s0 = Math.max(0.04, Number(h0.hand?.palmScale) || 0.08);
-  const s1 = Math.max(0.04, Number(h1.hand?.palmScale) || 0.08);
+  const s0 = Math.max(0.04, lm0?.[0] && lm0?.[9] ? distA(lm0[0].x, lm0[0].y, lm0[9].x, lm0[9].y, asp) : (Number(h0.hand?.palmScale) || 0.08));
+  const s1 = Math.max(0.04, lm1?.[0] && lm1?.[9] ? distA(lm1[0].x, lm1[0].y, lm1[9].x, lm1[9].y, asp) : (Number(h1.hand?.palmScale) || 0.08));
   const avgScale = (s0 + s1) * 0.5;
-  const palmDist = dist2(h0.palm.x, h0.palm.y, h1.palm.x, h1.palm.y);
+  const palmDist = distA(h0.palm.x, h0.palm.y, h1.palm.x, h1.palm.y, asp);
   const midKnuckleDist = (lm0?.[9] && lm1?.[9])
-    ? dist2(lm0[9].x, lm0[9].y, lm1[9].x, lm1[9].y)
+    ? distA(lm0[9].x, lm0[9].y, lm1[9].x, lm1[9].y, asp)
     : palmDist;
   const wristDist = (lm0?.[0] && lm1?.[0])
-    ? dist2(lm0[0].x, lm0[0].y, lm1[0].x, lm1[0].y)
+    ? distA(lm0[0].x, lm0[0].y, lm1[0].x, lm1[0].y, asp)
     : palmDist;
   const effectiveDist = Math.min(palmDist, midKnuckleDist);
   const mid = {x: (h0.palm.x + h1.palm.x) * 0.5, y: (h0.palm.y + h1.palm.y) * 0.5};
@@ -364,13 +433,14 @@ function pointToSegmentDist(px, py, ax, ay, bx, by) {
   return {dist: Math.hypot(px - cx, py - cy), t, cx, cy};
 }
 
-function segmentToSegmentDist(ax, ay, bx, by, cx, cy, dx, dy) {
-  if (segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy)) return 0;
+function segmentToSegmentDistA(ax, ay, bx, by, cx, cy, dx, dy, aspect = 1) {
+  const aax = ax * aspect, bbx = bx * aspect, ccx = cx * aspect, ddx = dx * aspect;
+  if (segmentsIntersect(aax, ay, bbx, by, ccx, cy, ddx, dy)) return 0;
   return Math.min(
-    pointToSegmentDist(ax, ay, cx, cy, dx, dy).dist,
-    pointToSegmentDist(bx, by, cx, cy, dx, dy).dist,
-    pointToSegmentDist(cx, cy, ax, ay, bx, by).dist,
-    pointToSegmentDist(dx, dy, ax, ay, bx, by).dist
+    pointToSegmentDist(aax, ay, ccx, cy, ddx, dy).dist,
+    pointToSegmentDist(bbx, by, ccx, cy, ddx, dy).dist,
+    pointToSegmentDist(ccx, cy, aax, ay, bbx, by).dist,
+    pointToSegmentDist(ddx, dy, aax, ay, bbx, by).dist
   );
 }
 
@@ -601,14 +671,20 @@ function createState(options = {}) {
       : AIR_MUSIC_MODES.STRINGS;
   const scale = SCALES[options.airMusicScale] ? options.airMusicScale : 'strings8';
   const timbre = ['harp', 'guitar', 'synth'].includes(options.airMusicTimbre) ? options.airMusicTimbre : 'harp';
+  const drawSpeed = DRAW_SPEED_PRESETS[options.airMusicDrawSpeed] ? options.airMusicDrawSpeed : 'normal';
+  const drawSnap = options.airMusicDrawSnap === true || options.airMusicDrawSnap === 'true';
   return {
     mode,
     scale,
     timbre,
+    drawSpeed,
+    drawSnap,
+    aspect: 1,
     time: 0,
     strings: [],
     pads: [],
     strokes: [],            // Mode 3 (DRAW) freehand musical strokes
+    pendingDrawStrokes: [], // Brief dropout bridge so fast hand spin never fractures a stroke
     playheadX: 0,           // Mode 3 full-height vertical scan line x (0..1)
     rowFlash: new Array(10).fill(0),
     rowLastPlay: new Array(10).fill(-10),
@@ -771,10 +847,21 @@ function rowCenterY(row) {
   return 0.08 + ((row + 0.5) / 10) * 0.82;
 }
 
-function beginDrawStroke(x, y) {
+function applyDrawLaneSnap(y, prevRow = -1) {
+  const cy = clamp(y, 0.04, 0.96);
+  if (!g?.drawSnap) return cy;
+  const note = yToTenStringNote(cy);
+  // Gentle hysteresis when staying close to the previous lane so horizontal notes stay rock-steady
+  if (prevRow >= 0 && Math.abs(cy - rowCenterY(prevRow)) < 0.052) {
+    return cy * 0.15 + rowCenterY(prevRow) * 0.85;
+  }
+  return cy * 0.18 + rowCenterY(note.row) * 0.82;
+}
+
+function beginDrawStroke(x, y, useSnap = true) {
   if (!g) return null;
   const cx = clamp(x, 0.02, 0.98);
-  const cy = clamp(y, 0.04, 0.96);
+  const cy = useSnap ? applyDrawLaneSnap(y, -1) : clamp(y, 0.04, 0.96);
   const note = yToTenStringNote(cy);
   const stroke = {
     id: nextId++,
@@ -789,15 +876,15 @@ function beginDrawStroke(x, y) {
   return stroke;
 }
 
-function appendDrawPoint(stroke, x, y) {
+function appendDrawPoint(stroke, x, y, useSnap = true) {
   if (!stroke || !stroke.points.length) return;
-  const cx = clamp(x, 0.02, 0.98);
-  const cy = clamp(y, 0.04, 0.96);
   const last = stroke.points[stroke.points.length - 1];
-  if (dist2(last.x, last.y, cx, cy) < 0.011) return;
+  const cx = clamp(x, 0.02, 0.98);
+  const cy = useSnap ? applyDrawLaneSnap(y, last.row) : clamp(y, 0.04, 0.96);
+  if (dist2(last.x, last.y, cx, cy) < 0.0085) return;
   const note = yToTenStringNote(cy);
   stroke.points.push({x: cx, y: cy, ...note});
-  if (stroke.points.length > 180) stroke.points.shift();
+  if (stroke.points.length > 220) stroke.points.shift();
 }
 
 function finishDrawStroke(stroke) {
@@ -818,8 +905,9 @@ function updateDrawPlayhead(dt) {
     if (s.glow > 0) s.glow = Math.max(0, s.glow - dt * 2.8);
   }
 
+  const loopSec = DRAW_SPEED_PRESETS[g.drawSpeed]?.sec || 6.0;
   const prevX = g.playheadX;
-  const nextX = (prevX + dt / DRAW_LOOP_SEC) % 1;
+  const nextX = (prevX + dt / loopSec) % 1;
   const wrapped = nextX < prevX;
   if (wrapped) {
     for (const s of g.strokes) {
@@ -896,6 +984,12 @@ function applyPreset() {
   if (!g) return;
   if (g.mode === AIR_MUSIC_MODES.DRAW) {
     g.strokes = [];
+    g.pendingDrawStrokes = [];
+    g.demoDrawStroke = null;
+    for (const th of g.trackedHands || []) {
+      th.drawStroke = null;
+      th.drawReleaseTime = 0;
+    }
     // Musical 10-string starry melody (Twinkle motif + gentle cascading wave across C5..G3!)
     // Rows: 0=C5, 1=B4, 2=A4, 3=G4, 4=F4, 5=E4, 6=D4, 7=C4, 8=A3, 9=G3
     const motif = [
@@ -904,14 +998,14 @@ function applyPreset() {
     ];
     for (const [x, row] of motif) {
       const y = rowCenterY(row);
-      const st = beginDrawStroke(x - 0.022, y);
-      appendDrawPoint(st, x + 0.022, y);
+      const st = beginDrawStroke(x - 0.022, y, false);
+      appendDrawPoint(st, x + 0.022, y, false);
       finishDrawStroke(st);
     }
     // Add a graceful ascending arpeggio ribbon on top!
-    const ribbon = beginDrawStroke(0.12, rowCenterY(7));
+    const ribbon = beginDrawStroke(0.12, rowCenterY(7), false);
     for (let i = 1; i <= 7; i++) {
-      appendDrawPoint(ribbon, 0.12 + i * 0.055, rowCenterY(7 - i));
+      appendDrawPoint(ribbon, 0.12 + i * 0.055, rowCenterY(7 - i), false);
     }
     finishDrawStroke(ribbon);
     g.playheadX = 0;
@@ -988,7 +1082,11 @@ function triggerClapClear(mx = 0.5, my = 0.5) {
   g.pinchHoldTime = 0;
   g.pinchCharge = null;
   g.demoDrawStroke = null;
-  for (const th of g.trackedHands || []) th.drawStroke = null;
+  g.pendingDrawStrokes = [];
+  for (const th of g.trackedHands || []) {
+    th.drawStroke = null;
+    th.drawReleaseTime = 0;
+  }
   if (count === 0) return false;
 
   if (isStrings) {
@@ -1012,23 +1110,26 @@ function triggerClapClear(mx = 0.5, my = 0.5) {
   return true;
 }
 
-// Match incoming 1-2 hands to previous frame's tracked hands so velocity & pinch hysteresis stay stable
-function matchTrackedHands(hands, activeStretch = false) {
+// Match incoming 1-2 hands to previous frame's tracked hands so velocity, One-Euro filter, locked scale & active strokes stay rock-solid
+function matchTrackedHands(hands, activeStretch = false, dt = 0.016) {
   const prev = g.trackedHands || [];
   const used = new Set();
   const next = [];
+  const aspect = g.aspect || 1;
+  const isDraw = g.mode === AIR_MUSIC_MODES.DRAW;
+
   for (const hand of hands || []) {
     const pc = hand?.palmCenter || hand?.landmarks?.[9] || {x: 0.5, y: 0.5};
     // Filter out rare MediaPipe duplicate bounding box on the exact same hand
     if (next.length > 0 && hand?.handedness) {
       const dup = next.some(other =>
         other.hand?.handedness === hand.handedness &&
-        dist2(pc.x, pc.y, other.palm.x, other.palm.y) < 0.075
+        distA(pc.x, pc.y, other.palm.x, other.palm.y, aspect) < 0.075
       );
       if (dup) continue;
     }
 
-    let bestIdx = -1, bestDist = 0.48;
+    let bestIdx = -1, bestDist = 0.52;
     for (let i = 0; i < prev.length; i++) {
       if (used.has(i)) continue;
       const d = dist2(pc.x, pc.y, prev[i].palm.x, prev[i].palm.y);
@@ -1040,10 +1141,40 @@ function matchTrackedHands(hands, activeStretch = false) {
     const matched = bestIdx >= 0 ? prev[bestIdx] : null;
     if (bestIdx >= 0) used.add(bestIdx);
 
-    const prevDrawing = Boolean(matched?.drawStroke);
-    const pinch = detectHandPinch(hand, Boolean(matched?.pinched) || activeStretch, activeStretch || prevDrawing);
+    // If a drawing hand just reappeared after a brief rotation/motion-blur dropout (<0.30s), re-attach its stroke seamlessly!
+    let resumedPending = null;
+    if (!matched && isDraw && g.pendingDrawStrokes?.length > 0) {
+      let pIdx = -1, pBest = 0.34;
+      for (let i = 0; i < g.pendingDrawStrokes.length; i++) {
+        const pend = g.pendingDrawStrokes[i];
+        const sameHand = pend.handedness && hand?.handedness && pend.handedness === hand.handedness;
+        const d = dist2(pc.x, pc.y, pend.palmX, pend.palmY);
+        const effD = sameHand ? d * 0.72 : d;
+        if (effD < pBest) {
+          pBest = effD;
+          pIdx = i;
+        }
+      }
+      if (pIdx >= 0) {
+        resumedPending = g.pendingDrawStrokes.splice(pIdx, 1)[0];
+      }
+    }
+
+    const activeStroke = matched?.drawStroke || resumedPending?.stroke || null;
+    const prevPinched = Boolean(matched?.pinched || activeStroke || activeStretch);
+    const prevRefScale = matched?.lockedRefScale || resumedPending?.refScale || 0;
+    const pinch = detectHandPinch(hand, prevPinched, Boolean(activeStretch || activeStroke), {
+      aspect,
+      lockedRefScale: prevRefScale
+    });
+
     const idxTip = hand.landmarks?.[8] || hand.indexTip || pc;
     const midTip = hand.landmarks?.[12] || pc;
+    const rawPinchPt = pinch.point || {x: idxTip.x, y: idxTip.y};
+    const pinchFilter = matched?.pinchFilter || resumedPending?.filter || createOneEuroFilter2D();
+    const smoothPinchPt = pinchFilter.filter(rawPinchPt.x, rawPinchPt.y, dt);
+    const lockedRefScale = pinch.pinched ? Math.max(prevRefScale * 0.94, pinch.refScale || 0) : (pinch.refScale || 0);
+
     next.push({
       hand,
       palm: {x: pc.x, y: pc.y},
@@ -1054,17 +1185,37 @@ function matchTrackedHands(hands, activeStretch = false) {
       prevMiddleTip: matched ? matched.middleTip : {x: midTip.x, y: midTip.y},
       pinched: pinch.pinched,
       explicitlyReleased: pinch.explicitlyReleased,
-      pinchPoint: pinch.point || {x: idxTip.x, y: idxTip.y},
+      rawPinchPoint: rawPinchPt,
+      pinchPoint: smoothPinchPt,
+      pinchFilter,
+      lockedRefScale,
       pinchRatio: pinch.ratio,
       segRatio: pinch.segRatio,
-      drawStroke: matched ? matched.drawStroke : null,
+      drawStroke: activeStroke,
+      drawReleaseTime: matched ? (matched.drawReleaseTime || 0) : 0,
       insidePadIds: matched ? new Set(matched.insidePadIds) : new Set()
     });
   }
-  // Finalize any stroke whose hand left frame cleanly
+
+  // Any drawing hand that momentarily vanished due to wrist rotation/motion blur moves to pendingDrawStrokes (0.30s bridge!)
   for (let i = 0; i < prev.length; i++) {
-    if (!used.has(i) && prev[i].drawStroke) finishDrawStroke(prev[i].drawStroke);
+    if (!used.has(i) && prev[i].drawStroke) {
+      if (isDraw) {
+        g.pendingDrawStrokes.push({
+          stroke: prev[i].drawStroke,
+          handedness: prev[i].hand?.handedness || '',
+          palmX: prev[i].palm.x,
+          palmY: prev[i].palm.y,
+          age: 0,
+          filter: prev[i].pinchFilter,
+          refScale: prev[i].lockedRefScale
+        });
+      } else {
+        finishDrawStroke(prev[i].drawStroke);
+      }
+    }
   }
+
   g.trackedHands = next;
   return next;
 }
@@ -1072,14 +1223,28 @@ function matchTrackedHands(hands, activeStretch = false) {
 function updateHandsInteraction(hands, dt) {
   const safeDt = Math.max(0.012, dt || 0.016);
   const activeStretch = Boolean(g.stretch);
-  const tracked = matchTrackedHands(hands, activeStretch);
+  const aspect = g.aspect || 1;
+  const tracked = matchTrackedHands(hands, activeStretch, safeDt);
   const pinchedHands = tracked.filter(t => t.pinched);
 
-  // Mode 3 (DRAW / 旋律画线): any single hand (or both!) pinching thumb+index immediately draws freehand!
+  // Age & finalize any pending draw strokes whose hand stayed missing > DRAW_MISSING_GRACE_SEC (0.30s)
+  if (g.pendingDrawStrokes.length > 0) {
+    for (let i = g.pendingDrawStrokes.length - 1; i >= 0; i--) {
+      const pend = g.pendingDrawStrokes[i];
+      pend.age += dt;
+      if (pend.age >= DRAW_MISSING_GRACE_SEC || g.mode !== AIR_MUSIC_MODES.DRAW) {
+        finishDrawStroke(pend.stroke);
+        g.pendingDrawStrokes.splice(i, 1);
+      }
+    }
+  }
+
+  // Mode 3 (DRAW / 旋律画线): pinch thumb+index to draw silky continuous strokes (immune to finger/wrist rotation!)
   if (g.mode === AIR_MUSIC_MODES.DRAW) {
-    // Allow two-palm merge (双掌合并) to clear all drawn strokes when neither hand is pinching
-    if (tracked.length >= 2 && pinchedHands.length === 0) {
-      const clap = detectPalmClap(tracked[0], tracked[1]);
+    const anyDrawing = tracked.some(t => Boolean(t.drawStroke)) || g.pendingDrawStrokes.length > 0;
+    // Allow two-palm merge (双掌合并) to clear all drawn strokes when neither hand is pinching or drawing
+    if (tracked.length >= 2 && pinchedHands.length === 0 && !anyDrawing) {
+      const clap = detectPalmClap(tracked[0], tracked[1], aspect);
       const closingSpeed = g.prevTwoPalmDist != null ? (g.prevTwoPalmDist - clap.palmDist) / safeDt : 0;
       if (clap.clapping) {
         g.clapHoldTime += dt;
@@ -1103,15 +1268,23 @@ function updateHandsInteraction(hands, dt) {
     }
 
     for (const th of tracked) {
-      if (th.pinched) {
-        if (!th.drawStroke) {
-          th.drawStroke = beginDrawStroke(th.pinchPoint.x, th.pinchPoint.y);
+      if (th.drawStroke) {
+        if (!th.explicitlyReleased && th.pinched) {
+          // Still pinched (even while rotating wrist/fingers!) -> reset release timer & append smoothed point
+          th.drawReleaseTime = 0;
+          appendDrawPoint(th.drawStroke, th.pinchPoint.x, th.pinchPoint.y, true);
         } else {
-          appendDrawPoint(th.drawStroke, th.pinchPoint.x, th.pinchPoint.y);
+          // Pause appending during release confirmation so neither rotation glitches nor finger opening add hooks!
+          th.drawReleaseTime += dt;
+          if (th.drawReleaseTime >= DRAW_RELEASE_GRACE_SEC) {
+            finishDrawStroke(th.drawStroke);
+            th.drawStroke = null;
+            th.drawReleaseTime = 0;
+          }
         }
-      } else if (th.drawStroke) {
-        finishDrawStroke(th.drawStroke);
-        th.drawStroke = null;
+      } else if (th.pinched) {
+        th.drawReleaseTime = 0;
+        th.drawStroke = beginDrawStroke(th.pinchPoint.x, th.pinchPoint.y, true);
       }
     }
     return;
@@ -1123,7 +1296,7 @@ function updateHandsInteraction(hands, dt) {
       g.stretchMissingTime = 0;
       const anyExplicitlyReleased = tracked[0].explicitlyReleased || tracked[1].explicitlyReleased;
       if (!anyExplicitlyReleased && pinchedHands.length >= 2) {
-        // Both hands' thumb+index points & trailing bones (。—。—) are still closed -> keep pulling even through palm rotation!
+        // Both hands' thumb+index points & trailing bones (。—。—) are still closed -> keep pulling smoothly!
         g.stretchReleaseTime = 0;
         const a = pinchedHands[0].pinchPoint;
         const b = pinchedHands[1].pinchPoint;
@@ -1133,7 +1306,7 @@ function updateHandsInteraction(hands, dt) {
         g.prevClosingSpeed = 0;
         return;
       }
-      // At least one hand explicitly separated tips AND trailing finger bones -> confirm for RELEASE_CONFIRM_SEC (0.08s)
+      // At least one hand explicitly separated tips & trailing bones -> freeze endpoints during RELEASE_CONFIRM_SEC (0.08s) to prevent snap drift!
       g.stretchReleaseTime += dt;
       if (g.stretchReleaseTime < RELEASE_CONFIRM_SEC) {
         g.clapHoldTime = 0;
@@ -1166,7 +1339,7 @@ function updateHandsInteraction(hands, dt) {
   } else if (pinchedHands.length >= 2) {
     const a = pinchedHands[0].pinchPoint;
     const b = pinchedHands[1].pinchPoint;
-    const cluster = detectFourPointCluster(pinchedHands[0], pinchedHands[1]);
+    const cluster = detectFourPointCluster(pinchedHands[0], pinchedHands[1], aspect);
     if (cluster.together) {
       g.pinchHoldTime += dt;
       g.pinchGraceTime = 0;
@@ -1217,7 +1390,7 @@ function updateHandsInteraction(hands, dt) {
   // 2. Two-hand palm merge (双掌合并) -> clear all placed strings or drums!
   const pinchGraceClear = g.time - g.lastPinchClusterAt > 0.35;
   if (tracked.length >= 2) {
-    const clap = detectPalmClap(tracked[0], tracked[1]);
+    const clap = detectPalmClap(tracked[0], tracked[1], aspect);
     const closingSpeed = g.prevTwoPalmDist != null ? (g.prevTwoPalmDist - clap.palmDist) / safeDt : 0;
     if (clap.clapping) {
       g.clapHoldTime += dt;
@@ -1357,8 +1530,9 @@ function drawHandSkeleton(ctx, w, h, th, handIndex) {
   }
   ctx.stroke();
 
-  // While actively pulling a string/drum, highlight thumb (2-3-4) & index (5-6-7-8) trailing lines so lock state is crystal clear
-  if (g?.stretch && th.pinched) {
+  // While actively pulling a string/drum or drawing a Mode 3 stroke, highlight thumb (2-3-4) & index (5-6-7-8) trailing lines so rotation-lock state is crystal clear
+  const drawLocked = g?.mode === AIR_MUSIC_MODES.DRAW && (th.pinched || Boolean(th.drawStroke));
+  if ((g?.stretch && th.pinched) || drawLocked) {
     ctx.strokeStyle = '#6dffb3';
     ctx.lineWidth = 4.2;
     ctx.beginPath();
@@ -1374,7 +1548,7 @@ function drawHandSkeleton(ctx, w, h, th, handIndex) {
   for (let i = 0; i < 21; i++) {
     const px = lm[i].x * w;
     const py = lm[i].y * h;
-    const isPinchTip = th.pinched && (i === 4 || i === 8);
+    const isPinchTip = (th.pinched || Boolean(th.drawStroke)) && (i === 4 || i === 8);
     const isTip = tips.has(i);
     const r = isPinchTip ? 7 : isTip ? 5.2 : 3.4;
 
@@ -1389,8 +1563,92 @@ function drawHandSkeleton(ctx, w, h, th, handIndex) {
     ctx.fill();
   }
 
-  // Pinch indicator ring around thumb+index midpoint (shows 0.5s charge arc while arming!)
-  if (th.pinched && th.pinchPoint) {
+  // Mode 3 (DRAW): Live aiming reticle + 10-string note pill at smoothed pinch point (hover preview & glowing active brush tip!)
+  if (g?.mode === AIR_MUSIC_MODES.DRAW && th.pinchPoint) {
+    const isDrawing = Boolean(th.drawStroke);
+    const rawX = th.pinchPoint.x;
+    const rawY = th.pinchPoint.y;
+    const drawY = g.drawSnap ? applyDrawLaneSnap(rawY) : rawY;
+    const cx = rawX * w;
+    const cy = (isDrawing ? drawY : rawY) * h;
+    const note = yToTenStringNote(drawY);
+
+    // Subtle magnetic guide target on lane center when snap is enabled and hovering
+    if (g.drawSnap && !isDrawing && Math.abs(drawY - rawY) > 0.004) {
+      ctx.strokeStyle = note.color;
+      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(cx, rawY * h);
+      ctx.lineTo(cx, drawY * h);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(cx, drawY * h, 4.5, 0, TAU);
+      ctx.fillStyle = note.color;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    if (isDrawing) {
+      // Glowing active neon paintbrush nib
+      ctx.fillStyle = note.color;
+      ctx.globalAlpha = 0.30;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 18, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#6dffb3';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 12, 0, TAU);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 4.5, 0, TAU);
+      ctx.fill();
+    } else {
+      // Crisp hover aiming crosshair ring
+      ctx.strokeStyle = note.color;
+      ctx.globalAlpha = 0.85;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 13, 0, TAU);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - 18, cy);
+      ctx.lineTo(cx - 9, cy);
+      ctx.moveTo(cx + 9, cy);
+      ctx.lineTo(cx + 18, cy);
+      ctx.moveTo(cx, cy - 18);
+      ctx.lineTo(cx, cy - 9);
+      ctx.moveTo(cx, cy + 9);
+      ctx.lineTo(cx, cy + 18);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // Floating 10-string note preview badge right above reticle
+    const tag = isDrawing ? `🎨 ${note.noteName}` : `♪ ${note.noteName}`;
+    ctx.font = '800 12px system-ui, "PingFang SC", sans-serif';
+    const pw = Math.max(48, ctx.measureText(tag).width + 16);
+    const ph = 22;
+    const bx = clamp(cx - pw * 0.5, 8, Math.max(8, w - pw - 8));
+    const by = clamp(cy - 36, 48, Math.max(48, h - ph - 8));
+    ctx.fillStyle = 'rgba(8, 14, 28, 0.84)';
+    ctx.strokeStyle = isDrawing ? '#6dffb3' : note.color;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, pw, ph, 11);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(tag, bx + pw * 0.5, by + ph * 0.5 + 0.5);
+  } else if (th.pinched && th.pinchPoint) {
+    // Pinch indicator ring around thumb+index midpoint (shows 0.5s charge arc while arming!)
     const px = th.pinchPoint.x * w;
     const py = th.pinchPoint.y * h;
     if (g?.pinchCharge && !g?.stretch) {
@@ -1742,6 +2000,64 @@ function drawSequencerStrokes(ctx, w, h) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
+  const drawSegmentPass = (pts, glow, outerPass) => {
+    if (pts.length === 2) {
+      const a = pts[0], b = pts[1];
+      const col = b.color;
+      ctx.strokeStyle = outerPass ? col : (glow > 0.35 ? '#ffffff' : col);
+      ctx.globalAlpha = outerPass ? (0.26 + glow * 0.36) : 0.96;
+      ctx.lineWidth = outerPass ? (11 + glow * 8) : (4.2 + glow * 2);
+      ctx.beginPath();
+      ctx.moveTo(a.x * w, a.y * h);
+      ctx.lineTo(b.x * w, b.y * h);
+      ctx.stroke();
+      return;
+    }
+
+    // Smooth C1 Quadratic Midpoint Spline preserving exact per-point 10-string pitch color!
+    const lastIdx = pts.length - 1;
+    const mx0 = (pts[0].x + pts[1].x) * 0.5 * w;
+    const my0 = (pts[0].y + pts[1].y) * 0.5 * h;
+
+    // Opening half-segment: P0 -> M0
+    ctx.strokeStyle = outerPass ? pts[0].color : (glow > 0.35 ? '#ffffff' : pts[0].color);
+    ctx.globalAlpha = outerPass ? (0.26 + glow * 0.36) : 0.96;
+    ctx.lineWidth = outerPass ? (11 + glow * 8) : (4.2 + glow * 2);
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x * w, pts[0].y * h);
+    ctx.lineTo(mx0, my0);
+    ctx.stroke();
+
+    // Smooth interior quadratic arcs: M_{i-1} --(ctrl P_i)--> M_i
+    let prevMx = mx0, prevMy = my0;
+    for (let i = 1; i < lastIdx; i++) {
+      const cur = pts[i];
+      const next = pts[i + 1];
+      const curMx = (cur.x + next.x) * 0.5 * w;
+      const curMy = (cur.y + next.y) * 0.5 * h;
+      const col = cur.color;
+      ctx.strokeStyle = outerPass ? col : (glow > 0.35 ? '#ffffff' : col);
+      ctx.globalAlpha = outerPass ? (0.26 + glow * 0.36) : 0.96;
+      ctx.lineWidth = outerPass ? (11 + glow * 8) : (4.2 + glow * 2);
+      ctx.beginPath();
+      ctx.moveTo(prevMx, prevMy);
+      ctx.quadraticCurveTo(cur.x * w, cur.y * h, curMx, curMy);
+      ctx.stroke();
+      prevMx = curMx;
+      prevMy = curMy;
+    }
+
+    // Closing half-segment: M_{n-2} -> P_{n-1}
+    const tailCol = pts[lastIdx].color;
+    ctx.strokeStyle = outerPass ? tailCol : (glow > 0.35 ? '#ffffff' : tailCol);
+    ctx.globalAlpha = outerPass ? (0.26 + glow * 0.36) : 0.96;
+    ctx.lineWidth = outerPass ? (11 + glow * 8) : (4.2 + glow * 2);
+    ctx.beginPath();
+    ctx.moveTo(prevMx, prevMy);
+    ctx.lineTo(pts[lastIdx].x * w, pts[lastIdx].y * h);
+    ctx.stroke();
+  };
+
   for (const s of g.strokes) {
     const pts = s.points;
     if (!pts || pts.length === 0) continue;
@@ -1762,26 +2078,9 @@ function drawSequencerStrokes(ctx, w, h) {
       continue;
     }
 
-    // Draw pitch-colored glowing stroke segments (layered strokes, GPU-friendly)
-    for (let i = 1; i < pts.length; i++) {
-      const a = pts[i - 1], b = pts[i];
-      const col = b.color;
-      ctx.strokeStyle = col;
-      ctx.globalAlpha = 0.26 + glow * 0.36;
-      ctx.lineWidth = 11 + glow * 8;
-      ctx.beginPath();
-      ctx.moveTo(a.x * w, a.y * h);
-      ctx.lineTo(b.x * w, b.y * h);
-      ctx.stroke();
-
-      ctx.strokeStyle = glow > 0.35 ? '#ffffff' : col;
-      ctx.globalAlpha = 0.96;
-      ctx.lineWidth = 4 + glow * 2;
-      ctx.beginPath();
-      ctx.moveTo(a.x * w, a.y * h);
-      ctx.lineTo(b.x * w, b.y * h);
-      ctx.stroke();
-    }
+    // Outer translucent glow pass first, then crisp bright neon core pass on top
+    drawSegmentPass(pts, glow, true);
+    drawSegmentPass(pts, glow, false);
 
     // Bright endpoint dots
     const first = pts[0], last = pts[pts.length - 1];
@@ -1848,12 +2147,14 @@ function drawHud(ctx, w, h, cameraVisible) {
   const isStrings = g.mode === AIR_MUSIC_MODES.STRINGS;
   const isDraw = g.mode === AIR_MUSIC_MODES.DRAW;
   const count = isStrings ? g.strings.length : isDraw ? g.strokes.length : g.pads.length;
+  const speedMeta = DRAW_SPEED_PRESETS[g.drawSpeed] || DRAW_SPEED_PRESETS.normal;
   const modeLabel = isStrings
     ? `🎸 空气琴弦 · ${count} 根`
     : isDraw
-      ? `🎨 旋律画线 · ${count} 笔`
+      ? `🎨 旋律画线 · ${count} 笔 · ${speedMeta.label}${g.drawSnap ? ' · 🧲' : ''}`
       : `🥁 空气鼓组 · ${count} 件`;
   const pinchCount = g.trackedHands.filter(t => t.pinched).length;
+  const drawingNow = g.trackedHands.some(t => Boolean(t.drawStroke));
 
   let tip = '';
   if (g.banner && g.bannerTimer > 0) {
@@ -1863,8 +2164,8 @@ function drawHud(ctx, w, h, cameraVisible) {
       tip = '触控试玩：按住任意处自由画线，竖线扫过按 10 弦高低自动发声！';
     } else if (g.trackedHands.length === 0) {
       tip = '✋ 请将手伸入镜头 · 拇指+食指贴合即可在空中自由画线！';
-    } else if (pinchCount > 0) {
-      tip = '🎨 正在画线中！上下移动控制 10 弦音高（上高 C5 · 下低 G3）';
+    } else if (drawingNow || pinchCount > 0) {
+      tip = '🎨 顺滑画线中（旋转手指不断线）· 松开拇指食指即完成！';
     } else if (count === 0) {
       tip = '👌 任意一只手拇指+食指贴合即可画线，竖线扫过自动按高低播音！';
     } else {
@@ -1958,6 +2259,9 @@ export const airMusicGame = {
   update(frame = {}) {
     if (!g) return;
     const dt = Math.min(0.1, Math.max(0.001, Number(frame.dt) || 0.016));
+    if (frame.w > 0 && frame.h > 0) {
+      g.aspect = clamp(frame.w / frame.h, 0.45, 2.5);
+    }
     g.time += dt;
     if (g.bannerTimer > 0) g.bannerTimer = Math.max(0, g.bannerTimer - dt);
 
@@ -2111,7 +2415,17 @@ export const airMusicGame = {
 
   action(_player, cmd) {
     if (!g) return;
+    const resetActiveDraw = () => {
+      g.demoDrawStroke = null;
+      g.pendingDrawStrokes = [];
+      for (const th of g.trackedHands || []) {
+        if (th.drawStroke) finishDrawStroke(th.drawStroke);
+        th.drawStroke = null;
+        th.drawReleaseTime = 0;
+      }
+    };
     if (cmd === 'mode:strings') {
+      resetActiveDraw();
       g.mode = AIR_MUSIC_MODES.STRINGS;
       g.stretch = null;
       g.stretchReleaseTime = 0;
@@ -2119,10 +2433,10 @@ export const airMusicGame = {
       g.pinchHoldTime = 0;
       g.pinchCharge = null;
       g.demoDrag = null;
-      g.demoDrawStroke = null;
       showBanner('🎸 空气琴弦：左右手 4 指贴合 0.5 秒拉开拉弦 · 双掌合并清空', 2.6);
       g.onUiChange?.();
     } else if (cmd === 'mode:drums') {
+      resetActiveDraw();
       g.mode = AIR_MUSIC_MODES.DRUMS;
       g.stretch = null;
       g.stretchReleaseTime = 0;
@@ -2130,10 +2444,10 @@ export const airMusicGame = {
       g.pinchHoldTime = 0;
       g.pinchCharge = null;
       g.demoDrag = null;
-      g.demoDrawStroke = null;
       showBanner('🥁 空气鼓组：左右手 4 指贴合 0.5 秒拉开（上 1/3 碟 · 下 2/3 鼓）· 双掌合并清空', 2.6);
       g.onUiChange?.();
     } else if (cmd === 'mode:draw') {
+      resetActiveDraw();
       g.mode = AIR_MUSIC_MODES.DRAW;
       g.stretch = null;
       g.stretchReleaseTime = 0;
@@ -2141,7 +2455,6 @@ export const airMusicGame = {
       g.pinchHoldTime = 0;
       g.pinchCharge = null;
       g.demoDrag = null;
-      g.demoDrawStroke = null;
       showBanner('🎨 旋律画线：拇指+食指贴合任意画线，竖线扫过按 10 弦高低自动发声！', 2.8);
       g.onUiChange?.();
     } else if (cmd === 'toggleMode') {
@@ -2151,6 +2464,22 @@ export const airMusicGame = {
           ? 'mode:draw'
           : 'mode:strings';
       this.action(0, nextCmd);
+    } else if (cmd === 'cycleSpeed') {
+      const order = ['slow', 'normal', 'fast'];
+      const curIdx = order.indexOf(g.drawSpeed);
+      g.drawSpeed = order[(curIdx + 1) % order.length];
+      const meta = DRAW_SPEED_PRESETS[g.drawSpeed] || DRAW_SPEED_PRESETS.normal;
+      showBanner(`⏱ 扫线速度已切换：${meta.label}`, 1.8);
+      g.onUiChange?.();
+    } else if (cmd === 'toggleSnap') {
+      g.drawSnap = !g.drawSnap;
+      showBanner(
+        g.drawSnap
+          ? '🧲 音轨吸附已开启：画线轻吸至 10 弦音高中心，更容易画出准音！'
+          : '🧲 音轨吸附已关闭：恢复完全自由手绘曲线',
+        2.0
+      );
+      g.onUiChange?.();
     } else if (cmd === 'preset') {
       applyPreset();
     } else if (cmd === 'undo') {
@@ -2171,7 +2500,11 @@ export const airMusicGame = {
       } else if (g.mode === AIR_MUSIC_MODES.DRAW) {
         g.strokes = [];
         g.demoDrawStroke = null;
-        for (const th of g.trackedHands || []) th.drawStroke = null;
+        g.pendingDrawStrokes = [];
+        for (const th of g.trackedHands || []) {
+          th.drawStroke = null;
+          th.drawReleaseTime = 0;
+        }
         showBanner('🗑 已清空所有画线', 1.6);
       } else {
         g.pads = [];
@@ -2210,7 +2543,7 @@ export const airMusicGame = {
 
     if (g.mode === AIR_MUSIC_MODES.DRAW) {
       if (down) {
-        g.demoDrawStroke = beginDrawStroke(x, y);
+        g.demoDrawStroke = beginDrawStroke(x, y, true);
         return;
       }
       if (up) {
@@ -2221,7 +2554,7 @@ export const airMusicGame = {
         return;
       }
       if (g.demoDrawStroke) {
-        appendDrawPoint(g.demoDrawStroke, x, y);
+        appendDrawPoint(g.demoDrawStroke, x, y, true);
       }
       return;
     }
@@ -2295,6 +2628,13 @@ export const airMusicGame = {
       if (g.demoDrawStroke) {
         finishDrawStroke(g.demoDrawStroke);
         g.demoDrawStroke = null;
+      }
+      for (const pend of g.pendingDrawStrokes || []) finishDrawStroke(pend.stroke);
+      g.pendingDrawStrokes = [];
+      for (const th of g.trackedHands || []) {
+        if (th.drawStroke) finishDrawStroke(th.drawStroke);
+        th.drawStroke = null;
+        th.drawReleaseTime = 0;
       }
     }
   },

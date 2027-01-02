@@ -1,4 +1,4 @@
-import {MotionTracker} from './tracker.js?v=17';
+import {MotionTracker} from './tracker.js?v=18';
 
 // Whole-UI Hand Gesture Cursor Controller ("手势操控模式"):
 // - Uses bundled MediaPipe HandLandmarker via MotionTracker (trackerMode: 'hand')
