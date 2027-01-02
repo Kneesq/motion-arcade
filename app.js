@@ -867,7 +867,7 @@ function finish(scores,details) {
   } else if (details?.mode === 'versus' && details?.winner != null) {
     celebrateBadge = '🎉 恭喜获胜！';
   }
-  overlay(title,result,[button('再玩一局',() => begin(mode),true),button('游戏设置',setupAgain)],celebrateBadge);
+  overlay(title,result,[button('再玩一局',() => begin(mode),true),button('返回',setupAgain)],celebrateBadge);
   startCelebration($('celebration-fx'), {victory});
   if (gameAudio.enabled) {
     enablePlaybackAudioSession();
@@ -1101,7 +1101,7 @@ function pause(title,description = '准备好后继续本局。') {
   if (phase !== 'playing') return;
   gameAudio.stop();
   phase = 'paused'; cancelAnimationFrame(raf); game.pause?.(); $('pause').disabled = true;
-  overlay(title,description,[button('继续游戏',resume,true),button('返回大厅',lobby)]);
+  overlay(title,description,[button('继续游戏',resume,true),button('返回',setupAgain)]);
 }
 async function resume() {
   if (phase !== 'paused') return;
