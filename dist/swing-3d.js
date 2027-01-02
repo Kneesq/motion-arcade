@@ -19,7 +19,7 @@ import {
   createBuildingTextureSet,
   createNatureTextures
 } from './swing-textures.js?v=7';
-import {createHeroGeometrySet, createHeroMesh, updateHeroPose} from './swing-hero.js?v=14';
+import {createHeroGeometrySet, createHeroMesh, updateHeroPose} from './swing-hero.js?v=15';
 import {
   VISION_PCG_BIOMES,
   isVisionPcgEnv,

@@ -1173,7 +1173,7 @@ await check('live camera pinch-to-zoom maps iPhone multi-lens 0.5x-3x, aligns di
 });
 
 const swingHeroMod = await import(pathToFileURL(path.join(distDir, 'swing-hero.js')).href);
-check('Sky Swing dusk lighting, glass reflections, speed lines, zero-snow exclusion & THREE.Bone Skeleton 1:7.5 hero proportions', () => {
+await check('Sky Swing dusk lighting, glass reflections, speed lines, zero-snow exclusion & everyday SkinnedMesh 1:7.5 hero proportions', async () => {
   const swing3dSrc = fs.readFileSync(path.join(distDir, 'swing-3d.js'), 'utf8');
   const swingTexSrc = fs.readFileSync(path.join(distDir, 'swing-textures.js'), 'utf8');
   const swingHeroSrc = fs.readFileSync(path.join(distDir, 'swing-hero.js'), 'utf8');
@@ -1196,18 +1196,74 @@ check('Sky Swing dusk lighting, glass reflections, speed lines, zero-snow exclus
   const guardedSnowCalls = appSrc.match(/if\s*\(\s*game\s*!==\s*swingGame\s*\)\s*drawFestiveSnow\(/g) || [];
   assert.equal(guardedSnowCalls.length, snowCalls.length, 'every drawFestiveSnow() call in app.js must exclude swingGame');
 
-  // 3. Three.js Skeleton / Bone & 1:7.5 Hero Proportions + zero negative scale + forward elbow flexion
+  // 3. Everyday Human THREE.SkinnedMesh, Preserved 17-Bone Hierarchy, 1:7.5 Proportions & Flat Daytime Shading
   const P = swingHeroMod.HERO_RIG_PROPORTIONS;
   assert.ok(P && typeof P === 'object', 'swing-hero.js must export HERO_RIG_PROPORTIONS');
   const headRatio = P.totalHeight / P.headHeight;
   const legRatio = (P.thighLen + P.calfLen + P.bootHeight) / P.totalHeight;
   const armReach = P.upperArmLen + P.forearmLen + P.handLen;
+  const forearmRatio = P.forearmLen / P.upperArmLen;
+  assert.equal(P.rootScale, 1.76, 'hero rig must preserve rootScale units (1.76)');
+  assert.equal(P.totalHeight, 3.42, 'hero rig must preserve totalHeight units (3.42)');
   assert.ok(headRatio >= 7.2 && headRatio <= 7.8, `expected ~1:7.5 head ratio, got ${headRatio.toFixed(2)}`);
-  assert.ok(legRatio >= 0.48 && legRatio <= 0.54, `expected balanced leg ratio (48-54%), got ${(legRatio * 100).toFixed(1)}%`);
+  assert.ok(P.shoulderX <= 0.30, `expected relaxed adult shoulders (<=0.30), got ${P.shoulderX}`);
+  assert.ok(forearmRatio >= 0.78 && forearmRatio <= 0.88, `expected natural forearm/upper-arm ratio, got ${forearmRatio.toFixed(3)}`);
+  assert.ok(P.handLen <= 0.25, `expected real-life hand length (<=0.25), got ${P.handLen}`);
+  assert.ok(P.footLength >= 0.36, `expected real-life foot length (>=0.36), got ${P.footLength}`);
+  assert.ok(P.thighLen > P.calfLen && legRatio >= 0.48 && legRatio <= 0.54, `expected balanced leg ratio (48-54%), got ${(legRatio * 100).toFixed(1)}%`);
   assert.ok(armReach >= 1.30 && armReach <= 1.48, `expected anatomical arm reach (1.30-1.48), got ${armReach.toFixed(3)}`);
   assert.ok(swingHeroSrc.includes('new THREE.Bone()') && swingHeroSrc.includes('new THREE.Skeleton(bones)'), 'hero rig must use THREE.Bone & THREE.Skeleton');
-  assert.ok(!swingHeroSrc.includes('.scale.x = -1'), 'hero rig must use winding-safe mirrored geometry instead of negative scale.x = -1');
+  assert.ok(swingHeroSrc.includes('new THREE.SkinnedMesh('), 'hero rig must use continuous THREE.SkinnedMesh');
+  assert.ok(!swingHeroSrc.includes('.scale.x = -1'), 'hero rig must never use negative scale.x = -1');
+  const heroCode = stripComments(swingHeroSrc);
+  assert.ok(!heroCode.includes('MeshPhysicalMaterial') && !heroCode.includes('clearcoat') && !heroCode.includes('applyHeroPBRRim') && !heroCode.includes('specularIntensity'), 'hero material must disable specular, clearcoat, and rim lighting');
   assert.ok(swingHeroSrc.includes('const freeElbX = -(') && swingHeroSrc.includes('const webElbX = -('), 'elbows must flex forward (-X) instead of hyperextending backward');
+
+  // Instantiate live SkinnedMesh rig in Node & validate bone hierarchy, zero detached joint spheres, weights, flat-daytime shading & animation!
+  const heroGeos = swingHeroMod.createHeroGeometrySet();
+  const hm = swingHeroMod.createHeroMesh(0, 1, heroGeos);
+  assert.equal(hm.bones.length, 17, 'must preserve exact 17-bone hierarchy');
+  assert.deepEqual(
+    hm.bones.map(b => b.name),
+    ['pelvis', 'spine', 'chest', 'neck', 'head', 'leftShoulder', 'leftElbow', 'leftHand', 'rightShoulder', 'rightElbow', 'rightHand', 'leftHip', 'leftKnee', 'leftAnkle', 'rightHip', 'rightKnee', 'rightAnkle']
+  );
+  assert.equal(hm.bodyMesh.isSkinnedMesh, true, 'bodyMesh must be a THREE.SkinnedMesh');
+  assert.equal(hm.bodyMesh.skeleton, hm.skeleton, 'bodyMesh must be bound to skeleton');
+  assert.equal(hm.bodyMesh.material.isMeshBasicMaterial, true, 'hero must use unlit flat-daytime MeshBasicMaterial');
+  assert.equal(hm.bodyMesh.castShadow, false, 'hero must disable castShadow');
+  assert.equal(hm.bodyMesh.receiveShadow, false, 'hero must disable receiveShadow');
+  // Verify ZERO detached joint spheres/rigid sub-meshes attached to individual bones
+  const boneChildMeshes = hm.bones.reduce((cnt, b) => cnt + b.children.filter(ch => ch.isMesh).length, 0);
+  assert.equal(boneChildMeshes, 0, 'bones must have ZERO detached joint spheres or rigid segment meshes');
+  // Verify every vertex skin weight is normalized to 1.0 and smooth multi-bone joint blending is active
+  const sIdx = heroGeos.bodyGeo.attributes.skinIndex;
+  const sWgt = heroGeos.bodyGeo.attributes.skinWeight;
+  let blendedVerts = 0;
+  for (let i = 0; i < sWgt.count; i++) {
+    const w0 = sWgt.getX(i), w1 = sWgt.getY(i), w2 = sWgt.getZ(i), w3 = sWgt.getW(i);
+    const sum = w0 + w1 + w2 + w3;
+    assert.ok(Math.abs(sum - 1) < 1e-4, `vertex ${i} skin weights must sum to 1 (got ${sum})`);
+    for (const bi of [sIdx.getX(i), sIdx.getY(i), sIdx.getZ(i), sIdx.getW(i)]) {
+      assert.ok(bi >= 0 && bi < 17, `bone index ${bi} out of range`);
+    }
+    if ([w0, w1, w2, w3].filter(w => w > 0.02).length >= 2) blendedVerts++;
+  }
+  assert.ok(blendedVerts > 500, `expected smooth multi-bone joint blending across >500 vertices (got ${blendedVerts})`);
+  // Verify updateHeroPose animates swinging & wristAnchor cleanly with zero NaN
+  const THREE = await import(pathToFileURL(path.join(distDir, 'vendor/three/three.module.js')).href);
+  const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpDir = new THREE.Vector3(), tmpUp = new THREE.Vector3(0, 1, 0);
+  const mockHr = {
+    id: 0, crashed: false, laneX: 0.15, baseX: 0, alt: 46, vy: 8,
+    leftRope: {active: true, age: 0.2, anchorZ: 60, anchorAlt: 82, sideX: -1, shootT: 1},
+    rightRope: {active: true, age: 0.2, anchorZ: 62, anchorAlt: 84, sideX: 1, shootT: 1}
+  };
+  for (let step = 1; step <= 10; step++) {
+    swingHeroMod.updateHeroPose(hm, mockHr, {elapsed: step * 0.04, vz: 34, worldZ: 10}, false, 22.5, -13.2, tmpA, tmpB, tmpDir, tmpUp);
+  }
+  assert.equal(hm.root.visible, true);
+  assert.equal(hm.leftRopeMesh.visible, true);
+  assert.equal(hm.rightRopeMesh.visible, true);
+  assert.ok(hm.leftArm.elbow.rotation.x < 0 && hm.rightArm.elbow.rotation.x < 0, 'elbows must flex forward during animation');
 });
 
 const qrMod = await import(pathToFileURL(path.join(distDir, 'qr-svg.js')).href);
